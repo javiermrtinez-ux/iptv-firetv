@@ -36,6 +36,10 @@ final class Store {
     private final Context context;
     private static final Object DOWNLOAD = new Object();
     static final String ALL_COUNTRIES = "Todos los países";
+    /** El país cuya guía se guarda sola una vez al día; la de los demás se descarga cuando se pide. */
+    static final String HOME = "España";
+    /** Algo menos de un día, para que el repaso de cada seis horas no la deje para el siguiente. */
+    private static final long DAILY = 20 * Times.HOUR;
     private final File cache;
 
     Store(Context c) {
@@ -85,9 +89,10 @@ final class Store {
     /** Al bloquear o quitar el dispositivo no queda nada de la lista en él. */
     void forgetList() {
         prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("vpn").remove("matches").remove("matchesTime")
-                .remove("listWhen").remove("listFollow").remove("ownWhen").remove("sharedWhen").remove("chosen").remove("bells").remove("guideKey").commit();
+                .remove("listWhen").remove("listFollow").remove("ownWhen").remove("sharedWhen").remove("chosen").remove("bells").remove("guideKey").remove("otherKey").commit();
         cache.delete();
         GuideDb.get(context).clear();
+        GuideDb.other(context).clear();
     }
 
     String deviceToken() { return prefs.getString("device", ""); }
@@ -119,7 +124,7 @@ final class Store {
         }
     }
 
-    String country() { return prefs.getString("country", "España"); }
+    String country() { return prefs.getString("country", HOME); }
 
     void setCountry(String c) { prefs.edit().putString("country", c).apply(); }
 
@@ -234,16 +239,41 @@ final class Store {
     }
 
     /** País y lista para los que vale la programación guardada. */
-    private String guideKey() { return country() + "|" + url().hashCode(); }
+    private boolean home() { return country().equals(HOME); }
 
-    boolean guideReady() { return prefs.getString("guideKey", "").equals(guideKey()); }
+    private String guideKey(boolean home) { return (home ? HOME : country()) + "|" + url().hashCode(); }
 
-    boolean guideOld(int hours) { return !guideReady() || System.currentTimeMillis() - prefs.getLong("guideTime", 0) > hours * Times.HOUR; }
+    /** Si la guardada, la de España o la del país elegido, es de esta lista y este país. */
+    private boolean ready(boolean home) { return prefs.getString(home ? "guideKey" : "otherKey", "").equals(guideKey(home)); }
 
-    /** Descarga la programación si tiene más de esas horas y vuelve a buscar en ella lo que se sigue. */
-    void refreshMatches(int hours) throws IOException {
+    private boolean old(boolean home) {
+        return !ready(home) || System.currentTimeMillis() - prefs.getLong(home ? "guideTime" : "otherTime", 0) > DAILY;
+    }
+
+    /** La guía que se enseña: la de España o la del país elegido. */
+    GuideDb guide() { return home() ? GuideDb.get(context) : GuideDb.other(context); }
+
+    boolean guideReady() { return ready(home()); }
+
+    /** Si al abrir la guía hay algo que descargar. */
+    boolean guideOld() { return homeGuideOld() || !home() && old(false); }
+
+    /** Si la de España, que es la que se renueva sola, ya tiene un día. Con otro país solo hace falta si se sigue algo. */
+    boolean homeGuideOld() { return old(true) && (home() || !allFollows().isEmpty()); }
+
+    /**
+     * Renueva la guía de España si ya tiene un día y vuelve a buscar en ella lo que se sigue. Con "shown", que es
+     * cuando se abre la guía, descarga también la del país elegido. Con "now", aunque no haya pasado el día.
+     */
+    void refreshMatches(boolean shown, boolean now) throws IOException {
         synchronized (DOWNLOAD) {
-            if (guideOld(hours)) downloadGuide();
+            boolean also = shown && !home() && (now || old(false));
+            try {
+                if (now ? home() || !allFollows().isEmpty() : homeGuideOld()) downloadGuide(true);
+            } catch (IOException e) {
+                if (!also) throw e; // una lista sin canales de España: vale con la del país elegido
+            }
+            if (also) downloadGuide(false);
         }
         try {
             downloadCalendar();
@@ -323,7 +353,7 @@ final class Store {
         List<Match> found = Collections.emptyList();
         List<Follow> follows = Follow.selected(allFollows());
         if (!follows.isEmpty()) {
-            GuideDb db = GuideDb.get(context);
+            GuideDb db = ready(true) ? GuideDb.get(context) : guide();
             found = Guide.matches(db.live(), db.links(), follows, System.currentTimeMillis());
         }
         saveFixtures(follows, found);
@@ -368,10 +398,12 @@ final class Store {
     }
 
     /** Canales del país elegido, que son los que se buscan en la guía. */
-    List<Channel> mine() throws IOException {
+    List<Channel> mine() throws IOException { return channels(country()); }
+
+    private List<Channel> channels(String country) throws IOException {
         List<Channel> mine = new ArrayList<>();
-        boolean all = country().equals(ALL_COUNTRIES);
-        for (Channel c : cached()) if (all || c.country.equals(country())) mine.add(c);
+        boolean all = country.equals(ALL_COUNTRIES);
+        for (Channel c : cached()) if (all || c.country.equals(country)) mine.add(c);
         return mine;
     }
 
@@ -394,19 +426,21 @@ final class Store {
     }
 
     /** Para España, la guía abierta; si no reconoce ningún canal o es otro país, la del proveedor. */
-    private void downloadGuide() throws IOException {
-        List<Channel> mine = mine();
-        boolean all = country().equals(ALL_COUNTRIES);
+    private void downloadGuide(boolean home) throws IOException {
+        String country = home ? HOME : country();
+        List<Channel> mine = channels(country);
+        boolean all = country.equals(ALL_COUNTRIES);
         if (mine.isEmpty()) throw new UserError("Primero hay que cargar la lista de canales");
-        String key = guideKey();
+        String key = guideKey(home);
+        GuideDb db = home ? GuideDb.get(context) : GuideDb.other(context);
         IOException problem = null;
         for (boolean open : new boolean[] {true, false}) {
             String address = open ? openGuide : M3uParser.guideUrl(url());
-            if (address.isEmpty() || open && !all && !country().equals("España")) continue;
+            if (address.isEmpty() || open && !all && !home) continue;
             long now = System.currentTimeMillis();
             try (Remote r = open(address)) {
-                if (GuideDb.get(context).replace(r.in, mine, now, now + 14 * 24 * 3600000L, open, chosen()) == 0) continue;
-                prefs.edit().putString("guideKey", key).putLong("guideTime", now).apply();
+                if (db.replace(r.in, mine, now, now + 14 * 24 * 3600000L, open, chosen()) == 0) continue;
+                prefs.edit().putString(home ? "guideKey" : "otherKey", key).putLong(home ? "guideTime" : "otherTime", now).apply();
                 return;
             } catch (IOException e) {
                 problem = e;

@@ -58,7 +58,7 @@ public class App extends Application implements Application.ActivityLifecycleCal
         AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(p.title)
                 .setMessage((p.start > now ? Times.soon(p.start, now) : "Ya ha empezado") + " · " + p.where)
                 .setNegativeButton("Cerrar", null);
-        List<Channel> on = GuideDb.get(this).links(p.channel);
+        List<Channel> on = GuideDb.anyLinks(this, p.channel);
         if (!on.isEmpty()) {
             b.setPositiveButton("Ver canal", (d, w) -> {
                 if (a instanceof PlayerActivity) a.finish();

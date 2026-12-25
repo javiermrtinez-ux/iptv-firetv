@@ -83,7 +83,7 @@ public class GuideActivity extends Activity {
         showMoments();
         screen.arrange(getResources().getConfiguration());
         tab(getIntent().getBooleanExtra("mine", false));
-        if (store.guideOld(6) || store.matchesTime() == 0 && !store.allFollows().isEmpty()) refresh(6);
+        if (store.guideOld() || store.matchesTime() == 0 && !store.allFollows().isEmpty()) refresh(false);
     }
 
     @Override
@@ -238,8 +238,7 @@ public class GuideActivity extends Activity {
         boolean ready = store.guideReady();
         if (!ready) say(waiting());
         new Thread(() -> {
-            GuideDb db = GuideDb.get(this);
-            if (!ready) db = null; // la guardada es de otra lista u otro país
+            GuideDb db = ready ? store.guide() : null; // la guardada es de otra lista u otro país
             Runnable shown = screen.load(db);
             runOnUiThread(() -> {
                 if (turn == asked && !isDestroyed()) shown.run();
@@ -256,11 +255,11 @@ public class GuideActivity extends Activity {
     void say(CharSequence text) {
         message.setText(text);
         message.setVisibility(text.length() == 0 ? View.GONE : View.VISIBLE);
-        message.setOnClickListener(error == null ? null : v -> refresh(0));
+        message.setOnClickListener(error == null ? null : v -> refresh(true));
     }
 
-    /** Descarga la guía si tiene más de esas horas y busca lo que se sigue. */
-    void refresh(int hours) {
+    /** Descarga la guía si ya tiene un día, o ahora mismo si se pide, y busca lo que se sigue. */
+    void refresh(boolean now) {
         if (loading) {
             again = true; // cambió la selección durante la descarga
             return;
@@ -273,7 +272,7 @@ public class GuideActivity extends Activity {
         new Thread(() -> {
             String problem = null;
             try {
-                store.refreshMatches(hours);
+                store.refreshMatches(true, now);
                 Alerts.check(getApplicationContext());
             } catch (Store.UserError e) {
                 problem = e.getMessage();
@@ -289,7 +288,7 @@ public class GuideActivity extends Activity {
                 error = text;
                 progress.setVisibility(View.GONE);
                 reload();
-                if (again) refresh(6);
+                if (again) refresh(false);
             });
         }).start();
     }
@@ -307,7 +306,7 @@ public class GuideActivity extends Activity {
                 if (isDestroyed()) return;
                 CountryPicker.show(this, store, channels, () -> {
                     ((TextView) findViewById(R.id.country)).setText(store.country());
-                    refresh(6);
+                    refresh(false);
                 });
             });
         }).start();
@@ -326,7 +325,7 @@ public class GuideActivity extends Activity {
                 if (!store.follows().isEmpty()) askPermission();
                 Alerts.schedule(GuideActivity.this);
                 showTypes();
-                refresh(6);
+                refresh(false);
             }
         });
     }
@@ -343,8 +342,8 @@ public class GuideActivity extends Activity {
     }
 
     void watch(Programme p) {
-        List<Channel> all = GuideDb.get(this).links(p.channel);
-        for (String other : p.others) all.addAll(GuideDb.get(this).links(other));
+        List<Channel> all = store.guide().links(p.channel);
+        for (String other : p.others) all.addAll(store.guide().links(other));
         watch(all);
     }
 

@@ -51,7 +51,7 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         list.setOnItemClickListener((p, v, i, id) -> open(rows.get(i)));
         list.setOnItemLongClickListener((p, v, i, id) -> {
             Object item = rows.get(i);
-            if (item instanceof Programme) a.choose(((Programme) item).title, GuideDb.get(a).links(((Programme) item).channel));
+            if (item instanceof Programme) a.choose(((Programme) item).title, a.store.guide().links(((Programme) item).channel));
             else if (item instanceof Match && !((Match) item).planned()) a.choose(((Match) item).title, ((Match) item).channels, (Match) item);
             return true;
         });

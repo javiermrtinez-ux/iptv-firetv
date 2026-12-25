@@ -14,19 +14,35 @@ import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Programación guardada en el dispositivo, para consultarla sin tenerla entera en memoria. */
+/**
+ * Programación guardada en el dispositivo, para consultarla sin tenerla entera en memoria. Hay dos: la de España,
+ * que se renueva sola una vez al día y es donde se busca lo que se sigue, y la del país que se pida en la guía.
+ */
 final class GuideDb extends SQLiteOpenHelper {
     private static final String COLUMNS = "p.channel, p.start, p.stop, p.title, p.type, p.place";
-    private static GuideDb only;
+    private static GuideDb home, other;
 
-    private GuideDb(Context c) {
-        super(c, "guia.db", null, 1);
+    private GuideDb(Context c, String file) {
+        super(c, file, null, 1);
         setWriteAheadLoggingEnabled(true); // se puede leer mientras se guarda la nueva
     }
 
+    /** La de España. */
     static synchronized GuideDb get(Context c) {
-        if (only == null) only = new GuideDb(c.getApplicationContext());
-        return only;
+        if (home == null) home = new GuideDb(c.getApplicationContext(), "guia.db");
+        return home;
+    }
+
+    /** La de otro país, que solo se descarga cuando se pide. */
+    static synchronized GuideDb other(Context c) {
+        if (other == null) other = new GuideDb(c.getApplicationContext(), "guia-pais.db");
+        return other;
+    }
+
+    /** Los canales de la lista que dan un canal de una u otra guía, para los avisos de la campana. */
+    static List<Channel> anyLinks(Context c, String channel) {
+        List<Channel> found = get(c).links(channel);
+        return found.isEmpty() ? other(c).links(channel) : found;
     }
 
     @Override

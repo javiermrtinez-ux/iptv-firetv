@@ -50,11 +50,11 @@ final class Alerts {
         Context c = context.getApplicationContext();
         long now = System.currentTimeMillis();
         Store store = new Store(c);
-        if (!supported(c) || now < retry || store.allFollows().isEmpty() || !store.guideOld(20) && store.matchesTime() > 0) return;
+        if (!supported(c) || now < retry || store.allFollows().isEmpty() || !store.homeGuideOld() && store.matchesTime() > 0) return;
         retry = now + 10 * Times.MINUTE;
         new Thread(() -> {
             try {
-                store.refreshMatches(20);
+                store.refreshMatches(false, false);
                 check(c);
                 retry = 0;
             } catch (Exception | OutOfMemoryError e) {
@@ -114,7 +114,7 @@ final class Alerts {
                 next = Math.min(next, at);
                 continue;
             }
-            List<Channel> on = GuideDb.get(c).links(p.channel);
+            List<Channel> on = GuideDb.anyLinks(c, p.channel);
             send(c, "15", Collections.singletonList(new Due(p.start, p.title, p.where, on.isEmpty()
                     ? new Intent(c, GuideActivity.class) : PlayerActivity.open(c, on.get(0)))), now);
             sent.add(key);

@@ -45,7 +45,7 @@ final class GuideTv extends BaseAdapter implements GuideActivity.Screen {
         grid = a.findViewById(R.id.grid);
         grid.setAdapter(this);
         grid.setOnItemClickListener((p, v, i, id) -> a.openMatch(next.get(i)));
-        a.findViewById(R.id.refresh).setOnClickListener(v -> a.refresh(0));
+        a.findViewById(R.id.refresh).setOnClickListener(v -> a.refresh(true));
         ((TextView) a.findViewById(R.id.country)).setText(a.store.country());
         info(null, false);
     }
