@@ -115,6 +115,28 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
     }
 
     @Override
+    public List<Track> tracks(boolean subtitles) {
+        List<Track> out = new ArrayList<>();
+        MediaPlayer.TrackDescription[] all = subtitles ? player.getSpuTracks() : player.getAudioTracks();
+        if (all == null) return out;
+        int now = subtitles ? player.getSpuTrack() : player.getAudioTrack();
+        for (MediaPlayer.TrackDescription t : all) {
+            if (t.id < 0) continue; // la de "ninguna"
+            // VLC las llama "Track 1 - [Spanish]"
+            int a = t.name == null ? -1 : t.name.lastIndexOf('['), b = t.name == null ? -1 : t.name.lastIndexOf(']');
+            String name = b > a && a >= 0 ? Texts.language(t.name.substring(a + 1, b)) : "";
+            out.add(new Track(t.id, name.isEmpty() ? "Pista " + (out.size() + 1) : name, t.id == now));
+        }
+        return out;
+    }
+
+    @Override
+    public void choose(boolean subtitles, int id) {
+        if (subtitles) player.setSpuTrack(id);
+        else player.setAudioTrack(id);
+    }
+
+    @Override
     public void release() {
         player.setEventListener(null);
         player.stop();

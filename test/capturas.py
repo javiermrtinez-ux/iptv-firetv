@@ -589,8 +589,31 @@ def players(name, first):
         watch("Deportes Uno HD")
         time.sleep(12)
         tech(name + "-" + label.lower().replace(" ", "-"), label)
+        tracks(name + "-" + label.lower().replace(" ", "-") + "-idiomas")
         back()
         now = label
+
+
+def tracks(name):
+    """En el reproductor, el botón de menú enseña los idiomas del canal y sus subtítulos, y se cambia de uno a otro."""
+    on = r"Sonido: (Español|Inglés)  ✓"
+    adb("shell", "input keyevent 82")
+    find("Sonido y subtítulos")
+    now = find(on).get("text")
+    find("Subtítulos: este canal no trae")
+    shot(name)
+    other = "Sonido: Inglés" if "Español" in now else "Sonido: Español"
+    tap(other)
+    end = time.time() + 40
+    while True:
+        time.sleep(4)
+        adb("shell", "input keyevent 82")
+        find("Sonido y subtítulos")
+        if find(on).get("text") == other + "  ✓":
+            break
+        assert time.time() < end, "el canal no ha cambiado de idioma"
+        back()
+    back()
 
 
 def pause(name):
@@ -649,8 +672,12 @@ def update(folder):
 
 def main():
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25",
-                    "-f", "lavfi", "-i", "sine=frequency=300", "-t", "60", "-c:v", "libx264", "-profile:v", "main",
-                    "-pix_fmt", "yuv420p", "-g", "25", "-c:a", "aac", "-f", "mpegts", "/tmp/emision.ts"], check=True)
+                    "-f", "lavfi", "-i", "sine=frequency=300", "-f", "lavfi", "-i", "sine=frequency=600", "-t", "60",
+                    "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-profile:v", "main",
+                    "-pix_fmt", "yuv420p", "-g", "25", "-c:a", "aac",
+                    # El canal de prueba viene en dos idiomas, para elegir entre ellos en el reproductor
+                    "-metadata:s:a:0", "language=spa", "-metadata:s:a:1", "language=eng",
+                    "-f", "mpegts", "/tmp/emision.ts"], check=True)
     global VPN
     VPN = vpn_server()
     folder = tempfile.mkdtemp()
@@ -715,6 +742,7 @@ def main():
         time.sleep(12)
         shot("4-reproductor")
         tech("4b-reproductor-datos", "VLC")  # en la tele, de entrada, VLC
+        tracks("4b-reproductor-idiomas")
         pause("4-reproductor-pausa")
         back()
         players("4c-reproductor", "VLC")
@@ -861,6 +889,7 @@ def main():
     time.sleep(12)
     shot("15-reproductor")
     tech("15b-reproductor-datos")
+    tracks("15b-reproductor-idiomas")
     pause("15-reproductor-pausa")
     back()
     players("15c-reproductor", "normal")

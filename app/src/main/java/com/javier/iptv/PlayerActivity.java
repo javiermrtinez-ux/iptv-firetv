@@ -1,6 +1,7 @@
 package com.javier.iptv;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
@@ -17,7 +18,9 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.TextView;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 public class PlayerActivity extends Activity implements Playback.Listener {
     private static final int MAX_RETRIES = 5;
@@ -43,6 +46,9 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     private View bar;
     private ImageButton playPause;
     private boolean paused, touchingBar;
+    /** El idioma y los subtítulos elegidos para el canal que se está viendo: tras una reconexión se ponen otra vez. */
+    private String wantAudio, wantSubs;
+    private AlertDialog choosing;
     private GestureDetector gestures;
     private int index, retries;
 
@@ -75,6 +81,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         playPause.setOnClickListener(v -> toggle());
         findViewById(R.id.previous).setOnClickListener(v -> tune(-1));
         findViewById(R.id.next).setOnClickListener(v -> tune(1));
+        findViewById(R.id.tracks).setOnClickListener(v -> chooseTracks());
         gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
@@ -132,6 +139,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     private void close() {
         handler.removeCallbacksAndMessages(null);
         showing = false;
+        if (choosing != null) choosing.dismiss();
         if (player != null) {
             player.release();
             player = null;
@@ -190,6 +198,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     private void tune(int step) {
         int n = Store.playing.size();
         index = ((index + step) % n + n) % n;
+        if (step != 0) wantAudio = wantSubs = null; // otro canal, con sus idiomas
         retries = 0;
         freezes = 0;
         waits = reconnections = stalls = 0;
@@ -216,6 +225,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
      */
     private void watchPicture() {
         handler.postDelayed(watch, 2000);
+        keepTracks();
         long now = SystemClock.elapsedRealtime(), painted = player == null ? 0 : player.frames();
         boolean still = painted == frames;
         frames = painted;
@@ -261,6 +271,67 @@ public class PlayerActivity extends Activity implements Playback.Listener {
             return true;
         }
         return false;
+    }
+
+    /** Las pistas, con nombres que no se repiten: dos en español salen como "Español" y "Español 2". */
+    private List<Playback.Track> tracks(boolean subtitles) {
+        List<Playback.Track> out = new ArrayList<>();
+        if (player == null) return out;
+        for (Playback.Track t : player.tracks(subtitles)) {
+            String name = t.name;
+            for (int n = 2; named(out, name) != null; n++) name = t.name + " " + n;
+            out.add(new Playback.Track(t.id, name, t.on));
+        }
+        return out;
+    }
+
+    private static Playback.Track named(List<Playback.Track> all, String name) {
+        for (Playback.Track t : all) if (t.name.equals(name)) return t;
+        return null;
+    }
+
+    /** Tras una reconexión el canal vuelve con su idioma de siempre: se le pone otra vez el elegido. */
+    private void keepTracks() {
+        for (int kind = 0; kind < 2; kind++) {
+            String want = kind == 0 ? wantAudio : wantSubs;
+            Playback.Track t = want == null ? null : named(tracks(kind == 1), want);
+            if (t != null && !t.on) player.choose(kind == 1, t.id);
+        }
+    }
+
+    /** Idioma del sonido y subtítulos del canal que se ve: con el botón de la barra o, en el mando, con el de menú. */
+    private void chooseTracks() {
+        if (player == null) return;
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        for (Playback.Track t : tracks(false)) {
+            labels.add("Sonido: " + t.name + (t.on ? "  ✓" : ""));
+            actions.add(() -> {
+                wantAudio = t.name;
+                player.choose(false, t.id);
+            });
+        }
+        List<Playback.Track> subtitles = tracks(true);
+        boolean reading = false;
+        for (Playback.Track t : subtitles) reading |= t.on;
+        labels.add(subtitles.isEmpty() ? "Subtítulos: este canal no trae" : "Subtítulos: no" + (reading ? "" : "  ✓"));
+        actions.add(() -> {
+            wantSubs = null;
+            player.choose(true, -1);
+        });
+        for (Playback.Track t : subtitles) {
+            labels.add("Subtítulos: " + t.name + (t.on ? "  ✓" : ""));
+            actions.add(() -> {
+                wantSubs = t.name;
+                player.choose(true, t.id);
+            });
+        }
+        choosing = new AlertDialog.Builder(this).setTitle("Sonido y subtítulos")
+                .setItems(labels.toArray(new String[0]), (d, n) -> {
+                    if (player == null) return;
+                    actions.get(n).run();
+                    showInfo(Store.playing.get(index).name + "\n" + labels.get(n).replace("  ✓", ""), true);
+                }).show();
     }
 
     private void retry(String reason) {
@@ -336,6 +407,10 @@ public class PlayerActivity extends Activity implements Playback.Listener {
                 // Con el mando: OK muestra los botones y otro OK pausa o reproduce
                 if (bar.getVisibility() == View.VISIBLE) toggle();
                 else confirm();
+                return true;
+            case KeyEvent.KEYCODE_MENU:
+            case KeyEvent.KEYCODE_CAPTIONS:
+                chooseTracks();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
                 toggle();

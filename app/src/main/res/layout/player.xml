@@ -70,5 +70,15 @@
             android:focusable="false"
             android:src="@drawable/ic_next"
             android:tint="#FFFFFF" />
+        <ImageButton
+            android:id="@+id/tracks"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginLeft="12dp"
+            android:background="@drawable/round"
+            android:contentDescription="Sonido y subtítulos"
+            android:focusable="false"
+            android:src="@drawable/ic_subtitles"
+            android:tint="#FFFFFF" />
     </LinearLayout>
 </FrameLayout>

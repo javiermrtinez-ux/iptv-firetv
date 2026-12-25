@@ -80,6 +80,30 @@ public final class Texts {
 
     private Texts() {}
 
+    private static final Map<String, String> LANGUAGES = new HashMap<>();
+
+    static {
+        String[][] all = {{"Español", "es spa esl spanish castilian"}, {"Inglés", "en eng english"}, {"Catalán", "ca cat catalan valencian"},
+                {"Euskera", "eu eus baq basque"}, {"Gallego", "gl glg galician"}, {"Francés", "fr fra fre french"},
+                {"Alemán", "de deu ger german"}, {"Italiano", "it ita italian"}, {"Portugués", "pt por portuguese"},
+                {"Neerlandés", "nl nld dut dutch"}, {"Polaco", "pl pol polish"}, {"Rumano", "ro ron rum romanian"},
+                {"Ruso", "ru rus russian"}, {"Turco", "tr tur turkish"}, {"Árabe", "ar ara arabic"},
+                {"Versión original", "qaa original"}, {"Audiodescripción", "qad"}, {"Varios idiomas", "mul multiple"},
+                {"", "und undetermined zxx"}};
+        for (String[] l : all) for (String key : l[1].split(" ")) LANGUAGES.put(key, l[0]);
+    }
+
+    /**
+     * El idioma de una pista de sonido o de subtítulos, en español. Las emisiones lo dan con su código ("spa", "qaa")
+     * y VLC con su nombre en inglés ("Spanish; Castilian"). Lo que no se conoce se deja como viene; sin idioma, vacío.
+     */
+    public static String language(String code) {
+        if (code == null) return "";
+        String key = code.trim().toLowerCase(Locale.ROOT).split("[ ;,_-]")[0];
+        String name = LANGUAGES.get(key);
+        return name != null ? name : code.trim();
+    }
+
     /** Minúsculas, sin acentos ni signos, con un espacio a cada lado para buscar palabras enteras. */
     public static String norm(String s) {
         String t = Normalizer.normalize(s, Normalizer.Form.NFD).toLowerCase(Locale.ROOT);

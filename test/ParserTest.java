@@ -237,12 +237,24 @@ public class ParserTest {
         openGuide();
         times();
         screen();
+        languages();
         StringBuilder big = new StringBuilder("#EXTM3U\n");
         for (int i = 0; i < 200000; i++) big.append("#EXTINF:-1 group-title=\"G").append(i % 90).append("\",C").append(i)
             .append("\nhttp://h/").append(i % 10 == 0 ? "" : "movie/").append("u/p/").append(i).append('\n');
         long t = System.nanoTime();
         eq(M3uParser.parse(new StringReader(big.toString())).size(), 20000);
         System.out.println("OK, lista de 200.000 entradas en " + (System.nanoTime() - t) / 1000000 + " ms");
+    }
+
+    /** Los idiomas de las pistas, con el código de la emisión o con el nombre que les da VLC. */
+    static void languages() {
+        eq(Texts.language("spa"), "Español");
+        eq(Texts.language("ENG"), "Inglés");
+        eq(Texts.language("Spanish; Castilian"), "Español");
+        eq(Texts.language("qaa"), "Versión original");
+        eq(Texts.language("und"), "");
+        eq(Texts.language(null), "");
+        eq(Texts.language("Japanese"), "Japanese");
     }
 
     /** La pantalla de la tele al ritmo del canal: 50 Hz para los de 25 y 50 imágenes, y nada si ya casa. */
