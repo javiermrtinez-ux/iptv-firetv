@@ -361,8 +361,8 @@ public class MainActivity extends Activity {
         channelRows.set(shown);
         groupRows.notifyDataSetChanged();
         for (int i = 0; i < chips.getChildCount(); i++) chips.getChildAt(i).setActivated(groups.get(i).equals(group));
-        status.setText((q.isEmpty() ? group : "Búsqueda") + " · " + shown.size()
-                + (shown.size() == 1 ? " canal" : " canales") + " · Mantén pulsado: favorito");
+        status.setText((q.isEmpty() ? "" : "Búsqueda · ") + shown.size()
+                + (shown.size() == 1 ? " canal" : " canales") + " · Mantén pulsado para favorito");
     }
 
     @Override
