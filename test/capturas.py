@@ -237,10 +237,12 @@ def service(app):
             self.send_response(200)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            # Despacio, como por una conexión de casa: da tiempo a ver la barra de la descarga
-            for at in range(0, len(data), 1 << 20):
-                self.wfile.write(data[at:at + (1 << 20)])
-                time.sleep(0.3)
+            # A trozos y con pausas: da tiempo a ver la barra de la descarga, y la pantalla se está quieta
+            # entre trozo y trozo, que es cuando la prueba puede leerla
+            for at in range(0, len(data), 8 << 20):
+                self.wfile.write(data[at:at + (8 << 20)])
+                self.wfile.flush()
+                time.sleep(3)
 
     return Handler
 
@@ -547,7 +549,7 @@ def update(folder):
     shot("16-version-nueva" if KIND == "movil" else "5-version-nueva")
     tap("Actualizar")
     # Mientras baja se ve por dónde va
-    find(r"\d+ de \d+ MB", 30)
+    find(r"\d+ de \d+ MB", 45)
     shot("16b-descargando" if KIND == "movil" else "5b-descargando")
     find("(?i)actualizar|update|instalar|install", 90)
     shot("17-confirmar-version" if KIND == "movil" else "6-confirmar-version")
