@@ -141,6 +141,25 @@ def vpn(name):
                 print("$", " ".join(cmd), "\n" + "\n".join(l for l in out.splitlines() if cmd[0] == "run-as" or re.search(r"javier|ovpn|VPN|vpn", l))[:3000], flush=True)
             except Exception as e:
                 print("$", " ".join(cmd), e, flush=True)
+        # Diagnóstico: con qué ajuste del servidor sí conecta
+        for extra in ("tls-groups X25519", "tls-ciphersuites TLS_CHACHA20_POLY1305_SHA256", "tls-version-max 1.2"):
+            try:
+                for label in ("Cancelar", "Desconectar"):
+                    if any((n.get("text") or "") == label for n in nodes()):
+                        tap(label)
+                find("VPN desconectada", 60)
+                subprocess.run(["sudo", "pkill", "-x", "openvpn"])
+                time.sleep(2)
+                with open("/tmp/vpn/server.conf") as conf, open("/tmp/vpn/prueba.conf", "w") as out:
+                    out.write(conf.read() + extra + "\n")
+                subprocess.run(["sudo", "openvpn", "--cd", "/tmp/vpn", "--config", "prueba.conf", "--daemon", "--log", "/tmp/vpn/prueba.log"], check=True)
+                time.sleep(2)
+                tap("Conectar VPN")
+                find("VPN conectada", 40)
+                print("VARIANTE", extra, "CONECTA", flush=True)
+            except SystemExit as e:
+                print("VARIANTE", extra, "NO CONECTA", e, flush=True)
+                print(subprocess.run(["sudo", "tail", "-5", "/tmp/vpn/prueba.log"], capture_output=True, text=True).stdout, flush=True)
         raise
     shot(name)
     if "Peer Connection Initiated" not in vpn_log():
