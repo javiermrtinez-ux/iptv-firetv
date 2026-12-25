@@ -12,15 +12,20 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      # Misma firma entre compilaciones, para poder actualizar sin desinstalar
-      - uses: actions/cache@v4
-        id: firma
-        with: { path: ~/.android/debug.keystore, key: firma-debug-v1 }
-      - name: Comprobar la firma
-        if: github.ref == 'refs/heads/main' && steps.firma.outputs.cache-hit != 'true'
+      # Android solo actualiza la app si todas las versiones llevan la misma firma
+      - name: Preparar la firma
+        env: { FIRMA: '${{ secrets.FIRMA }}' }
         run: |
-          echo "Falta la firma de siempre: una APK con otra firma no se podría instalar encima de las anteriores."
-          exit 1
+          file="$RUNNER_TEMP/firma.p12"
+          if [ -n "$FIRMA" ]; then
+            printf %s "$FIRMA" | tr -d '[:space:]' | base64 -d >"$file"
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo "Falta el secreto FIRMA (servidor/firma.sh): no publico una APK que no se podría actualizar"; exit 1
+          else
+            servidor/firma.sh "$file" >/dev/null
+          fi
+          keytool -list -keystore "$file" -storepass mi-iptv -alias mi-iptv
+          echo "MI_IPTV_FIRMA=$file" >>"$GITHUB_ENV"
       - name: Probar el lector de listas
         run: |
           mkdir -p /tmp/t
@@ -31,11 +36,17 @@ jobs:
           python3 -m pip install --quiet --break-system-packages cryptography
           python3 servidor/test_mi_iptv.py
           bash -n servidor/instalar.sh
+          bash -n servidor/firma.sh
       - name: Preparar los escudos
         run: |
           python3 -m pip install --quiet --break-system-packages pillow
           python3 herramientas/logos.py
       - run: gradle assembleDebug --no-daemon
+      - name: Comprobar que la APK lleva esa firma
+        run: |
+          want="$(keytool -exportcert -keystore "$MI_IPTV_FIRMA" -storepass mi-iptv -alias mi-iptv | sha256sum | cut -d' ' -f1)"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee /tmp/firma
+          grep -q "$want" /tmp/firma
       - name: Publicar
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }

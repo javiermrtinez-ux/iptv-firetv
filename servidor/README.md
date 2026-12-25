@@ -7,6 +7,7 @@ Un proceso de Python sin base de datos, detrás de nginx. No pasa vídeo por aqu
 - **Datos:** `/var/lib/mi-iptv/datos.cifrado`. **Clave:** `/etc/mi-iptv/clave`. Copia las dos cosas, en sitios distintos: sin la clave los datos no se recuperan.
 - El cifrado protege copias y discos, no frente a quien ya sea root en el servidor.
 - **APK:** `mi-iptv-apk.timer` busca cada media hora la última versión publicada en GitHub y la deja en `/app`; la app avisa sola. Para no esperar: `sudo systemctl start mi-iptv-apk`.
+- **Firma de la APK:** `sudo ./firma.sh` la crea en `/etc/mi-iptv-firma.p12` y la enseña para guardarla como secreto `FIRMA` del repositorio. Sin ella no se publican versiones; si se pierde, hay que desinstalar la app para actualizar. Guarda una copia.
 - **Repositorio privado:** crea en GitHub un token de acceso detallado, solo para este repositorio y solo con lectura de "Contents". Guárdalo con `sudo install -m 640 -g mi-iptv-apk /dev/stdin /etc/mi-iptv-github`: pega el token, Intro y Ctrl+D.
 - **Quitar:** `sudo systemctl disable --now mi-iptv mi-iptv-apk.timer`, borrar `/etc/nginx/sites-enabled/mi-iptv` y recargar nginx.
 - **Probar:** `python3 test_mi_iptv.py` (necesita `python3-cryptography`).

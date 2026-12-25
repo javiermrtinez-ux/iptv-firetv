@@ -13,6 +13,16 @@ android {
         // Se activa cuando el motor de la VPN esté integrado; las capturas lo simulan
         resValue 'bool', 'vpn_demo', project.findProperty('vpnDemo') ?: 'false'
     }
+    // En GitHub Actions, la firma fija del secreto FIRMA; en local, la de depuración de cada equipo
+    if (System.getenv('MI_IPTV_FIRMA')) {
+        signingConfigs.debug {
+            storeFile file(System.getenv('MI_IPTV_FIRMA'))
+            storeType 'pkcs12'
+            storePassword 'mi-iptv'
+            keyAlias 'mi-iptv'
+            keyPassword 'mi-iptv'
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
