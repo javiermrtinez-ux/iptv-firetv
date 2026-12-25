@@ -10,6 +10,8 @@ android {
         versionCode run
         versionName "0.3.$run"
         resValue 'string', 'server', project.property('servidor')
+        // Programación de los canales españoles, sin claves ni datos de la lista
+        resValue 'string', 'open_guide', project.findProperty('guia') ?: 'https://raw.githubusercontent.com/davidmuma/EPG_dobleM/master/guiatv_sincolor.xml.gz'
         // Se activa cuando el motor de la VPN esté integrado; las capturas lo simulan
         resValue 'bool', 'vpn_demo', project.findProperty('vpnDemo') ?: 'false'
     }

@@ -83,6 +83,34 @@ public final class Texts {
         return OTHER;
     }
 
+    private static final String QUALITY = " hd fhd uhd sd qhd hq lq 4k 8k hdr hevc h264 h265 x264 x265 1080 1080p 1080i 720 720p 576p 2160p"
+            + " 50fps 60fps fps 10bit raw vip backup bk multi dual audio es esp spa spain espana ";
+    private static final String[][] SAME = {
+            {"tdp", "teledeporte"}, {"tve1", "la1"}, {"tve2", "la2"}, {"24h", "24horas"}, {"fdf", "factoriadeficcion"},
+    };
+
+    /** "ES: M+ LaLiga FHD", "Movistar La Liga 4K" y "M+ LaLiga HD" son el mismo canal: deja solo lo que lo identifica. */
+    static String channelKey(String name) {
+        String t = Normalizer.normalize(name, Normalizer.Form.NFKD);
+        Matcher m = CODE.matcher(t);
+        if (m.matches()) {
+            String code = m.group(1) != null ? m.group(1) : m.group(2);
+            if (CODES.containsKey(code)) t = t.substring(t.indexOf(code) + code.length());
+        }
+        StringBuilder b = new StringBuilder();
+        boolean tv = false;
+        for (String w : norm(t).trim().split(" ")) {
+            if (w.equals("tv")) tv = true;
+            else if (w.equals("movistar") && b.length() == 0) b.append("m");
+            else if (!QUALITY.contains(" " + w + " ") && !(w.equals("plus") && b.toString().equals("m"))) b.append(w);
+        }
+        String k = b.toString();
+        if (tv && k.matches("[0-9]*")) return k.isEmpty() ? "" : "tv" + k;
+        for (String[] s : SAME) if (s[0].equals(k)) return s[1];
+        k = k.replaceAll("ligade?campeones|championsleague", "champions");
+        return k.replaceAll("^(mlaliga|mchampions|mdeportes|mvamos|mgolf|daznlaliga|laligahypermotion)1$", "$1");
+    }
+
     /** Orden de los grupos: deportes, generales, cine, noticias, infantil, documentales, música y resto. */
     public static int category(String group) {
         String n = norm(group);

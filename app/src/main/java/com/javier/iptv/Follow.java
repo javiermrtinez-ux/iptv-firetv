@@ -20,7 +20,8 @@ public final class Follow {
     }
 
     private static final String BASKET = "baloncesto,basket,basketball,euroliga,euroleague,acb,liga endesa,nba";
-    private static final String OTHER_SPORTS = BASKET + ",balonmano,handball,ehf,voleibol,volleyball,hockey,futsal,futbol sala";
+    private static final String OTHER_SPORTS = BASKET + ",balonmano,handball,ehf,voleibol,volleyball,hockey,rugby,futsal,futbol sala,"
+            + "futures,infantil";
     private static final String NOT_LIVE = "resumen,resumenes,highlights,repeticion,replay,redifusion,diferido,previa,preview,"
             + "mejores momentos,rewind,magazine,rueda de prensa,post partido,postpartido,documental,classics";
     public static final List<Follow> CATALOG = new ArrayList<>();
@@ -35,7 +36,7 @@ public final class Follow {
         add(f, "Champions League", "champions league,liga de campeones,champions", no + ",afc,caf,concacaf");
         add(f, "Europa League", "europa league", no);
         add(f, "Conference League", "conference league", no);
-        add(f, "LaLiga", "laliga,la liga,laliga ea sports", no + ",hypermotion,smartbank,segunda");
+        add(f, "LaLiga", "laliga,la liga,laliga ea sports", no + ",hypermotion,smartbank,segunda,saudi");
         add(f, "LaLiga Hypermotion", "hypermotion,segunda division", no);
         add(f, "Copa del Rey", "copa del rey", no);
         add(f, "Supercopa de España", "supercopa de espana,supercopa", no + ",italia,portugal");
@@ -46,7 +47,7 @@ public final class Follow {
         add(f, "Champions femenina", "women s champions league,champions league femenina,champions femenina,uefa women", OTHER_SPORTS);
         f = "Fútbol · Equipos";
         no = OTHER_SPORTS;
-        add(f, "Real Madrid", "real madrid", no);
+        add(f, "Real Madrid", "real madrid,r madrid", no);
         add(f, "FC Barcelona", "barcelona,barca", no + ",barcelona sc,barcelona guayaquil");
         add(f, "Atlético de Madrid", "atletico de madrid,atletico madrid,at madrid", no);
         add(f, "Athletic Club", "athletic club,athletic bilbao,athletic de bilbao", no);
@@ -116,6 +117,15 @@ public final class Follow {
         boolean race = sport.equals("Motor") || sport.equals("Tenis");
         if (race) return any(t, keys);
         if (league) return any(all, keys) && (versus(title) || versus(detail));
+        // Algunas guías acortan el nombre: "Granada - Athletic"
+        String[] teams = Teams.split(title);
+        String key = Teams.key(name);
+        for (int i = 1; teams != null && i < 3; i++) {
+            if (Teams.key(teams[i]).equals(key)) return true;
+            // El filial es otro equipo: "Athletic Club B"
+            String side = Texts.norm(teams[i]);
+            if (side.endsWith(" b ")) t = t.replace(side, " ");
+        }
         return any(t, keys) && versus(title) || any(Texts.norm(detail), keys) && versus(detail)
                 && any(t, new String[] {"futbol", "football", "laliga", "liga", "champions", "league", "copa", "uefa", "mundial"});
     }

@@ -6,6 +6,8 @@ import java.util.List;
 public final class Match {
     public final long start, stop;
     public final String title, follow;
+    /** Canal que da la guía cuando no se reconoce ninguno de la lista. */
+    public String where = "";
     public final List<Channel> channels = new ArrayList<>();
 
     public Match(long start, long stop, String title, String follow) {

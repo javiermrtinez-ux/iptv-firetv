@@ -30,11 +30,13 @@ final class Store {
     static List<Channel> playing = new ArrayList<>();
 
     private final SharedPreferences prefs;
+    private final String openGuide;
     static final String ALL_COUNTRIES = "Todos los países";
     private final File cache;
 
     Store(Context c) {
         Server.init(c);
+        openGuide = c.getString(R.string.open_guide);
         prefs = c.getSharedPreferences("iptv", Context.MODE_PRIVATE);
         cache = new File(c.getFilesDir(), "canales2.m3u"); // v2: con país y guía
         new File(c.getFilesDir(), "canales.m3u").delete();
@@ -135,6 +137,7 @@ final class Store {
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 Match m = new Match(o.getLong("start"), o.getLong("stop"), o.getString("title"), o.getString("follow"));
+                m.where = o.optString("where");
                 JSONArray cs = o.getJSONArray("channels");
                 for (int k = 0; k < cs.length(); k++) {
                     JSONArray c = cs.getJSONArray(k);
@@ -148,26 +151,32 @@ final class Store {
         return out;
     }
 
-    /** Descarga la guía y guarda los partidos de las próximas 48 horas en el país elegido. */
+    /** Busca lo que se sigue: para España en la guía abierta y, si no hay nada, en la del proveedor. */
     void refreshMatches() throws IOException {
-        Set<String> ids = follows();
+        List<Follow> follows = Follow.selected(follows());
         List<Match> found = Collections.emptyList();
         long[] seen = new long[2];
-        if (!ids.isEmpty()) {
-            String guide = M3uParser.guideUrl(url());
-            if (guide.isEmpty()) throw new UserError("No sé dónde está la guía de esta lista");
-            List<Channel> mine = new ArrayList<>(), all = cached();
-            boolean linked = false;
-            for (Channel c : all) {
-                linked |= !c.guideId.isEmpty();
-                if (country().equals(ALL_COUNTRIES) || c.country.equals(country())) mine.add(c);
+        if (!follows.isEmpty()) {
+            List<Channel> mine = new ArrayList<>();
+            boolean all = country().equals(ALL_COUNTRIES);
+            for (Channel c : cached()) if (all || c.country.equals(country())) mine.add(c);
+            IOException problem = null;
+            boolean read = false;
+            for (boolean open : new boolean[] {true, false}) {
+                String address = open ? openGuide : M3uParser.guideUrl(url());
+                if (!found.isEmpty() || address.isEmpty() || open && !all && !country().equals("España")) continue;
+                long now = System.currentTimeMillis();
+                long[] count = new long[2];
+                try (Remote r = open(address)) {
+                    found = Guide.find(r.in, mine, follows, now, now + 14 * 24 * 3600000L, count, open);
+                    read = true;
+                    if (count[0] > seen[0]) seen = count;
+                } catch (IOException e) {
+                    problem = e;
+                }
             }
-            if (!linked) throw new UserError("Tu proveedor no enlaza los canales con la guía");
-            long now = System.currentTimeMillis();
-            try (Remote r = open(guide)) {
-                found = Guide.find(r.in, mine, Follow.selected(ids), now, now + 7 * 24 * 3600000L, seen);
-            }
-            if (seen[0] == 0) throw new UserError("La guía de tu proveedor llega sin programación para tus canales");
+            if (!read) throw problem != null ? problem : new UserError("No sé dónde está la guía de esta lista");
+            if (found.isEmpty() && seen[0] == 0) throw new UserError("La guía no trae programación para los canales de tu lista");
         }
         JSONArray a = new JSONArray();
         try {
@@ -177,7 +186,7 @@ final class Store {
                     if (cs.length() < 12) cs.put(new JSONArray().put(c.name).put(c.group).put(c.url));
                 }
                 a.put(new JSONObject().put("start", m.start).put("stop", m.stop).put("title", m.title)
-                        .put("follow", m.follow).put("channels", cs));
+                        .put("follow", m.follow).put("channels", cs).put("where", m.where));
             }
         } catch (JSONException e) {
             throw new IOException("JSON");

@@ -43,15 +43,19 @@ class Provider(http.server.BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/get.php":
             data = "#EXTM3U\n" + "".join(
-                '#EXTINF:-1 tvg-id="%s" group-title="%s",%s\nhttp://10.0.2.2:9000/live/%d.ts\n' % (n, g, n, i)
+                '#EXTINF:-1 tvg-id="" group-title="%s",%s\nhttp://10.0.2.2:9000/live/%d.ts\n' % (g, n, i)
                 for g, names in CHANNELS for i, n in enumerate(names))
         elif path == "/xmltv.php":
+            data = "<tv></tv>"  # como el proveedor real, que no enlaza sus canales con la guía
+        elif path == "/guia.xml":
             stamp = lambda h: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(time.time() + h * 3600))
-            games = [(-0.5, "Deportes Uno HD", "Real Madrid - Bayern"), (3, "Deportes Dos HD", "Arsenal - PSG"),
-                     (26, "Fútbol 24h", "Inter - Barcelona")]
+            games = [(-0.5, "Deportes Uno", "Real Madrid - Bayern"), (3, "Deportes Dos FHD", "Arsenal - PSG"),
+                     (26, "Fútbol 24h", "Inter - Barcelona"), (50, "Canal Ajeno HD", "Chelsea - Juventus")]
             data = "<tv>" + "".join(
-                '<programme channel="%s" start="%s" stop="%s"><title>Champions League: %s</title></programme>'
-                % (c, stamp(h), stamp(h + 2), t) for h, c, t in games) + "</tv>"
+                '<channel id="g%d"><display-name>%s</display-name></channel>' % (i, c)
+                for i, (h, c, t) in enumerate(games)) + "".join(
+                '<programme channel="g%d" start="%s" stop="%s"><title>DIRECTO Jornada 7: %s T26/27 · Champions League</title></programme>'
+                % (i, stamp(h), stamp(h + 2), t) for i, (h, c, t) in enumerate(games)) + "</tv>"
         else:
             with open("/tmp/emision.ts", "rb") as f:
                 data = f.read()
@@ -225,6 +229,7 @@ def main():
     shot("01-pendiente")
     # Otros dispositivos de ejemplo para que la pantalla de administrador no salga vacía
     token = api("/api/login", {"password": PASSWORD})["token"]
+    me = app.state()["devices"][0]["id"]
     for name in ("Tele del salón", "Fire Stick dormitorio", "Tablet antigua", "Tele nueva"):
         api("/api/register", {"name": name})
     ids = {d["name"]: d["id"] for d in app.state()["devices"]}
@@ -277,7 +282,7 @@ def main():
     find("Lista casa · .*")
     state = api("/api/admin/state", None, token)
     lists = {x["name"]: x["id"] for x in state["lists"]}
-    mine = next(d for d in state["devices"] if d["name"] not in ids)
+    mine = next(d for d in state["devices"] if d["id"] == me)
     if mine["status"] != "approved":
         raise SystemExit("El dispositivo del administrador no ha quedado aprobado")
     api("/api/admin/device", {"id": mine["id"], "list": lists["Lista casa"]}, token)

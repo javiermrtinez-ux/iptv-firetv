@@ -85,7 +85,8 @@ final class Alerts {
             if (m.start <= now || sent.contains(m.key())) continue;
             if (at <= now) {
                 int minutes = (int) Math.max(1, (m.start - now) / 60000);
-                notify(c, m.key().hashCode(), m.title, "En " + minutes + " min · " + channels(m), PlayerActivity.open(c, m.channels.get(0)));
+                notify(c, m.key().hashCode(), m.title, "En " + minutes + " min · " + channels(m), m.channels.isEmpty()
+                        ? new Intent(c, MatchesActivity.class) : PlayerActivity.open(c, m.channels.get(0)));
                 sent.add(m.key());
             } else {
                 next = Math.min(next, at);
@@ -109,6 +110,7 @@ final class Alerts {
     }
 
     static String channels(Match m) {
+        if (m.channels.isEmpty()) return m.where + " (no está en tu lista)";
         String s = m.channels.get(0).name;
         return m.channels.size() > 1 ? s + " (+" + (m.channels.size() - 1) + ")" : s;
     }

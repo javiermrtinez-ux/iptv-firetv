@@ -85,6 +85,10 @@ public class MatchesActivity extends Activity {
     }
 
     private void openMatch(Match m) {
+        if (m.channels.isEmpty()) {
+            toast("Lo da " + m.where + ", que no encuentro en tu lista");
+            return;
+        }
         if (m.channels.size() == 1) {
             startActivity(PlayerActivity.open(this, m.channels.get(0)));
             return;
@@ -241,12 +245,12 @@ public class MatchesActivity extends Activity {
         adapter.set(rows);
         message.setText(error != null ? error
                 : store.follows().isEmpty() ? "Pulsa Seguir y elige torneos o equipos"
-                : loading ? "Buscando en la guía de tu proveedor…"
+                : loading ? "Buscando en la guía…"
                 : none && store.guideCount() > 0 ? "Ningún partido de lo que sigues entre los " + store.guideCount()
-                        + " programas de tu guía, que llega hasta el "
+                        + " programas de tus canales. La guía llega hasta el "
                         + new SimpleDateFormat("EEEE d", new Locale("es")).format(new Date(store.guideEnd()))
-                : none ? "Pulsa Actualizar para buscar en la guía de tu proveedor"
-                : "Según la guía de tu proveedor, próximos 7 días · " + store.country());
+                : none ? "Pulsa Actualizar para buscar en la guía"
+                : "Próximos partidos de lo que sigues · " + store.country());
     }
 
     private void alertHelp() {

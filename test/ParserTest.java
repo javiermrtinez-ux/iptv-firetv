@@ -34,6 +34,41 @@ public class ParserTest {
         }
     }
 
+    /** Listas sin tvg-id y una guía abierta con sus propios nombres de canal. */
+    static void openGuide() throws Exception {
+        String[][] same = {{"ES: M+ LALIGA FHD", "M+ LaLiga HD"}, {"ES| MOVISTAR LA LIGA 1 4K", "M+ LaLiga"}, {"ES: DAZN 1 ᴴᴰ", "DAZN 1 HD"},
+            {"Movistar Plus+ HD", "Movistar Plus"}, {"[ES] TVE 1", "La 1 HD"}, {"laSexta", "La Sexta HD"}, {"M. Liga de Campeones", "M+ Champions"}};
+        java.lang.reflect.Method key = Texts.class.getDeclaredMethod("channelKey", String.class);
+        key.setAccessible(true);
+        for (String[] k : same) eq(key.invoke(null, k[0]), key.invoke(null, k[1]));
+        for (String[] k : new String[][] {{"M+ LaLiga", "M+ LaLiga 2"}, {"DAZN 1", "DAZN LaLiga"}, {"La 1", "La 2"}, {"M+ LaLiga 11", "M+ LaLiga 1"}}) {
+            if (key.invoke(null, k[0]).equals(key.invoke(null, k[1]))) throw new AssertionError(k[0] + " = " + k[1]);
+        }
+        List<Channel> l = M3uParser.parse(new StringReader("#EXTINF:-1 tvg-id=\"\" group-title=\"ES | X\",ES: M+ LALIGA FHD\nhttp://h/1\n"
+            + "#EXTINF:-1 group-title=\"ES | X\",ES: DAZN 1\nhttp://h/2\n#EXTINF:-1 group-title=\"PT | X\",DAZN 1\nhttp://h/3\n"));
+        String x = "<tv><channel id=\"M+ LaLiga HD\"><display-name>M+ LaLiga</display-name></channel><channel id=\"DAZN 1 HD\"/>"
+            + "<channel id=\"PT | DAZN 1\"/><channel id=\"DAZN Otro\"/>"
+            + p("M+ LaLiga HD", "261800", "DIRECTO Dieciseisavos: Granada - Athletic T26/27 · Copa del Rey", "")
+            + p("DAZN 1 HD", "261810", "DIRECTO Dieciseisavos: Granada CF - Athletic Club T26/27 · Copa del Rey", "")
+            + p("M+ LaLiga HD", "270200", "DIRECTO Dieciseisavos: Granada - Athletic T26/27 · Copa del Rey", "")
+            + p("M+ LaLiga HD", "261200", "LALIGA EA SPORTS T26/27 · Jornada 17: Athletic Club - Real Betis", "")
+            + p("M+ LaLiga HD", "261300", "Resúmenes LALIGA T26/27 · Jornada 17: Athletic Club - Real Betis", "")
+            + p("DAZN Otro", "271830", "R. Racing Club vs Athletic Club", "LaLiga 26/27")
+            + p("DAZN Otro", "272030", "Athletic Club B vs Zamora", "Primera Federación 26/27")
+            + p("DAZN Otro", "272130", "Próximo evento el 28/12", "Espacio reservado") + "</tv>";
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyyMMddHHmm Z");
+        long from = f.parse("202612261000 +0100").getTime();
+        java.lang.reflect.Method find = Guide.class.getDeclaredMethod("find", InputStream.class, List.class, List.class, long.class, long.class, long[].class, boolean.class);
+        find.setAccessible(true);
+        StringBuilder got = new StringBuilder();
+        for (Object o : (List<?>) find.invoke(null, new ByteArrayInputStream(x.getBytes("UTF-8")), l,
+                Follow.selected(Arrays.asList("Fútbol · Equipos/Athletic Club")), from, from + 72L * 3600000, new long[2], true)) {
+            Match k = (Match) o;
+            got.append(k.title).append('/').append(k.channels.size()).append('/').append(k.where).append(';');
+        }
+        eq(got.toString(), "Copa del Rey: Granada - Athletic/2/M+ LaLiga;LaLiga: R. Racing Club vs Athletic Club/0/DAZN Otro;");
+    }
+
     static void teams() {
         eq(Arrays.asList(Teams.split("UEFA Champions League: Real Madrid - Bayern")), Arrays.asList("UEFA Champions League", "Real Madrid", "Bayern"));
         eq(Arrays.asList(Teams.split("Fútbol: Liga de Campeones: Arsenal vs PSG")), Arrays.asList("Fútbol: Liga de Campeones", "Arsenal", "PSG"));
@@ -78,6 +113,7 @@ public class ParserTest {
             if (!got.equals(k[1])) System.out.println("PAIS " + k[0] + " -> " + got);
         }
         guide();
+        openGuide();
         StringBuilder big = new StringBuilder("#EXTM3U\n");
         for (int i = 0; i < 200000; i++) big.append("#EXTINF:-1 group-title=\"G").append(i % 90).append("\",C").append(i)
             .append("\nhttp://h/").append(i % 10 == 0 ? "" : "movie/").append("u/p/").append(i).append('\n');

@@ -36,6 +36,19 @@ public final class Teams {
         return new String[] {m.group(1) == null ? "" : m.group(1), m.group(2).trim(), m.group(3).trim()};
     }
 
+    /** El mismo partido aunque un nombre esté más completo que otro o se cambie el orden. */
+    static boolean same(String a, String b) {
+        if (Texts.norm(a).equals(Texts.norm(b))) return true;
+        String[] x = split(a), y = split(b);
+        return x != null && y != null
+                && (alike(x[1], y[1]) && alike(x[2], y[2]) || alike(x[1], y[2]) && alike(x[2], y[1]));
+    }
+
+    private static boolean alike(String a, String b) {
+        String x = " " + key(a) + " ", y = " " + key(b) + " ";
+        return x.contains(y) || y.contains(x);
+    }
+
     static String key(String name) {
         StringBuilder all = new StringBuilder(), b = new StringBuilder();
         for (String w : Texts.norm(name).trim().split(" ")) {

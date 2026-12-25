@@ -29,7 +29,7 @@ jobs:
       - name: Compilar
         run: |
           for n in 2 1; do
-            gradle assembleDebug --no-daemon -Pservidor=http://10.0.2.2:8787 -PvpnDemo=true -Pcompilacion=$n
+            gradle assembleDebug --no-daemon -Pservidor=http://10.0.2.2:8787 -Pguia=http://10.0.2.2:9000/guia.xml -PvpnDemo=true -Pcompilacion=$n
             cp app/build/outputs/apk/debug/app-debug.apk "/tmp/iptv-$n.apk"
           done
       - name: Arrancar Android
