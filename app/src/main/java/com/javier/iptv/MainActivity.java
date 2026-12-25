@@ -502,9 +502,11 @@ public class MainActivity extends Activity {
         guideBusy = true;
         boolean listed = !everything.isEmpty();
         Thread t = new Thread(() -> {
-            Map<String, String> found = store.icons();
-            runOnUiThread(() -> showIcons(found));
+            // Todo dentro del mismo intento: si la base de la guía no se puede abrir (sin espacio, dañada), la app
+            // sigue sin logos en vez de cerrarse
             try {
+                Map<String, String> found = store.icons();
+                runOnUiThread(() -> showIcons(found));
                 if (listed && store.homeGuideOld()) {
                     store.refreshMatches(false, false);
                     Map<String, String> fresh = store.icons();
