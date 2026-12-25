@@ -129,6 +129,10 @@ public class MatchesActivity extends Activity {
                 names.add(f.name);
             }
         }
+        if (ids.isEmpty()) { // Mis equipos, sin ninguno todavía
+            addTeam();
+            return;
+        }
         List<Integer> places = new ArrayList<>();
         for (int i = 0; i < ids.size(); i++) places.add(i);
         Rows<Integer> rows = new Rows<>(this, (i, r) -> {

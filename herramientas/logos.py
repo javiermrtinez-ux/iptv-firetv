@@ -11,7 +11,7 @@ import sys
 import tempfile
 import urllib.request
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app/src/main/assets/logos")
 CLUBS = ("luukhopman/football-logos", "2a3978f0b4730645c205d855a4bda54c161183e9", ["logos"])
@@ -42,6 +42,20 @@ FLAGS = {
 }
 
 
+def visible(im):
+    """Los logos blancos no se ven sobre el recuadro claro de la app: esos llevan fondo oscuro."""
+    alpha = im.getchannel("A").point(lambda a: 255 * (a > 128))
+    r, g, b, _ = im.split()
+    white = sum(1 for p, a in zip(zip(r.tobytes(), g.tobytes(), b.tobytes()), alpha.tobytes()) if a and min(p) > 215)
+    if white < 0.7 * alpha.histogram()[255]:
+        return im
+    out = Image.new("RGBA", (96, 96))
+    ImageDraw.Draw(out).rounded_rectangle((0, 0, 95, 95), 16, fill="#1B2559")
+    im.thumbnail((76, 76), Image.LANCZOS)
+    out.alpha_composite(im, ((96 - im.width) // 2, (96 - im.height) // 2))
+    return out
+
+
 def checkout(source, folder):
     repo, commit, paths = source
     git = lambda *a: subprocess.run(["git", "-C", folder, *a], check=True, stdout=subprocess.DEVNULL)
@@ -63,6 +77,7 @@ def main():
         im = Image.open(data).convert("RGBA")
         im = im.crop(im.getbbox())
         im.thumbnail((96, 96), Image.LANCZOS)
+        im = visible(im)
         file = "%03d.png" % len(index)
         im.quantize(128, method=Image.Quantize.FASTOCTREE).save(os.path.join(OUT, file), optimize=True)
         index.append("\t".join((kind, file, names)))
