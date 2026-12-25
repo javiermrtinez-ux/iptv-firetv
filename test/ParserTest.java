@@ -34,7 +34,22 @@ public class ParserTest {
         }
     }
 
+    static void teams() {
+        eq(Arrays.asList(Teams.split("UEFA Champions League: Real Madrid - Bayern")), Arrays.asList("UEFA Champions League", "Real Madrid", "Bayern"));
+        eq(Arrays.asList(Teams.split("Fútbol: Liga de Campeones: Arsenal vs PSG")), Arrays.asList("Fútbol: Liga de Campeones", "Arsenal", "PSG"));
+        eq(Arrays.asList(Teams.split("Girona FC vs. Sevilla (Directo)")), Arrays.asList("", "Girona FC", "Sevilla"));
+        for (String t : new String[] {"Fórmula 1: GP de España", "El Chiringuito", "Informativo 24-25"}) eq(Teams.split(t) == null, true);
+        Teams t = new Teams();
+        for (String n : new String[] {"Real Madrid", "Atlético de Madrid", "FC Barcelona", "RCD Espanyol Barcelona", "Real Betis Balompié",
+            "Paris Saint-Germain", "Paris FC", "Manchester City", "Manchester United", "Bayern Munich", "SSC Napoli", "Real Sociedad"}) t.add(n, n);
+        String[][] c = {{"R. Madrid", null}, {"Real Madrid CF", "Real Madrid"}, {"Atlético Madrid", "Atlético de Madrid"}, {"Barcelona", "FC Barcelona"},
+            {"Barça", "FC Barcelona"}, {"Betis", "Real Betis Balompié"}, {"PSG", "Paris Saint-Germain"}, {"Man City", "Manchester City"},
+            {"Manchester", null}, {"Bayern", "Bayern Munich"}, {"Nápoles", "SSC Napoli"}, {"Espanyol", "RCD Espanyol Barcelona"}, {"Real", null}, {"Unión Rayo", null}};
+        for (String[] k : c) if (!Objects.equals(t.find(k[0]), k[1])) throw new AssertionError(k[0] + " -> " + t.find(k[0]));
+    }
+
     public static void main(String[] x) throws Exception {
+        teams();
         String s = "\uFEFF#EXTM3U\r\n"
             + "#EXTINF:-1 tvg-id=\"a\" tvg-name=\"Uno\" tvg-logo=\"http://h/l,1.png\" group-title=\"ES | Cine, TV\",Canal Uno, HD\r\nhttp://h:80/u/p/1\r\n"
             + "#EXTINF:-1 tvg-name=\"Dos\" group-title=\"\",\nhttp://h/live/u/p/2.ts\n"

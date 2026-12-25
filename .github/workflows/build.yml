@@ -18,17 +18,22 @@ jobs:
       - name: Probar el lector de listas
         run: |
           mkdir -p /tmp/t
-          javac -encoding UTF-8 -d /tmp/t app/src/main/java/com/javier/iptv/{Channel,Texts,M3uParser,Follow,Match,Guide}.java test/ParserTest.java
+          javac -encoding UTF-8 -d /tmp/t app/src/main/java/com/javier/iptv/{Channel,Texts,M3uParser,Follow,Match,Guide,Teams}.java test/ParserTest.java
           java -cp /tmp/t ParserTest
       - name: Probar el servicio
         run: |
           python3 -m pip install --quiet --break-system-packages cryptography
           python3 servidor/test_mi_iptv.py
           bash -n servidor/instalar.sh
+      - name: Preparar los escudos
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 herramientas/logos.py
       - run: gradle assembleDebug --no-daemon
       - name: Publicar
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk iptv.apk
-          gh release create "v0.3.${{ github.run_number }}" iptv.apk --target "$GITHUB_SHA" --latest --notes "Compilación automática"
+          printf '{"code": %s, "name": "0.3.%s", "sha256": "%s"}\n' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$(sha256sum iptv.apk | cut -d' ' -f1)" >version.json
+          gh release create "v0.3.${{ github.run_number }}" iptv.apk version.json --target "$GITHUB_SHA" --latest --notes "Compilación automática"

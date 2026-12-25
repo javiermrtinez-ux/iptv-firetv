@@ -11,12 +11,15 @@ public class GuideJob extends JobService {
             Store store = new Store(this);
             try {
                 Server.sync(store);
+                Update.notifyOnce(this);
             } catch (Exception e) {
                 // Sin servidor se sigue con la última lista recibida
             }
             try {
-                store.refreshMatches();
-                Alerts.check(this);
+                if (!store.follows().isEmpty()) {
+                    store.refreshMatches();
+                    Alerts.check(this);
+                }
             } catch (Exception | OutOfMemoryError e) {
                 retry = !(e instanceof Store.UserError);
             }

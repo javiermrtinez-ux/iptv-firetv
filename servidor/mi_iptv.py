@@ -81,8 +81,8 @@ def text(body, key, limit):
 
 
 class App:
-    def __init__(self, folder, key):
-        self.folder, self.box = folder, Fernet(key)
+    def __init__(self, folder, key, web="/var/www/mi-iptv"):
+        self.folder, self.box, self.web = folder, Fernet(key), web
         self.path = os.path.join(folder, "datos.cifrado")
         self.lock = threading.RLock()
         self.registers, self.logins = Limiter(10, 3600), Limiter(5, 900)
@@ -123,7 +123,7 @@ class App:
             for d in self.data["devices"].values():
                 if hmac.compare_digest(d["token"], wanted):
                     d["seen"] = time.time()  # se guarda con el siguiente cambio
-                    out = {"status": d["status"], "code": d["code"], "name": d["name"]}
+                    out = {"status": d["status"], "code": d["code"], "name": d["name"], "app": self.release()}
                     chosen = self.data["lists"].get(d["list"])
                     if d["status"] == "approved":
                         out["vpn"] = self.vpn_version()
@@ -131,6 +131,15 @@ class App:
                             out["url"] = chosen["url"]
                     return out
         raise Failure(401, "Dispositivo desconocido", "unknown_device")
+
+    def release(self):
+        """Versión de la APK que deja apk.py; None si todavía no hay."""
+        try:
+            with open(os.path.join(self.web, "version.json"), encoding="utf-8") as f:
+                v = json.load(f)
+            return {"code": int(v["code"]), "name": str(v["name"]), "sha256": str(v["sha256"])}
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
 
     # Administrador
 

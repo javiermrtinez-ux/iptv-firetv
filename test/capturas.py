@@ -1,4 +1,5 @@
 """Recorre la app en un emulador y guarda una captura de cada pantalla. Todo son datos de ejemplo."""
+import hashlib
 import http.server
 import json
 import os
@@ -46,8 +47,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
                 for g, names in CHANNELS for i, n in enumerate(names))
         elif path == "/xmltv.php":
             stamp = lambda h: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(time.time() + h * 3600))
-            games = [(-0.5, "Deportes Uno HD", "Equipo Norte - Equipo Sur"), (3, "Deportes Dos HD", "Atlético Ejemplo - Real Muestra"),
-                     (26, "Fútbol 24h", "Unión Prueba - Deportivo Demo")]
+            games = [(-0.5, "Deportes Uno HD", "Real Madrid - Bayern"), (3, "Deportes Dos HD", "Arsenal - PSG"),
+                     (26, "Fútbol 24h", "Inter - Barcelona")]
             data = "<tv>" + "".join(
                 '<programme channel="%s" start="%s" stop="%s"><title>Champions League: %s</title></programme>'
                 % (c, stamp(h), stamp(h + 2), t) for h, c, t in games) + "</tv>"
@@ -62,6 +63,23 @@ class Provider(http.server.BaseHTTPRequestHandler):
             self.wfile.write(data)
         except OSError:
             pass
+
+
+def service(app):
+    """El servicio más la APK, que en el servidor real entrega nginx."""
+
+    class Handler(mi_iptv.handler(app)):
+        def do_GET(self):
+            if self.path != "/iptv.apk":
+                return super().do_GET()
+            with open(os.path.join(app.web, "iptv.apk"), "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    return Handler
 
 
 def adb(*args):
@@ -123,6 +141,7 @@ def matches():
         shot("11-seguir-deportes")
     tap("Fútbol · Torneos")
     tap("Champions League")
+    find("✓ Siguiendo")
     if KIND == "movil":
         shot("12-seguir-torneos")
     tap("Guardar|GUARDAR")
@@ -131,19 +150,43 @@ def matches():
     shot("13-partidos" if KIND == "movil" else "3-partidos")
 
 
+def update(folder):
+    """Publica la versión 2 y comprueba que la app se actualiza sola a ella."""
+    with open("/tmp/iptv-2.apk", "rb") as f:
+        data = f.read()
+    with open(os.path.join(folder, "iptv.apk"), "wb") as f:
+        f.write(data)
+    with open(os.path.join(folder, "version.json"), "w") as f:
+        json.dump({"code": 2, "name": "0.3.2", "sha256": hashlib.sha256(data).hexdigest()}, f)
+    find("Hay una versión nueva", 60)
+    shot("16-version-nueva" if KIND == "movil" else "5-version-nueva")
+    adb("shell", "appops set com.javier.iptv REQUEST_INSTALL_PACKAGES allow")
+    tap("Actualizar")
+    find("(?i)actualizar|update|instalar|install", 60)
+    shot("17-confirmar-version" if KIND == "movil" else "6-confirmar-version")
+    tap("(?i)actualizar|update|instalar|install")
+    end = time.time() + 60
+    while "versionCode=2 " not in adb("shell", "dumpsys package com.javier.iptv").decode():
+        if time.time() > end:
+            shot("error")
+            raise SystemExit("La app no se ha actualizado")
+        time.sleep(2)
+    print("actualizada a la versión 2", flush=True)
+
+
 def main():
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25",
                     "-f", "lavfi", "-i", "sine=frequency=300", "-t", "60", "-c:v", "libx264", "-profile:v", "main",
                     "-pix_fmt", "yuv420p", "-g", "25", "-c:a", "aac", "-f", "mpegts", "/tmp/emision.ts"], check=True)
     folder = tempfile.mkdtemp()
     mi_iptv.set_password(folder, PASSWORD)
-    app = mi_iptv.App(folder, Fernet.generate_key())
-    for port, h in ((8787, mi_iptv.handler(app)), (9000, Provider)):
+    app = mi_iptv.App(folder, Fernet.generate_key(), folder)
+    for port, h in ((8787, service(app)), (9000, Provider)):
         threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", port), h).serve_forever, daemon=True).start()
 
     adb("shell", "settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
     adb("shell", "settings put secure show_ime_with_hard_keyboard 0")
-    adb("install", "-r", os.path.join(ROOT, "app/build/outputs/apk/debug/app-debug.apk"))
+    adb("install", "-r", "/tmp/iptv-1.apk")
     adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
     find("Pendiente de aprobar", 90)
     time.sleep(1)
@@ -164,6 +207,8 @@ def main():
         tap("Deportes Uno HD")
         time.sleep(12)
         shot("4-reproductor")
+        back()
+        update(folder)
         return
 
     shot("01-pendiente")
@@ -238,6 +283,8 @@ def main():
     tap("Deportes Uno HD")
     time.sleep(12)
     shot("15-reproductor")
+    back()
+    update(folder)
 
 
 main()

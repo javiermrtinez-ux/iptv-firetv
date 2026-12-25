@@ -87,11 +87,15 @@ public class MainActivity extends Activity {
         countryButton = findViewById(R.id.country);
         countryButton.setOnClickListener(v -> chooseCountry());
         findViewById(R.id.matchesButton).setOnClickListener(v -> startActivity(new Intent(this, MatchesActivity.class)));
-        findViewById(R.id.more).setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setItems(new String[] {"Actualizar lista", "Administración"}, (d, i) -> {
-                    if (i == 0) load(store.url(), false);
-                    else openAdmin();
-                }).show());
+        findViewById(R.id.more).setOnClickListener(v -> {
+            List<String> options = new ArrayList<>(java.util.Arrays.asList("Actualizar lista", "Administración"));
+            if (Update.available(this)) options.add("Instalar versión " + store.latestName());
+            new AlertDialog.Builder(this).setItems(options.toArray(new String[0]), (d, i) -> {
+                if (i == 0) load(store.url(), false);
+                else if (i == 1) openAdmin();
+                else Update.start(this);
+            }).show();
+        });
         groupList.setOnItemClickListener((p, v, i, id) -> {
             chooseGroup(groups.get(i));
             channelList.requestFocus();
@@ -180,6 +184,7 @@ public class MainActivity extends Activity {
                 syncing = false;
                 if (isDestroyed()) return;
                 showVpn();
+                if (visible) Update.offer(this);
                 if (device != null) apply(device);
                 // Sin servidor se sigue con la última lista recibida
                 else if (store.url().isEmpty()) showSetup("Sin conexión con el servidor", message);

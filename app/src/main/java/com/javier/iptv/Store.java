@@ -50,6 +50,25 @@ final class Store {
 
     void setVpn(String version) { prefs.edit().putString("vpn", version).apply(); }
 
+    /** Última versión de la app publicada en el servidor. */
+    int latestCode() { return prefs.getInt("appCode", 0); }
+
+    String latestName() { return prefs.getString("appName", ""); }
+
+    String latestSum() { return prefs.getString("appSum", ""); }
+
+    void setLatest(int code, String name, String sum) {
+        prefs.edit().putInt("appCode", code).putString("appName", name).putString("appSum", sum).apply();
+    }
+
+    int notifiedCode() { return prefs.getInt("appNotified", 0); }
+
+    void setNotifiedCode(int code) { prefs.edit().putInt("appNotified", code).apply(); }
+
+    long updateLater() { return prefs.getLong("appLater", 0); }
+
+    void setUpdateLater(long time) { prefs.edit().putLong("appLater", time).apply(); }
+
     boolean approved() { return prefs.getBoolean("approved", false); }
 
     void setApproved() { prefs.edit().putBoolean("approved", true).apply(); }

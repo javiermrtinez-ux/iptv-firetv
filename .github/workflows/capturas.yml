@@ -20,7 +20,17 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - run: gradle assembleDebug --no-daemon -Pservidor=http://10.0.2.2:8787 -PvpnDemo=true
+      - name: Preparar los escudos
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 herramientas/logos.py
+      # Dos versiones, para probar que la app se actualiza de una a otra
+      - name: Compilar
+        run: |
+          for n in 2 1; do
+            gradle assembleDebug --no-daemon -Pservidor=http://10.0.2.2:8787 -PvpnDemo=true -Pcompilacion=$n
+            cp app/build/outputs/apk/debug/app-debug.apk "/tmp/iptv-$n.apk"
+          done
       - name: Arrancar Android
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

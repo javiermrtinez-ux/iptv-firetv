@@ -1,10 +1,12 @@
 package com.javier.iptv;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.ImageView;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,7 +14,9 @@ import java.util.List;
 /** Filas con recuadro, título, detalle y etiqueta de color. */
 final class Rows<T> extends BaseAdapter {
     static final class Row {
-        String tile = "", title = "", detail = "", badge = "";
+        String tile = "", title = "", title2 = "", detail = "", badge = "";
+        Bitmap logo, logo2;
+        int icon;
         int badgeText = R.color.muted, badgeBack = R.color.hover;
         boolean active, child, header;
     }
@@ -21,10 +25,14 @@ final class Rows<T> extends BaseAdapter {
 
     private final Context context;
     private final Maker<T> maker;
+    private final int layout;
     private List<T> items = new ArrayList<>();
 
-    Rows(Context context, Maker<T> maker) {
+    Rows(Context context, Maker<T> maker) { this(context, R.layout.row, maker); }
+
+    Rows(Context context, int layout, Maker<T> maker) {
         this.context = context;
+        this.layout = layout;
         this.maker = maker;
     }
 
@@ -50,12 +58,15 @@ final class Rows<T> extends BaseAdapter {
 
     @Override
     public View getView(int i, View old, ViewGroup parent) {
-        View v = old != null ? old : LayoutInflater.from(context).inflate(R.layout.row, parent, false);
+        View v = old != null ? old : LayoutInflater.from(context).inflate(layout, parent, false);
         Row r = new Row();
         maker.fill(items.get(i), r);
         text(v, R.id.tile, r.tile);
         text(v, R.id.title, r.title);
+        text(v, R.id.title2, r.title2);
         text(v, R.id.detail, r.detail);
+        image(v, R.id.logo, r.logo, r.icon);
+        image(v, R.id.logo2, r.logo2, 0);
         TextView badge = text(v, R.id.badge, r.badge);
         badge.setTextColor(context.getResources().getColor(r.badgeText));
         badge.getBackground().mutate().setTint(context.getResources().getColor(r.badgeBack));
@@ -68,8 +79,23 @@ final class Rows<T> extends BaseAdapter {
         return v;
     }
 
+    private void image(View v, int id, Bitmap logo, int icon) {
+        ImageView i = v.findViewById(id);
+        if (i == null) return;
+        i.setVisibility(logo == null && icon == 0 ? View.GONE : View.VISIBLE);
+        i.setBackgroundResource(logo != null ? R.drawable.plate : R.drawable.tile);
+        if (logo != null) {
+            i.setImageTintList(null);
+            i.setImageBitmap(logo);
+        } else if (icon != 0) {
+            i.setImageResource(icon);
+            i.setImageTintList(android.content.res.ColorStateList.valueOf(context.getResources().getColor(R.color.fg)));
+        }
+    }
+
     private static TextView text(View v, int id, String s) {
         TextView t = v.findViewById(id);
+        if (t == null) return null;
         t.setText(s);
         t.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE);
         return t;

@@ -7,3 +7,4 @@ local.properties
 *.m3u
 *.m3u8
 __pycache__/
+app/src/main/assets/logos/

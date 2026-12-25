@@ -36,12 +36,21 @@ public class MatchesActivity extends Activity {
         store = new Store(this);
         message = findViewById(R.id.message);
         progress = findViewById(R.id.progress);
-        adapter = new Rows<>(this, (m, r) -> {
+        adapter = new Rows<>(this, R.layout.row_match, (m, r) -> {
             long now = System.currentTimeMillis();
             boolean live = m.start <= now;
             r.tile = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(m.start));
-            r.title = m.title;
-            r.detail = Alerts.channels(m);
+            String[] teams = Teams.split(m.title);
+            if (teams == null) {
+                r.title = m.title;
+                r.logo = Logos.follow(this, m.follow);
+            } else {
+                r.title = teams[1];
+                r.title2 = teams[2];
+                r.logo = Logos.team(this, teams[1]);
+                r.logo2 = Logos.team(this, teams[2]);
+            }
+            r.detail = (teams == null || teams[0].isEmpty() ? "" : teams[0] + " · ") + Alerts.channels(m);
             r.badge = live ? "Ahora" : Alerts.sameDay(m.start, now) ? "Hoy"
                     : new SimpleDateFormat("EEE d", new Locale("es")).format(new Date(m.start));
             if (live) {
@@ -78,15 +87,17 @@ public class MatchesActivity extends Activity {
         for (Follow f : Follow.CATALOG) sports.add(f.sport);
         sports.add(Follow.CUSTOM);
         String[] names = sports.toArray(new String[0]);
-        String[] labels = new String[names.length];
         Set<String> on = store.follows();
-        for (int i = 0; i < names.length; i++) {
+        Rows<String> rows = new Rows<>(this, (name, r) -> {
             int n = 0;
-            for (String id : on) if (id.startsWith(names[i] + "/")) n++;
-            labels[i] = names[i] + (n > 0 ? "  (" + n + ")" : "");
-        }
+            for (String id : on) if (id.startsWith(name + "/")) n++;
+            r.title = name;
+            r.icon = Logos.sport(name);
+            if (n > 0) r.badge = String.valueOf(n);
+        });
+        rows.set(java.util.Arrays.asList(names));
         new AlertDialog.Builder(this).setTitle("¿Qué quieres seguir?")
-                .setItems(labels, (d, i) -> chooseItems(names[i]))
+                .setAdapter(rows, (d, i) -> chooseItems(names[i]))
                 .setPositiveButton("Listo", null).show();
     }
 
@@ -105,13 +116,21 @@ public class MatchesActivity extends Activity {
                 names.add(f.name);
             }
         }
-        boolean[] checked = new boolean[ids.size()];
-        for (int i = 0; i < checked.length; i++) checked[i] = on.contains(ids.get(i));
+        List<Integer> places = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i++) places.add(i);
+        Rows<Integer> rows = new Rows<>(this, (i, r) -> {
+            r.title = names.get(i);
+            r.logo = Logos.follow(this, names.get(i));
+            if (r.logo == null) r.icon = Logos.sport(sport);
+            if (on.contains(ids.get(i))) {
+                r.badge = "✓ Siguiendo";
+                r.badgeText = R.color.ok;
+                r.badgeBack = R.color.ok_bg;
+            }
+        });
+        rows.set(places);
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(sport)
-                .setMultiChoiceItems(names.toArray(new String[0]), checked, (d, i, c) -> {
-                    if (c) on.add(ids.get(i));
-                    else on.remove(ids.get(i));
-                })
+                .setAdapter(rows, null)
                 .setPositiveButton("Guardar", (d, w) -> saveFollows(on))
                 .setNegativeButton("Volver", (d, w) -> chooseSport());
         if (sport.equals(Follow.CUSTOM)) {
@@ -120,7 +139,11 @@ public class MatchesActivity extends Activity {
                 addTeam();
             });
         }
-        b.show();
+        // Pulsar marca o desmarca sin cerrar la ventana
+        b.show().getListView().setOnItemClickListener((l, v, i, x) -> {
+            if (!on.remove(ids.get(i))) on.add(ids.get(i));
+            rows.notifyDataSetChanged();
+        });
     }
 
     private void addTeam() {

@@ -49,6 +49,8 @@ final class Server {
             register(store);
             me = call("/api/me", store.deviceToken(), null);
         }
+        JSONObject app = me.optJSONObject("app");
+        if (app != null) store.setLatest(app.optInt("code"), app.optString("name"), app.optString("sha256"));
         Device d = new Device();
         d.status = me.optString("status");
         d.code = me.optString("code");
@@ -83,14 +85,19 @@ final class Server {
         return o;
     }
 
+    static HttpURLConnection open(String path) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(20000);
+        c.setRequestProperty("User-Agent", Store.USER_AGENT);
+        return c;
+    }
+
     /** GET si no hay cuerpo, POST si lo hay. */
     static JSONObject call(String path, String token, JSONObject body) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
+        HttpURLConnection c = open(path);
         try {
-            c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(20000);
-            c.setRequestProperty("User-Agent", Store.USER_AGENT);
             if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
             if (body != null) {
                 byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);

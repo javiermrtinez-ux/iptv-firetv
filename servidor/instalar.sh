@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Instala Mi IPTV como proyecto aislado detrás de nginx (Debian o Ubuntu).
-# Uso: sudo ./instalar.sh tv.ejemplo.com [ruta-o-enlace-https-de-iptv.apk]
+# Uso: sudo ./instalar.sh tv.ejemplo.com
 # Repetirlo actualiza el servicio y conserva datos, clave y sitio de nginx.
 set -euo pipefail
 
-domain="${1:-}" apk="${2:-}"
+domain="${1:-}"
 [[ $EUID -eq 0 ]] || { echo "Ejecútalo con sudo"; exit 1; }
-[[ "$domain" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || { echo "Uso: sudo $0 tv.ejemplo.com [apk]"; exit 1; }
+[[ "$domain" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || { echo "Uso: sudo $0 tv.ejemplo.com"; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
 port=8787
 site=/etc/nginx/sites-available/mi-iptv
@@ -29,23 +29,18 @@ fi
 
 python3 -c 'import cryptography' 2>/dev/null || apt-get install -y python3-cryptography
 id mi-iptv >/dev/null 2>&1 || useradd --system --home-dir /var/lib/mi-iptv --shell /usr/sbin/nologin mi-iptv
-install -d -m 755 /opt/mi-iptv /var/www/mi-iptv
+# Otro usuario trae la APK: así el servicio que atiende internet no puede cambiarla
+id mi-iptv-apk >/dev/null 2>&1 || useradd --system --home-dir /var/www/mi-iptv --no-create-home --shell /usr/sbin/nologin mi-iptv-apk
+install -d -m 755 /opt/mi-iptv
+install -d -m 755 -o mi-iptv-apk -g mi-iptv-apk /var/www/mi-iptv
 install -d -m 700 -o mi-iptv -g mi-iptv /var/lib/mi-iptv
 install -d -m 750 -g mi-iptv /etc/mi-iptv
-install -m 644 "$here/mi_iptv.py" /opt/mi-iptv/mi_iptv.py
+install -m 644 "$here/mi_iptv.py" "$here/apk.py" /opt/mi-iptv/
 if [[ ! -s /etc/mi-iptv/clave ]]; then
   (umask 077; python3 -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' >/etc/mi-iptv/clave)
 fi
 chown root:mi-iptv /etc/mi-iptv/clave
 chmod 640 /etc/mi-iptv/clave
-
-if [[ -n "$apk" ]]; then
-  tmp="$(mktemp)"
-  if [[ "$apk" == https://* ]]; then curl -fsSL --proto '=https' -o "$tmp" "$apk"; else cp -- "$apk" "$tmp"; fi
-  [[ "$(head -c 2 "$tmp")" == PK ]] || { rm -f "$tmp"; echo "Ese archivo no es una APK"; exit 1; }
-  install -m 644 "$tmp" /var/www/mi-iptv/iptv.apk
-  rm -f "$tmp"
-fi
 
 cat >/etc/systemd/system/mi-iptv.service <<UNIT
 [Unit]
@@ -72,6 +67,39 @@ MemoryMax=256M
 
 [Install]
 WantedBy=multi-user.target
+UNIT
+
+cat >/etc/systemd/system/mi-iptv-apk.service <<UNIT
+[Unit]
+Description=Mi IPTV: traer la última APK
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=mi-iptv-apk
+ExecStart=/usr/bin/python3 -I /opt/mi-iptv/apk.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/www/mi-iptv
+InaccessiblePaths=/var/lib/mi-iptv /etc/mi-iptv
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+MemoryMax=256M
+UNIT
+cat >/etc/systemd/system/mi-iptv-apk.timer <<UNIT
+[Unit]
+Description=Mi IPTV: buscar versiones nuevas cada media hora
+
+[Timer]
+OnCalendar=*:0/30
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
 UNIT
 
 if [[ ! -s /var/lib/mi-iptv/admin.json ]]; then
@@ -112,4 +140,10 @@ fi
 # Pide un certificado solo para este subdominio
 certbot --nginx --redirect --keep-until-expiring -d "$domain"
 curl -fsS "https://$domain/api/health" >/dev/null
-echo "Listo: https://$domain/app"
+systemctl enable --now mi-iptv-apk.timer
+if systemctl start mi-iptv-apk.service; then
+  echo "Listo: https://$domain/app"
+else
+  journalctl -u mi-iptv-apk.service -n 5 --no-pager -o cat || true
+  echo "El servidor funciona, pero no he podido traer la APK. Lo reintenta solo cada media hora."
+fi

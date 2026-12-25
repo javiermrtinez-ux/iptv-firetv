@@ -91,18 +91,24 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="8dp"
+                android:paddingLeft="@dimen/header_button"
+                android:paddingRight="@dimen/header_button"
                 android:text="País" />
             <Button
                 android:id="@+id/matchesButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="8dp"
+                android:paddingLeft="@dimen/header_button"
+                android:paddingRight="@dimen/header_button"
                 android:text="Partidos" />
             <Button
                 android:id="@+id/more"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="8dp"
+                android:paddingLeft="@dimen/header_button"
+                android:paddingRight="@dimen/header_button"
                 android:text="Más" />
         </LinearLayout>
         <LinearLayout

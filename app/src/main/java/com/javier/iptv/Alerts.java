@@ -34,22 +34,18 @@ final class Alerts {
                 && !c.getPackageManager().hasSystemFeature("amazon.hardware.fire_tv");
     }
 
-    /** Descarga periódica de la guía. Se llama al abrir la app, al reiniciar y al cambiar lo que se sigue. */
+    /** Consulta periódica de la guía y de versiones nuevas. Se llama al abrir la app, al reiniciar y al cambiar lo que se sigue. */
     static void schedule(Context c) {
         if (!supported(c)) return;
         JobScheduler jobs = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if (new Store(c).follows().isEmpty()) {
-            jobs.cancel(1);
-        } else {
-            boolean pending = false;
-            for (JobInfo j : jobs.getAllPendingJobs()) if (j.getId() == 1) pending = true;
-            if (!pending) {
-                jobs.schedule(new JobInfo.Builder(1, new ComponentName(c, GuideJob.class))
-                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                        .setPeriodic(6 * 3600000L)
-                        .setPersisted(true)
-                        .build());
-            }
+        boolean pending = false;
+        for (JobInfo j : jobs.getAllPendingJobs()) if (j.getId() == 1) pending = true;
+        if (!pending) {
+            jobs.schedule(new JobInfo.Builder(1, new ComponentName(c, GuideJob.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(6 * 3600000L)
+                    .setPersisted(true)
+                    .build());
         }
         check(c);
     }
@@ -124,6 +120,10 @@ final class Alerts {
 
     static void device(Context c, String text) {
         notify(c, 3, "Dispositivo nuevo pendiente", text, new Intent(c, AdminActivity.class));
+    }
+
+    static void update(Context c, String version) {
+        notify(c, 4, "Mi IPTV " + version + " disponible", "Ábrela para actualizar", new Intent(c, MainActivity.class));
     }
 
     private static void notify(Context c, int id, String title, String text, Intent open) {

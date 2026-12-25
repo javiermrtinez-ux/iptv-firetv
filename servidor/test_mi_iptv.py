@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import sys
@@ -6,9 +7,10 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import apk
 import mi_iptv
 from cryptography.fernet import Fernet
 
@@ -21,7 +23,7 @@ class ServiceTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.key = Fernet.generate_key()
         mi_iptv.set_password(self.tmp.name, PASSWORD)
-        self.app = mi_iptv.App(self.tmp.name, self.key)
+        self.app = mi_iptv.App(self.tmp.name, self.key, self.tmp.name)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), mi_iptv.handler(self.app))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -144,6 +146,53 @@ class ServiceTest(unittest.TestCase):
         for _ in range(10):
             self.assertEqual(200, self.call("/api/register", {"name": "x"})[0])
         self.assertEqual(429, self.call("/api/register", {"name": "x"})[0])
+
+    def test_apk_update(self):
+        files, seen = {}, []
+
+        class GitHub(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                seen.append(self.headers.get("Authorization"))
+                data = files[self.path]
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        hub = ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
+        threading.Thread(target=hub.serve_forever, daemon=True).start()
+        self.addCleanup(hub.server_close)
+        self.addCleanup(hub.shutdown)
+        base = "http://127.0.0.1:%d" % hub.server_port
+
+        def publish(code, data, digest=None):
+            files["/v"] = json.dumps({"code": code, "name": "0.3.%d" % code,
+                                      "sha256": digest or hashlib.sha256(data).hexdigest()}).encode()
+            files["/a"] = data
+            files["/latest"] = json.dumps({"assets": [{"name": "version.json", "url": base + "/v"},
+                                                      {"name": "iptv.apk", "url": base + "/a"}]}).encode()
+
+        def run():
+            return apk.update(self.tmp.name, "secreto", base + "/latest")
+
+        tv = self.call("/api/register", {"name": "Tele"})[1]["token"]
+        self.assertIsNone(self.call("/api/me", token=tv)[1]["app"])
+        publish(7, b"PK uno")
+        self.assertEqual("0.3.7", run())
+        self.assertEqual({"Bearer secreto"}, set(seen))
+        self.assertEqual({"code": 7, "name": "0.3.7", "sha256": hashlib.sha256(b"PK uno").hexdigest()},
+                         self.call("/api/me", token=tv)[1]["app"])
+        self.assertIsNone(run())
+        publish(8, b"PK dos", "0" * 64)
+        self.assertRaises(ValueError, run)
+        self.assertEqual(7, self.call("/api/me", token=tv)[1]["app"]["code"])
+        publish(6, b"PK viejo")
+        self.assertIsNone(run())
+        with open(os.path.join(self.tmp.name, "iptv.apk"), "rb") as f:
+            self.assertEqual(b"PK uno", f.read())
 
     def test_bad_input(self):
         admin = self.admin()
