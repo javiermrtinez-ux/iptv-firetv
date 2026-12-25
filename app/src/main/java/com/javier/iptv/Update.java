@@ -11,6 +11,9 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.View;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,8 +25,11 @@ import java.security.NoSuchAlgorithmException;
 /** Versiones nuevas: las publica el servidor propio y Android pide confirmar la instalación. */
 final class Update {
     private static final long LATER = 24 * 3600000L;
-    private static AlertDialog open;
+    private static AlertDialog open, progress;
     private static boolean busy;
+    private static volatile boolean cancelled;
+
+    private interface Progress { void at(long done, long total); }
 
     private Update() {}
 
@@ -76,23 +82,62 @@ final class Update {
             return;
         }
         busy = true;
-        Toast.makeText(a, "Descargando la versión nueva…", Toast.LENGTH_LONG).show();
+        cancelled = false;
+        // Una ventana con su barra, para que se vea por dónde va: la descarga puede tardar
+        String version = new Store(a).latestName();
+        View view = a.getLayoutInflater().inflate(R.layout.update, null);
+        TextView step = view.findViewById(R.id.updateStep), detail = view.findViewById(R.id.updateDetail);
+        ProgressBar bar = view.findViewById(R.id.updateBar);
+        step.setText("Descargando la versión " + version);
+        AlertDialog window = new AlertDialog.Builder(a).setTitle("Actualizando Mi IPTV").setView(view).setCancelable(false)
+                .setNegativeButton("Cancelar", (d, i) -> cancelled = true).show();
+        progress = window;
         Context c = a.getApplicationContext();
         new Thread(() -> {
             String error = null;
             try {
-                install(c);
+                long[] told = {0};
+                install(c, (done, total) -> {
+                    long now = System.currentTimeMillis();
+                    if (now - told[0] < 150 && done < total) return;
+                    told[0] = now;
+                    a.runOnUiThread(() -> {
+                        if (total > 0) bar.setProgress((int) (done * 1000 / total));
+                        detail.setText(total > 0 ? mb(done) + " de " + mb(total) + " MB" : mb(done) + " MB");
+                    });
+                });
             } catch (Store.UserError e) {
                 error = e.getMessage();
             } catch (Exception e) {
-                error = "No se pudo descargar la versión nueva. Inténtalo más tarde";
+                error = cancelled ? "" : "No se pudo descargar la versión nueva. Inténtalo más tarde";
             }
             final String message = error;
             a.runOnUiThread(() -> {
                 busy = false;
-                if (message != null) Toast.makeText(c, message, Toast.LENGTH_LONG).show();
+                if (message != null) {
+                    close();
+                    if (!message.isEmpty()) Toast.makeText(c, message, Toast.LENGTH_LONG).show();
+                } else if (window.isShowing()) {
+                    // Descargada y comprobada: ahora Android pide confirmar y la instala
+                    step.setText("Instalando la versión " + version);
+                    bar.setProgress(bar.getMax());
+                    detail.setText("Confírmalo en la ventana de Android. Al terminar, abre Mi IPTV de nuevo.");
+                    window.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
+                }
             });
         }).start();
+    }
+
+    private static long mb(long bytes) { return Math.round(bytes / 1048576.0); }
+
+    /** La instalación se ha cancelado o ha fallado: la ventana de la barra se quita. */
+    static void close() {
+        try {
+            if (progress != null) progress.dismiss();
+        } catch (RuntimeException e) {
+            // Su pantalla ya no está
+        }
+        progress = null;
     }
 
     private static void askPermission(Activity a) {
@@ -104,7 +149,7 @@ final class Update {
         }
     }
 
-    private static void install(Context c) throws IOException, NoSuchAlgorithmException {
+    private static void install(Context c, Progress progress) throws IOException, NoSuchAlgorithmException {
         PackageInstaller installer = c.getPackageManager().getPackageInstaller();
         for (PackageInstaller.SessionInfo old : installer.getMySessions()) installer.abandonSession(old.getSessionId());
         PackageInstaller.SessionParams params =
@@ -118,9 +163,12 @@ final class Update {
             MessageDigest sum = MessageDigest.getInstance("SHA-256");
             try (InputStream in = http.getInputStream(); OutputStream out = session.openWrite("iptv.apk", 0, -1)) {
                 byte[] b = new byte[65536];
+                long done = 0, total = http.getContentLength();
                 for (int n; (n = in.read(b)) > 0; ) {
+                    if (cancelled) throw new IOException("cancelada");
                     sum.update(b, 0, n);
                     out.write(b, 0, n);
+                    progress.at(done += n, total);
                 }
                 session.fsync(out);
             }
