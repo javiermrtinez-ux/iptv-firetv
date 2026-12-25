@@ -2,6 +2,7 @@ package com.javier.iptv;
 
 import android.content.Context;
 import android.os.Build;
+import android.provider.Settings;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,12 +10,14 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Conexión con el servidor propio, siempre por HTTPS. */
 final class Server {
-    private static String base = "";
+    private static String base = "", device = "";
 
     static final class Device {
         String status, code, url;
@@ -33,7 +36,28 @@ final class Server {
 
     private Server() {}
 
-    static void init(Context c) { base = c.getString(R.string.server); }
+    static void init(Context c) {
+        base = c.getString(R.string.server);
+        if (device.isEmpty()) device = hardware(c);
+    }
+
+    /**
+     * Android no deja leer la MAC. Este identificador también es propio de cada aparato y no cambia al
+     * reinstalar la app, solo al restablecerlo de fábrica. Se manda su huella, no el original.
+     */
+    private static String hardware(Context c) {
+        String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
+        if (id == null || id.isEmpty() || id.equals("9774d56d682e549c")) return ""; // repetido en algunos modelos antiguos
+        try {
+            StringBuilder hex = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(("mi-iptv:" + id).getBytes(StandardCharsets.UTF_8))) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            return "";
+        }
+    }
 
     /** Registra el dispositivo si hace falta y guarda la lista que tenga asignada. */
     static synchronized Device sync(Store store) throws IOException {
@@ -68,7 +92,7 @@ final class Server {
 
     private static void register(Store store) throws IOException {
         String model = Build.MODEL.startsWith(Build.MANUFACTURER) ? Build.MODEL : Build.MANUFACTURER + " " + Build.MODEL;
-        String token = call("/api/register", "", json("name", model.length() > 60 ? model.substring(0, 60) : model))
+        String token = call("/api/register", "", json("name", model.length() > 60 ? model.substring(0, 60) : model, "device", device))
                 .optString("token");
         if (token.isEmpty()) throw new Store.UserError("Respuesta del servidor no válida");
         store.setDeviceToken(token);
@@ -99,6 +123,7 @@ final class Server {
         HttpURLConnection c = open(path);
         try {
             if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
+            if (path.equals("/api/me")) c.setRequestProperty("X-Device", device);
             if (body != null) {
                 byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
                 c.setDoOutput(true);

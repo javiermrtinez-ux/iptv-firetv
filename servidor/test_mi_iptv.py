@@ -32,10 +32,10 @@ class ServiceTest(unittest.TestCase):
         self.server.server_close()
         self.tmp.cleanup()
 
-    def call(self, path, body=None, token="", raw=None):
+    def call(self, path, body=None, token="", raw=None, device=""):
         data = raw if raw is not None else None if body is None else json.dumps(body).encode()
         req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.server.server_port, path), data,
-                                     {"Authorization": "Bearer " + token})
+                                     {"Authorization": "Bearer " + token, "X-Device": device})
         try:
             with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req) as r:
                 return r.status, json.load(r)
@@ -193,6 +193,33 @@ class ServiceTest(unittest.TestCase):
         self.assertIsNone(run())
         with open(os.path.join(self.tmp.name, "iptv.apk"), "rb") as f:
             self.assertEqual(b"PK uno", f.read())
+
+    def test_same_device_after_reinstall(self):
+        admin, a, b = self.admin(), "a" * 64, "b" * 64
+        register = lambda hw: self.call("/api/register", {"name": "Tele", "device": hw})[1]["token"]
+        first = register(a)
+        s = self.call("/api/admin/list", {"name": "Casa", "url": URL}, admin)[1]
+        self.call("/api/admin/device", {"id": s["devices"][0]["id"], "status": "approved", "name": "Salón",
+                                        "list": s["lists"][0]["id"]}, admin)
+        second = register(a)
+        self.assertEqual(401, self.call("/api/me", token=first)[0])
+        me = self.call("/api/me", token=second)[1]
+        self.assertEqual(("Salón", URL), (me["name"], me["url"]))
+        # Bloqueado sigue bloqueado aunque reinstale
+        self.call("/api/admin/device", {"id": s["devices"][0]["id"], "status": "blocked"}, admin)
+        self.assertEqual("blocked", self.call("/api/me", token=register(a))[1]["status"])
+        # Registro antiguo sin identificador: lo aporta al actualizar la app
+        old = self.device()
+        self.call("/api/me", token=old, device=b)
+        register(b)
+        self.assertEqual(401, self.call("/api/me", token=old)[0])
+        devices = self.call("/api/admin/state", token=admin)[1]["devices"]
+        self.assertEqual(2, len(devices))
+        self.assertNotIn("hardware", devices[0])
+        # Sin identificador válido nunca se mezclan
+        for bad in ("", "x", 5, None):
+            register(bad)
+        self.assertEqual(6, len(self.call("/api/admin/state", token=admin)[1]["devices"]))
 
     def test_bad_input(self):
         admin = self.admin()

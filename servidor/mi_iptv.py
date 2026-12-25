@@ -31,6 +31,11 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def hardware_id(value):
+    """Identificador que la app calcula para el aparato; vale como contraseña, así que solo se guarda su huella."""
+    return digest(value) if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) else ""
+
+
 def write_private(path, data):
     """Escritura atómica: un corte de luz no deja el archivo a medias."""
     tmp = path + ".tmp"
@@ -99,10 +104,18 @@ class App:
 
     def register(self, body, ip):
         name = text(body, "name", 60)
+        hardware = hardware_id(body.get("device"))
         self.registers.check(ip)
         now = time.time()
         with self.lock:
             devices = self.data["devices"]
+            known = self.by_hardware(hardware)
+            if known:
+                # El mismo aparato tras reinstalar: conserva nombre, estado y lista
+                token = secrets.token_urlsafe(32)
+                known.update(token=digest(token), seen=now)
+                self.save()
+                return {"token": token}
             for i in [i for i, d in devices.items()
                       if d["status"] == "pending" and d["created"] < now - PENDING_DAYS * DAY]:
                 del devices[i]
@@ -113,16 +126,23 @@ class App:
             token = secrets.token_urlsafe(32)
             devices[secrets.token_hex(8)] = {
                 "token": digest(token), "code": code, "name": name, "status": "pending",
-                "list": "", "created": now, "seen": now}
+                "list": "", "created": now, "seen": now, "hardware": hardware}
             self.save()
         return {"token": token}
 
-    def me(self, token):
+    def by_hardware(self, hardware):
+        return next((d for d in self.data["devices"].values() if hardware and d.get("hardware") == hardware), None)
+
+    def me(self, token, device=""):
         wanted = digest(token)
         with self.lock:
             for d in self.data["devices"].values():
                 if hmac.compare_digest(d["token"], wanted):
                     d["seen"] = time.time()  # se guarda con el siguiente cambio
+                    # Registrado con una versión que no mandaba el identificador
+                    if device and not d.get("hardware") and not self.by_hardware(hardware_id(device)):
+                        d["hardware"] = hardware_id(device)
+                        self.save()
                     out = {"status": d["status"], "code": d["code"], "name": d["name"], "app": self.release()}
                     chosen = self.data["lists"].get(d["list"])
                     if d["status"] == "approved":
@@ -340,7 +360,7 @@ def handler(app):
             if method == "GET" and path == "/api/health":
                 return {"ok": True}
             if method == "GET" and path == "/api/me":
-                return app.me(self.token())
+                return app.me(self.token(), self.headers.get("X-Device", ""))
             if method == "GET" and path == "/api/vpn":
                 return app.vpn(self.token())
             if method == "POST" and path == "/api/register":
