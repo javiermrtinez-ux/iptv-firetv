@@ -68,7 +68,7 @@
                 android:layout_height="34dp"
                 android:contentDescription="@string/app_name"
                 android:src="@drawable/logo" />
-            <!-- La VPN, en pequeño: el icono de incógnito sobre verde (encendida), o un ojo sobre rojo (apagada: se te ve) o ámbar (conectando) -->
+            <!-- La VPN, en pequeño: un escudo sobre verde (encendida), rojo (apagada) o ámbar (conectando) -->
             <ImageButton
                 android:id="@+id/vpnButton"
                 android:layout_width="40dp"
