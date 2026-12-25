@@ -132,8 +132,8 @@ def vpn(name):
     except SystemExit:
         print(vpn_log()[-4000:], flush=True)
         log = adb("logcat", "-d").decode(errors="replace").splitlines()
-        keep = re.compile(r"OpenVPN|openvpn|ovpn|com\.javier\.iptv|AndroidRuntime: (FATAL|\s+at|Caused|Process)|F DEBUG|Vpn|tun0")
-        skip = re.compile(r"AccessibilityNodeInfoDumper|uiautomator|Finsky")
+        keep = re.compile(r"MiIPTV-VPN|OpenVPN|ovpn|AndroidRuntime: (FATAL|\s+at|Caused|Process)|F DEBUG| Vpn |tun0")
+        skip = re.compile(r"AccessibilityNodeInfoDumper|uiautomator|Finsky|NotificationService|ToastPresenter")
         print("\n".join(l[:400] for l in log if keep.search(l) and not skip.search(l))[-30000:], flush=True)
         for cmd in (["ps", "-A"], ["dumpsys", "connectivity"], ["run-as", "com.javier.iptv", "ls", "-la", "cache", "files"]):
             try:

@@ -55,6 +55,10 @@ final class Vpn {
         listening = true;
         Context app = c.getApplicationContext();
         Engine.start(app);
+        // En las compilaciones de prueba, lo que va diciendo el motor queda en el registro del sistema
+        if ((app.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            VpnStatus.addLogListener(item -> android.util.Log.i("MiIPTV-VPN", item.getString(app)));
+        }
         VpnStatus.addStateListener(new VpnStatus.StateListener() {
             @Override
             public void updateState(String name, String message, int text, ConnectionStatus level, Intent intent) {
