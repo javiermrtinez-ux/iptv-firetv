@@ -1,0 +1,8 @@
+build/
+.gradle/
+local.properties
+*.apk
+*.keystore
+*.jks
+*.m3u
+*.m3u8

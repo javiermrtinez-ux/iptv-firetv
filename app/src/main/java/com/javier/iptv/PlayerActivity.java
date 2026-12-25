@@ -1,0 +1,203 @@
+package com.javier.iptv;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.GestureDetector;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.TextView;
+import androidx.annotation.OptIn;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
+import androidx.media3.ui.PlayerView;
+
+@OptIn(markerClass = UnstableApi.class)
+public class PlayerActivity extends Activity implements Player.Listener {
+    private static final int MAX_RETRIES = 5;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable hideInfo = () -> this.info.setVisibility(View.GONE);
+    private final Runnable reconnect = this::play;
+    private ExoPlayer player;
+    private PlayerView view;
+    private TextView info;
+    private GestureDetector gestures;
+    private int index, retries;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (Store.playing.isEmpty()) {
+            finish();
+            return;
+        }
+        setContentView(R.layout.player);
+        view = findViewById(R.id.player);
+        info = findViewById(R.id.info);
+        gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onSingleTapUp(MotionEvent e) {
+                confirm();
+                return true;
+            }
+
+            @Override
+            public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
+                if (player == null || Math.abs(vy) < Math.abs(vx)) return false;
+                tune(vy < 0 ? 1 : -1);
+                return true;
+            }
+        });
+        int start = state != null ? state.getInt("index") : getIntent().getIntExtra("index", 0);
+        index = Math.max(0, Math.min(start, Store.playing.size() - 1));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("index", index);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (view == null) return;
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setUserAgent(Store.USER_AGENT)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(15000)
+                .setReadTimeoutMs(15000);
+        DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
+                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
+                        | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS);
+        player = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(http, extractors))
+                .build();
+        player.addListener(this);
+        view.setPlayer(player);
+        tune(0);
+    }
+
+    /** Al salir se cierra la conexión: muchos proveedores solo permiten una a la vez. */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        handler.removeCallbacksAndMessages(null);
+        if (player != null) {
+            view.setPlayer(null);
+            player.release();
+            player = null;
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
+    }
+
+    /** Móvil: toque muestra el canal; deslizar arriba o abajo cambia de canal. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        return gestures != null ? gestures.onTouchEvent(e) : super.dispatchTouchEvent(e);
+    }
+
+    private void confirm() {
+        if (player == null) return;
+        if (player.getPlaybackState() == Player.STATE_IDLE) tune(0);
+        else showInfo(Store.playing.get(index).name, true);
+    }
+
+    private void tune(int step) {
+        int n = Store.playing.size();
+        index = ((index + step) % n + n) % n;
+        retries = 0;
+        showInfo(Store.playing.get(index).name, true);
+        play();
+    }
+
+    private void play() {
+        handler.removeCallbacks(reconnect);
+        if (player == null) return;
+        player.stop();
+        player.setMediaItem(MediaItem.fromUri(Store.playing.get(index).url));
+        player.prepare();
+        player.play();
+    }
+
+    private void retry(String reason) {
+        String name = Store.playing.get(index).name;
+        if (retries++ < MAX_RETRIES) {
+            showInfo(name + "\nReconectando…", false);
+            handler.postDelayed(reconnect, 2000);
+        } else {
+            showInfo(name + "\nNo se puede reproducir (" + reason + ")\nPulsa OK o toca la pantalla para reintentar", false);
+        }
+    }
+
+    @Override
+    public void onPlaybackStateChanged(int state) {
+        if (state == Player.STATE_ENDED) {
+            retry("emisión cortada");
+        } else if (state == Player.STATE_READY) {
+            showInfo(Store.playing.get(index).name, true);
+        }
+    }
+
+    @Override
+    public void onIsPlayingChanged(boolean playing) {
+        // Solo se olvidan los fallos tras 10 s estables, para no reconectar sin fin
+        handler.removeCallbacks(stable);
+        if (playing) handler.postDelayed(stable, 10000);
+    }
+
+    private final Runnable stable = () -> this.retries = 0;
+
+    @Override
+    public void onPlayerError(PlaybackException e) {
+        retry(e.getErrorCodeName());
+    }
+
+    private void showInfo(String text, boolean autoHide) {
+        info.setText(text);
+        info.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(hideInfo);
+        if (autoHide) handler.postDelayed(hideInfo, 4000);
+    }
+
+    @Override
+    public boolean onKeyDown(int code, KeyEvent e) {
+        if (player == null) return super.onKeyDown(code, e);
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_CHANNEL_UP:
+                tune(1);
+                return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+            case KeyEvent.KEYCODE_CHANNEL_DOWN:
+                tune(-1);
+                return true;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                confirm();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                if (player.isPlaying()) player.pause();
+                else tune(0); // en directo, retomar es volver a conectar
+                return true;
+            default:
+                return super.onKeyDown(code, e);
+        }
+    }
+}
