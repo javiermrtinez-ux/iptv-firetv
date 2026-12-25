@@ -108,6 +108,31 @@ class ServiceTest(unittest.TestCase):
             self.assertEqual(400, self.call("/api/admin/list/alerts", {"id": casa, "when": when, "follow": follow}, admin)[0], when)
         self.assertEqual(404, self.call("/api/admin/list/alerts", {"id": "x", "when": "15", "follow": ""}, admin)[0])
 
+    def test_follow_shared_by_list(self):
+        tv, movil, otro, admin = self.device(), self.device("Móvil"), self.device("Otro"), self.admin()
+        lists = {x["name"]: x["id"] for n in ("Casa", "Piso")
+                 for x in self.call("/api/admin/list", {"name": n, "url": URL + n}, admin)[1]["lists"]}
+        ids = {d["name"]: d["id"] for d in self.call("/api/admin/state", token=admin)[1]["devices"]}
+        self.assertEqual(403, self.call("/api/follow", {"follow": "Motor/MotoGP"}, movil)[0])  # sin aprobar
+        self.call("/api/admin/list/devices", {"id": lists["Casa"], "devices": ids["Tele"] + "," + ids["Móvil"]}, admin)
+        self.call("/api/admin/list/devices", {"id": lists["Piso"], "devices": ids["Otro"]}, admin)
+        follow = lambda token: self.call("/api/me", token=token)[1]["alerts"]["follow"]
+        # Lo que sigue el móvil lo ve la tele, que está en su lista, y no el de la otra
+        status, me = self.call("/api/follow", {"follow": "Motor/MotoGP\nFútbol · Equipos/Arsenal"}, movil)
+        self.assertEqual((200, "Motor/MotoGP\nFútbol · Equipos/Arsenal"), (status, me["alerts"]["follow"]))
+        self.assertEqual(["Motor/MotoGP\nFútbol · Equipos/Arsenal", ""], [follow(tv), follow(otro)])
+        # Y lo que quita la tele deja de verlo el móvil; cuándo avisar no cambia
+        self.call("/api/alerts", {"when": "30"}, movil)
+        self.assertEqual(200, self.call("/api/follow", {"follow": "Motor/MotoGP"}, tv)[0])
+        self.assertEqual(("Motor/MotoGP", "30"), (follow(movil), self.call("/api/me", token=movil)[1]["alerts"]["when"]))
+        # Con lo suyo puesto por el administrador, un dispositivo cambia lo suyo y no lo de la lista
+        self.call("/api/admin/device/alerts", {"id": ids["Tele"], "when": "15", "follow": "Motor/Fórmula 1"}, admin)
+        self.call("/api/follow", {"follow": ""}, tv)
+        self.assertEqual(["", "Motor/MotoGP"], [follow(tv), follow(movil)])
+        for body in ({}, {"follow": "sin barra"}, {"follow": 3}):
+            self.assertEqual(400, self.call("/api/follow", body, movil)[0], body)
+        self.assertEqual(401, self.call("/api/follow", {"follow": ""}, admin)[0])
+
     def test_alerts_per_device(self):
         tv, movil, admin = self.device(), self.device("Móvil"), self.admin()
         casa = self.call("/api/admin/list", {"name": "Casa", "url": URL}, admin)[1]["lists"][0]["id"]

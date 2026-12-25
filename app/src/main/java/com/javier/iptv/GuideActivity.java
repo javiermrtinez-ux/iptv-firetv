@@ -319,14 +319,15 @@ public class GuideActivity extends Activity {
     FollowPicker picker() {
         return new FollowPicker(this, new FollowPicker.Target() {
             @Override
-            public Set<String> get() { return store.follows(); }
+            public Set<String> get() { return store.allFollows(); }
 
             @Override
-            public void set(Set<String> on) { store.setFollows(on); }
+            public void set(Set<String> on) { store.follow(on); }
 
             @Override
             public void done() {
-                if (!store.follows().isEmpty()) askPermission();
+                new Thread(() -> Server.pushFollows(store)).start(); // para los demás dispositivos de la lista
+                if (!store.allFollows().isEmpty()) askPermission();
                 Alerts.schedule(GuideActivity.this);
                 showTypes();
                 refresh(false);

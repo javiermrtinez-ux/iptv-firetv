@@ -3,6 +3,7 @@ package com.javier.iptv;
 import android.content.Context;
 import android.os.Build;
 import android.provider.Settings;
+import android.text.TextUtils;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,6 +13,8 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Set;
+import java.util.TreeSet;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -59,11 +62,31 @@ final class Server {
         }
     }
 
+    /**
+     * Sube lo que se sigue en este dispositivo para que valga en todos los de su lista. Lo que se seguía antes de
+     * compartirse se suma a lo de la lista. Sin conexión se queda pendiente para la próxima consulta.
+     */
+    static synchronized void pushFollows(Store store) {
+        Set<String> mine = store.follows();
+        boolean pending = store.followPending();
+        if (store.deviceToken().isEmpty() || !pending && (mine.isEmpty() || store.followLater())) return;
+        Set<String> all = new TreeSet<>(pending ? mine : store.allFollows());
+        try {
+            JSONObject me = call("/api/follow", store.deviceToken(), json("follow", TextUtils.join("\n", all)));
+            store.followShared(me.optJSONObject("alerts"));
+        } catch (Refused e) {
+            store.followRefused();
+        } catch (IOException e) {
+            // Sin conexión: sigue pendiente
+        }
+    }
+
     /** Registra el dispositivo si hace falta y guarda la lista que tenga asignada. */
     static synchronized Device sync(Store store) throws IOException {
         JSONObject me;
         try {
             if (store.deviceToken().isEmpty()) register(store);
+            pushFollows(store);
             me = call("/api/me", store.deviceToken(), null);
         } catch (Refused e) {
             if (!e.code.equals("unknown_device")) throw e;

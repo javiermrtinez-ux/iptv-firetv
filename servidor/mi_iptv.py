@@ -194,6 +194,25 @@ class App:
                     self.save()
         return self.me(token)
 
+    def own_follow(self, token, body):
+        """Lo que sigue un dispositivo vale para todos los de su lista, salvo que el administrador le haya puesto lo suyo."""
+        new = alert_rules(body, ("follow",))
+        if self.me(token)["status"] != "approved":
+            raise Failure(403, "Dispositivo sin aprobar")
+        wanted = digest(token)
+        with self.lock:
+            for d in self.data["devices"].values():
+                if hmac.compare_digest(d["token"], wanted):
+                    chosen = self.data["lists"].get(d["list"])
+                    if "follow" in d.get("alerts", {}):
+                        d["alerts"]["follow"] = new["follow"]
+                    elif chosen is not None:
+                        chosen["follow"] = new["follow"]
+                    else:
+                        raise Failure(409, "El dispositivo no tiene lista")
+                    self.save()
+        return self.me(token)
+
     @staticmethod
     def set_alerts(d, new, keys):
         own = {k: v for k, v in d.get("alerts", {}).items() if k not in keys}
@@ -450,6 +469,8 @@ def handler(app):
                 return app.vpn(self.token())
             if method == "POST" and path == "/api/alerts":
                 return app.own_alerts(self.token(), self.body())
+            if method == "POST" and path == "/api/follow":
+                return app.own_follow(self.token(), self.body())
             if method == "POST" and path == "/api/register":
                 return app.register(self.body(), self.ip())
             if method == "POST" and path == "/api/login":

@@ -579,6 +579,12 @@ def main():
         back()
         look("2d-claro", "Claro", r"Automático \(oscuro\)")
         guide_tv()
+        # Lo que se sigue desde este aparato sube al servidor y vale para los demás de su lista
+        end = time.time() + 30
+        while "Champions League" not in api("/api/admin/state", None, token)["lists"][0]["follow"] and time.time() < end:
+            time.sleep(1)
+        shared = api("/api/admin/state", None, token)["lists"][0]["follow"]
+        assert "Champions League" in shared and "Arsenal" in shared, shared
         tap("Deportes Uno HD")
         time.sleep(12)
         shot("4-reproductor")

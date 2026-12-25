@@ -137,7 +137,24 @@ final class Store {
 
     Set<String> follows() { return new HashSet<>(prefs.getStringSet("follow", new HashSet<String>())); }
 
-    void setFollows(Set<String> f) { prefs.edit().putStringSet("follow", new HashSet<>(f)).remove("matchesTime").apply(); }
+    /** Cambia lo que se sigue: vale ya en este dispositivo y queda pendiente de subir, para toda su lista. */
+    void follow(Set<String> all) {
+        prefs.edit().putStringSet("follow", new HashSet<>(all)).putString("listFollow", "").putBoolean("followPending", true)
+                .remove("matchesTime").apply();
+    }
+
+    boolean followPending() { return prefs.getBoolean("followPending", false); }
+
+    /** El servidor ya lo tiene: desde ahora llega con lo de la lista, como a los demás dispositivos. */
+    void followShared(JSONObject alerts) {
+        prefs.edit().remove("follow").remove("followPending").apply();
+        if (alerts != null) setAlerts(alerts);
+    }
+
+    /** El servidor no lo admite (sin actualizar, o el dispositivo sin lista): se queda solo en este y se prueba más tarde. */
+    void followRefused() { prefs.edit().remove("followPending").putLong("followRefused", System.currentTimeMillis()).apply(); }
+
+    boolean followLater() { return System.currentTimeMillis() - prefs.getLong("followRefused", 0) < 6 * 3600000L; }
 
     Set<String> sent() { return new HashSet<>(prefs.getStringSet("sent", new HashSet<String>())); }
 
