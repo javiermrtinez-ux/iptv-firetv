@@ -15,6 +15,7 @@ android {
     defaultConfig {
         minSdk = 24
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64") }
+        aarMetadata { minCompileSdk = 34 } // la app se compila con la 34
     }
     externalNativeBuild { cmake { path = File("${projectDir}/src/main/cpp/CMakeLists.txt") } }
     sourceSets { getByName("main") { assets.directories.add("build/ovpnassets") } }
@@ -30,7 +31,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         sourceCompatibility = JavaVersion.VERSION_17
     }
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // OpenVPN 3 y la prueba de velocidad no se usan: 14 MB menos por arquitectura
+            excludes += listOf("**/libovpn3.so", "**/libosslspeedtest.so")
+        }
+    }
 }
 
 abstract class GenerateSwigTask : Exec() {

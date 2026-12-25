@@ -24,6 +24,9 @@ jobs:
           cp app/motor-vpn/build.gradle.kts motor/main/build.gradle.kts
           cd motor
           sed -i '/remoteExample\|tlsexternalcertprovider/d' settings.gradle.kts
+          # Sin la biblioteca de la prueba de velocidad, que solo usa la interfaz original
+          sed -i '/System.loadLibrary("osslspeedtest")/d' main/src/main/java/de/blinkt/openvpn/core/NativeUtils.java
+          ! grep -q osslspeedtest main/src/main/java/de/blinkt/openvpn/core/NativeUtils.java
           ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx3g :main:assembleSkeletonOvpn2Release
           ls -la main/build/outputs/aar
           unzip -l main/build/outputs/aar/*.aar | tail -40
