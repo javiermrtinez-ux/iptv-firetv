@@ -146,6 +146,13 @@ final class Vpn {
             p.mUsername = vpn.optString("user");
             p.mPassword = vpn.optString("password");
         }
+        // En procesadores de 32 bits (Fire TV, teles) el motor falla al negociar con las claves poscuánticas
+        // que ahora se ofrecen primero; se queda con las clásicas, que son las que usan los servidores
+        String own = p.mCustomConfigOptions == null ? "" : p.mCustomConfigOptions;
+        if (!android.os.Process.is64Bit() && !own.contains("tls-groups")) {
+            p.mUseCustomConfig = true;
+            p.mCustomConfigOptions = own + "\ntls-groups X25519:secp256r1:secp384r1:secp521r1\n";
+        }
         // Solo esta app pasa por la VPN; el resto del dispositivo sigue como estaba
         p.mAllowedAppsVpn = new HashSet<>(Collections.singleton(c.getPackageName()));
         p.mAllowedAppsVpnAreDisallowed = false;
