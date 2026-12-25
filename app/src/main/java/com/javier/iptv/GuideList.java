@@ -52,7 +52,7 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         list.setOnItemLongClickListener((p, v, i, id) -> {
             Object item = rows.get(i);
             if (item instanceof Programme) a.choose(((Programme) item).title, GuideDb.get(a).links(((Programme) item).channel));
-            else if (item instanceof Match) a.choose(((Match) item).title, ((Match) item).channels);
+            else if (item instanceof Match && !((Match) item).planned()) a.choose(((Match) item).title, ((Match) item).channels, (Match) item);
             return true;
         });
         query = a.findViewById(R.id.query);
@@ -166,8 +166,8 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         long now = System.currentTimeMillis();
         String day = "";
         for (Match m : matches) {
-            boolean live = m.start <= now;
-            String name = live ? "Ahora" : Times.day(m.start, now);
+            boolean live = m.start <= now && !m.planned();
+            String name = m.planned() ? "Más adelante, según el calendario" : live ? "Ahora" : Times.day(m.start, now);
             if (!name.equals(day)) out.add(new Head(day = name, live));
             out.add(m);
         }
@@ -183,6 +183,7 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         boolean searching = query.getVisibility() == View.VISIBLE;
         if (mine && searching) search(false);
         a.show(!mine, R.id.timesScroll);
+        shown = "";
     }
 
     /** En horizontal, los botones van a la izquierda para que quepa la lista. */
@@ -298,10 +299,12 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
     }
 
     private void game(View v, Match m, long now) {
-        boolean live = m.start <= now;
+        boolean live = m.start <= now && !m.planned();
         String[] teams = Teams.split(m.title);
         String cup = teams == null ? "" : teams[0];
-        Ui.text(v, R.id.where, Ui.line(a, Alerts.channels(m), Times.span(m.start, m.stop) + (cup.isEmpty() ? "" : " · " + cup)));
+        if (m.planned()) Ui.text(v, R.id.where, Ui.line(a, m.note, (cup.isEmpty() ? "" : cup + " · ") + "canal por confirmar"));
+        else Ui.text(v, R.id.where, Ui.line(a, m.channels.isEmpty() ? m.where + " · toca para buscarlo en tu lista" : m.place(),
+                Times.span(m.start, m.stop) + (cup.isEmpty() ? "" : " · " + cup)));
         teams(a, v, m, teams);
         v.findViewById(R.id.card).setBackgroundResource(live ? R.drawable.card_now : R.drawable.card);
         progress(v.findViewById(R.id.bar), m.start, m.stop, now);
@@ -311,8 +314,9 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         Ui.icon(b, R.drawable.ic_watch, R.color.on_fg);
         b.setOnClickListener(x -> a.watch(m));
         v.findViewById(R.id.when).setVisibility(live ? View.GONE : View.VISIBLE);
-        Ui.text(v, R.id.hour, Times.hour(m.start));
-        Ui.text(v, R.id.until, Times.sameDay(m.start, now) ? "En " + Times.length(m.start - now) : "");
+        Ui.text(v, R.id.hour, m.rough ? Times.date(m.start).substring(4) : Times.hour(m.start));
+        Ui.text(v, R.id.until, m.rough ? "Día por confirmar" : m.planned() ? Times.date(m.start)
+                : Times.sameDay(m.start, now) ? "En " + Times.length(m.start - now) : "");
     }
 
     /** Los dos equipos con su escudo, o el nombre de la carrera. */

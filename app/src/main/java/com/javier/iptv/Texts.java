@@ -1,7 +1,10 @@
 package com.javier.iptv;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -84,31 +87,71 @@ public final class Texts {
     }
 
     private static final String QUALITY = " hd fhd uhd sd qhd hq lq 4k 8k hdr hevc h264 h265 x264 x265 1080 1080p 1080i 720 720p 576p 2160p"
-            + " 50fps 60fps fps 10bit raw vip backup bk multi dual audio es esp spa spain espana ";
+            + " 50fps 60fps fps 10bit raw vip backup bk multi dual audio multiaudio es esp spa spain espana ";
+    /** Lo que va entre paréntesis o corchetes suele ser del proveedor: "(Backup)", "[Multi-Audio]". */
+    private static final Pattern EXTRA = Pattern.compile("\\([^)]*\\)|\\[[^\\]]*\\]|\\{[^}]*\\}");
+    /** Maneras de escribir lo mismo, con las palabras ya separadas. */
+    private static final String[][] PHRASES = {
+            {" la liga ", " laliga "}, {" laliga ea sports ", " laliga "}, {" laliga easports ", " laliga "},
+            {" uefa champions league ", " champions "}, {" champions league ", " champions "}, {" liga de campeones ", " champions "},
+            {" liga campeones ", " champions "}, {" l campeones ", " champions "}, {" campeones ", " champions "},
+            {" national geographic ", " natgeo "}, {" nat geo ", " natgeo "}, {" movistar plus ", " m "}, {" movistar ", " m "},
+            {" mov ", " m "}, {" m plus ", " m "}, {" tele 5 ", " telecinco "}, {" la sexta ", " lasexta "}, {" 24 horas ", " 24h "},
+            {" 24 h ", " 24h "}, {" antena 3 ", " antena3 "}, {" a3 ", " antena3 "}, {" rtve ", " tve "}, {" tve la ", " la "},
+            {" tve 1 ", " la 1 "}, {" tve 2 ", " la 2 "}, {" la 1 tve ", " la 1 "}, {" la 2 tve ", " la 2 "}, {" tve 24h ", " 24h "},
+            {" tve teledeporte ", " teledeporte "}, {" tve tdp ", " tdp "},
+    };
     private static final String[][] SAME = {
-            {"tdp", "teledeporte"}, {"tve1", "la1"}, {"tve2", "la2"}, {"24h", "24horas"}, {"fdf", "factoriadeficcion"},
+            {"tdp", "teledeporte"}, {"canal24h", "24h"}, {"fdf", "factoriadeficcion"},
+            {"t5", "telecinco"}, {"sexta", "lasexta"}, {"la6", "lasexta"}, {"tv13", "trece"}, {"tr3ce", "trece"}, {"13", "trece"},
+            {"a3series", "atreseries"}, {"hollywood", "canalhollywood"}, {"vamos", "mvamos"}, {"champions", "mchampions"},
     };
 
-    /** "ES: M+ LaLiga FHD", "Movistar La Liga 4K" y "M+ LaLiga HD" son el mismo canal: deja solo lo que lo identifica. */
-    static String channelKey(String name) {
+    /**
+     * Las palabras que identifican un canal: sin el país, la calidad ni los añadidos del proveedor, y con los
+     * nombres que cambian de una lista a otra escritos de una sola manera.
+     */
+    static List<String> channelWords(String name) {
         String t = Normalizer.normalize(name, Normalizer.Form.NFKD);
         Matcher m = CODE.matcher(t);
         if (m.matches()) {
             String code = m.group(1) != null ? m.group(1) : m.group(2);
             if (CODES.containsKey(code)) t = t.substring(t.indexOf(code) + code.length());
         }
-        StringBuilder b = new StringBuilder();
-        boolean tv = false;
-        for (String w : norm(t).trim().split(" ")) {
-            if (w.equals("tv")) tv = true;
-            else if (w.equals("movistar") && b.length() == 0) b.append("m");
-            else if (!QUALITY.contains(" " + w + " ") && !(w.equals("plus") && b.toString().equals("m"))) b.append(w);
+        t = t.replace("+", " plus "); // "DSports+" no es "DSports"
+        String bare = EXTRA.matcher(t).replaceAll(" ");
+        String n = norm(norm(bare).trim().isEmpty() ? t : bare);
+        for (String[] p : PHRASES) n = n.replace(p[0], p[1]);
+        List<String> out = new ArrayList<>();
+        for (String w : n.trim().split(" ")) {
+            if (!w.isEmpty() && !QUALITY.contains(" " + w + " ")) out.add(w);
         }
-        String k = b.toString();
-        if (tv && k.matches("[0-9]*")) return k.isEmpty() ? "" : "tv" + k;
-        for (String[] s : SAME) if (s[0].equals(k)) return s[1];
-        k = k.replaceAll("ligade?campeones|championsleague", "champions");
-        return k.replaceAll("^(mlaliga|mchampions|mdeportes|mvamos|mgolf|daznlaliga|laligahypermotion)1$", "$1");
+        return out;
+    }
+
+    /** "ES: M+ LaLiga FHD", "Movistar La Liga 4K" y "M+ LaLiga HD" son el mismo canal: deja solo lo que lo identifica. */
+    public static String channelKey(String name) {
+        List<String> words = channelWords(name);
+        boolean tv = words.removeAll(Collections.singleton("tv"));
+        if (!join(words).equals("channel")) words.removeAll(Collections.singleton("channel")); // "Disney Channel", "Disney"
+        // "DAZN 1" es el mismo que "DAZN", pero "La 1" no es "La"
+        int last = words.size() - 1;
+        if (last > 0 && words.get(last).equals("1") && join(words.subList(0, last)).length() >= 4) words.remove(last);
+        String k = join(words);
+        if (tv && k.matches("[0-9]+")) k = "tv" + k;
+        k = k.replaceAll("^(mlaliga|mchampions|mdeportes|mvamos|mgolf|daznlaliga|laligahypermotion)1$", "$1");
+        String number = k.replaceFirst("^.*?(\\d*)$", "$1"), base = k.substring(0, k.length() - number.length());
+        for (String[] s : SAME) {
+            if (s[0].equals(k)) return s[1];
+            if (s[0].equals(base) && !base.matches("\\d*") && !number.isEmpty()) return s[1] + number; // "Vamos 2", "Champions 3"
+        }
+        return k;
+    }
+
+    private static String join(List<String> words) {
+        StringBuilder b = new StringBuilder();
+        for (String w : words) b.append(w);
+        return b.toString();
     }
 
     /** Orden de los grupos: deportes, generales, cine, noticias, infantil, documentales, música y resto. */

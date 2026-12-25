@@ -30,6 +30,9 @@ public final class Times {
     }
 
     /** "Dom 27". */
+    /** "Dom 10 ene". */
+    public static String date(long t) { return capital(format("EEE d MMM", t).replace(".", "")); }
+
     public static String shortDay(long t) { return capital(format("EEE d", t).replace(".", "")); }
 
     /** Para los avisos: "En 15 min", "Hoy a las 20:50", "Mañana a las 20:50" o "Domingo 3 a las 18:30". */

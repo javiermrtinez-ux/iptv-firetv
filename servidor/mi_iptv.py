@@ -87,8 +87,29 @@ def text(body, key, limit):
     return " ".join(value.split())
 
 
-def alerts(chosen):
-    return {"when": chosen.get("when", DEFAULT_WHEN), "follow": chosen.get("follow", "")}
+def alerts(chosen, own=None):
+    """Los de la lista, salvo lo que el dispositivo tenga puesto por su cuenta."""
+    chosen = chosen or {}
+    return {"when": chosen.get("when", DEFAULT_WHEN), "follow": chosen.get("follow", ""), **(own or {})}
+
+
+def alert_rules(body, keys=("when", "follow")):
+    """Cuándo y de qué avisar, ya comprobado. Se separan con comas y con saltos de línea."""
+    out = {}
+    for key in keys:
+        if not isinstance(body.get(key), str):
+            raise Failure(400, "Falta cuándo o de qué avisar")
+    if "when" in keys:
+        when = [x for x in body["when"].split(",") if x]
+        if len(when) > 10 or not all(re.fullmatch(r"[1-9]\d{0,3}|([01]\d|2[0-3]):[0-5]\d", x) for x in when):
+            raise Failure(400, "Alguno de los avisos no es válido")
+        out["when"] = ",".join(when)
+    if "follow" in keys:
+        follow = [x for x in body["follow"].split("\n") if x]
+        if len(follow) > 60 or not all(re.fullmatch(r"[^/\r]{1,40}/[^\r]{1,60}", x) for x in follow):
+            raise Failure(400, "Alguno de los equipos o torneos no es válido")
+        out["follow"] = "\n".join(follow)
+    return out
 
 
 class App:
@@ -155,9 +176,31 @@ class App:
                         out["vpn"] = self.vpn_version()
                         if chosen:
                             out["url"] = chosen["url"]
-                            out["alerts"] = alerts(chosen)
+                            out["alerts"] = {**alerts(chosen, d.get("alerts")), "own": "when" in d.get("alerts", {}),
+                                             "list": chosen.get("when", DEFAULT_WHEN)}
                     return out
         raise Failure(401, "Dispositivo desconocido", "unknown_device")
+
+    def own_alerts(self, token, body):
+        """Cada dispositivo puede elegir cuándo le avisan; con "reset" vuelve a los de su lista."""
+        new = None if body.get("reset") else alert_rules(body, ("when",))
+        if self.me(token)["status"] != "approved":
+            raise Failure(403, "Dispositivo sin aprobar")
+        wanted = digest(token)
+        with self.lock:
+            for d in self.data["devices"].values():
+                if hmac.compare_digest(d["token"], wanted):
+                    self.set_alerts(d, new, ("when",))
+                    self.save()
+        return self.me(token)
+
+    @staticmethod
+    def set_alerts(d, new, keys):
+        own = {k: v for k, v in d.get("alerts", {}).items() if k not in keys}
+        own.update(new or {})
+        d.pop("alerts", None)
+        if own:
+            d["alerts"] = own
 
     def release(self):
         """Versión de la APK que deja apk.py; None si todavía no hay."""
@@ -222,7 +265,8 @@ class App:
 
     def state(self):
         with self.lock:
-            devices = [{"id": i, **{k: d[k] for k in ("code", "name", "status", "list", "created", "seen")}}
+            devices = [{"id": i, **{k: d[k] for k in ("code", "name", "status", "list", "created", "seen")},
+                        **alerts(self.data["lists"].get(d["list"]), d.get("alerts")), "own": bool(d.get("alerts"))}
                        for i, d in self.data["devices"].items()]
             # La dirección completa no vuelve a salir: lleva usuario y contraseña
             lists = [{"id": i, "name": x["name"], "host": re.sub(r"^\w+://(?:[^/@]*@)?([^/:?]+).*$", r"\1", x["url"]),
@@ -279,20 +323,24 @@ class App:
         return self.state()
 
     def edit_alerts(self, body):
-        """Cuándo y de qué avisar a los móviles de una lista. Se separan con comas y con saltos de línea."""
-        when, follow = body.get("when"), body.get("follow")
-        if not isinstance(when, str) or not isinstance(follow, str):
-            raise Failure(400, "Falta cuándo o de qué avisar")
-        when, follow = [x for x in when.split(",") if x], [x for x in follow.split("\n") if x]
-        if len(when) > 10 or not all(re.fullmatch(r"[1-9]\d{0,3}|([01]\d|2[0-3]):[0-5]\d", x) for x in when):
-            raise Failure(400, "Alguno de los avisos no es válido")
-        if len(follow) > 60 or not all(re.fullmatch(r"[^/\r]{1,40}/[^\r]{1,60}", x) for x in follow):
-            raise Failure(400, "Alguno de los equipos o torneos no es válido")
+        """Cuándo y de qué avisar a los móviles de una lista."""
+        new = alert_rules(body)
         with self.lock:
             chosen = self.data["lists"].get(body.get("id"))
             if not chosen:
                 raise Failure(404, "Esa lista ya no existe")
-            chosen.update(when=",".join(when), follow="\n".join(follow))
+            chosen.update(new)
+            self.save()
+        return self.state()
+
+    def edit_device_alerts(self, body):
+        """Avisos de un solo dispositivo, en lugar de los de su lista; con "reset" vuelve a los de la lista."""
+        new = None if body.get("reset") else alert_rules(body)
+        with self.lock:
+            d = self.data["devices"].get(body.get("id"))
+            if not d:
+                raise Failure(404, "Ese dispositivo ya no existe")
+            self.set_alerts(d, new, ("when", "follow"))
             self.save()
         return self.state()
 
@@ -400,6 +448,8 @@ def handler(app):
                 return app.me(self.token(), self.headers.get("X-Device", ""))
             if method == "GET" and path == "/api/vpn":
                 return app.vpn(self.token())
+            if method == "POST" and path == "/api/alerts":
+                return app.own_alerts(self.token(), self.body())
             if method == "POST" and path == "/api/register":
                 return app.register(self.body(), self.ip())
             if method == "POST" and path == "/api/login":
@@ -409,6 +459,7 @@ def handler(app):
                 ("POST", "/api/admin/logout"): lambda: app.logout(self.token()),
                 ("POST", "/api/admin/device"): lambda: app.edit_device(self.body()),
                 ("POST", "/api/admin/device/delete"): lambda: app.delete_device(self.body()),
+                ("POST", "/api/admin/device/alerts"): lambda: app.edit_device_alerts(self.body()),
                 ("POST", "/api/admin/list"): lambda: app.edit_list(self.body()),
                 ("POST", "/api/admin/list/alerts"): lambda: app.edit_alerts(self.body()),
                 ("POST", "/api/admin/list/devices"): lambda: app.assign_list(self.body()),

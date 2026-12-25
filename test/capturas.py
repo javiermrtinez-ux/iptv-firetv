@@ -23,13 +23,15 @@ PASSWORD = "ejemplo" + secrets.token_hex(6)
 LIST_URL = "http://10.0.2.2:9000/get.php?username=demo&password=demo"
 VPN = "client\nremote vpn.ejemplo.test 1194\n"
 CHANNELS = [
-    ("ES | Deportes", ["Deportes Uno HD", "Deportes Dos HD", "Motor Total", "Fútbol 24h"]),
+    ("ES | Deportes", ["Deportes Uno HD", "Deportes Dos HD", "Motor Total", "Fútbol 24h", "Ajeno Sport 3"]),
     ("ES | Generales", ["Canal Uno", "Canal Dos", "Canal Tres HD", "Canal Cuatro"]),
     ("ES | Cine", ["Cine Estreno", "Cine Clásico", "Series Plus"]),
     ("ES | Noticias", ["Noticias 24h", "Info Directo"]),
     ("ES | Infantil", ["Peques TV", "Dibujos HD"]),
     ("UK | Sports", ["Sports One", "Sports Two"]),
 ]
+OTHERS = ("Tele del salón", "Fire Stick dormitorio", "Tablet antigua", "Tele nueva")
+ADMIN = ""
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -73,6 +75,15 @@ def guide():
     return "<tv>" + "".join(names) + "".join(shows) + "</tv>"
 
 
+def calendar():
+    """Calendario inventado con la forma del abierto: una jornada sin hora y otra con ella."""
+    day = lambda d: time.strftime("%Y-%m-%d", time.gmtime(time.time() + d * 86400))
+    games = [("Matchday 20", day(-3), "16:00", "Arsenal FC", "Everton FC"), ("Matchday 21", day(9), None, "Arsenal FC", "Chelsea FC"),
+             ("Matchday 22", day(16), "17:30", "Liverpool FC", "Arsenal FC"), ("Matchday 22", day(16), "15:00", "Fulham FC", "Leeds United FC")]
+    return json.dumps({"name": "Liga inventada", "matches": [
+        {"round": r, "date": d, **({"time": t} if t else {}), "team1": a, "team2": b} for r, d, t, a, b in games]}, indent=1)
+
+
 class Provider(http.server.BaseHTTPRequestHandler):
     """Proveedor inventado: lista, guía y una emisión de prueba."""
 
@@ -89,6 +100,11 @@ class Provider(http.server.BaseHTTPRequestHandler):
             data = "<tv></tv>"  # como el proveedor real, que no enlaza sus canales con la guía
         elif path == "/guia.xml":
             data = guide()
+        elif re.fullmatch(r"/calendario/\d{4}-\d\d/en\.1\.json", path):
+            data = calendar()
+        elif path.startswith("/calendario/"):
+            self.send_error(404)  # como el abierto con las ligas que no tiene
+            return
         else:
             with open("/tmp/emision.ts", "rb") as f:
                 data = f.read()
@@ -178,6 +194,16 @@ def api(path, body, token=""):
         return json.load(r)
 
 
+def scroll_to(text):
+    """Baja por la lista hasta que aparece."""
+    for _ in range(6):
+        if any(re.fullmatch(text, n.get("text") or "") for n in nodes()):
+            return
+        adb("shell", "input swipe 540 1500 540 700 400")
+        time.sleep(1)
+    find(text, 5)
+
+
 def follow():
     tap("Seguir")
     find("¿Qué quieres seguir\\?")
@@ -217,9 +243,46 @@ def guide_phone():
     find("Real Madrid")
     find("Chelsea")
     shot("13-lo-que-sigo")
+    # Filtro por lo que se sigue
+    tap("Copa del Rey")
+    find("Ningún partido de lo que sigues en los próximos días")
+    tap("Todo")
+    find("Real Madrid")
+    # Un canal de la guía que no está con ese nombre en la lista se elige a mano y se recuerda
+    scroll_to("Canal Ajeno · toca para buscarlo en tu lista.*")
+    tap("Canal Ajeno · toca para buscarlo en tu lista.*")
+    find("¿Cuál es Canal Ajeno en tu lista\\?")
+    if any(re.fullmatch("Canal Uno|Deportes Uno HD", n.get("text") or "") for n in nodes()):
+        raise SystemExit("Sugiere canales que no se parecen")
+    shot("13b-buscar-canal")
+    tap("Ajeno Sport 3")
+    find("Canal Ajeno · \\d\\d:\\d\\d a .*")
+    # Las jornadas que la guía todavía no trae salen del calendario
+    scroll_to("Más adelante, según el calendario")
+    scroll_to("Jornada 22 · .*")
+    find("Jornada 21 · .*")
+    find("Día por confirmar")
+    shot("13c-proximas-jornadas")
+    adb("shell", "input swipe 540 700 540 1700 200")
+    adb("shell", "input swipe 540 700 540 1700 200")
+    time.sleep(1)
+    # Cada móvil puede cambiar cuándo le avisan
     tap("Avisos")
-    shot("14-avisos")
-    back()
+    find("Mis avisos")
+    find("Son los que ha puesto el administrador.*")
+    shot("14-mis-avisos")
+    tap("3 horas antes")
+    tap("Guardar")
+    find("Lo que sigo")
+    own = lambda: next((d["when"], d["own"]) for d in api("/api/admin/state", None, ADMIN)["devices"] if d["status"] == "approved" and d["name"] not in OTHERS)
+    if own() != ("1440,10:00,15", True):
+        raise SystemExit("Los avisos del móvil no se han guardado: %s" % (own(),))
+    tap("Avisos")
+    find("Los has elegido tú para este móvil")
+    tap("Usar los de mi lista")
+    find("Lo que sigo")
+    if own() != ("1440,10:00,180,15", False):
+        raise SystemExit("El móvil no ha vuelto a los avisos de su lista: %s" % (own(),))
     tap("Seguir")
     tap("Mis equipos")
     find("Nombre tal como sale en la guía")
@@ -253,6 +316,8 @@ def guide_tv():
     follow()
     find("Próximos partidos")
     shot("3e-lo-que-sigo")
+    find("Jornada 21 · día por confirmar")
+    find("Canal por confirmar")
     back()
 
 
@@ -327,6 +392,7 @@ def main():
         token = api("/api/login", {"password": PASSWORD})["token"]
         api("/api/admin/vpn", {"name": "ejemplo.ovpn", "config": VPN, "user": "demo"}, token)
         lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL}, token)
+        api("/api/admin/list/alerts", {"id": lists["lists"][0]["id"], "when": "15", "follow": "Fútbol · Equipos/Arsenal"}, token)
         api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
         find("Deportes Uno HD")
         shot("2-canales")
@@ -344,9 +410,10 @@ def main():
 
     shot("01-pendiente")
     # Otros dispositivos de ejemplo para que la pantalla de administrador no salga vacía
-    token = api("/api/login", {"password": PASSWORD})["token"]
+    global ADMIN
+    ADMIN = token = api("/api/login", {"password": PASSWORD})["token"]
     me = app.state()["devices"][0]["id"]
-    for name in ("Tele del salón", "Fire Stick dormitorio", "Tablet antigua", "Tele nueva"):
+    for name in OTHERS:
         api("/api/register", {"name": name})
     ids = {d["name"]: d["id"] for d in app.state()["devices"]}
     extra = api("/api/admin/list", {"name": "Lista salón", "url": "http://ejemplo.test/get.php?username=a&password=b"}, token)
@@ -418,6 +485,22 @@ def main():
     if mine["status"] != "approved":
         raise SystemExit("El dispositivo del administrador no ha quedado aprobado")
     api("/api/admin/device", {"id": mine["id"], "list": lists["Lista casa"]}, token)
+    # Avisos de un solo dispositivo, distintos de los de su lista
+    tap("Tele del salón")
+    shot("07b-opciones-dispositivo-aprobado")
+    tap("Avisos")
+    find("Avisos del dispositivo")
+    find("Tele del salón · ahora usa los de la lista Lista salón")
+    tap("15 minutos antes")
+    shot("07c-avisos-del-dispositivo")
+    tap("Guardar")
+    find("Lista salón · .* · avisos propios")
+    tele = next(d for d in api("/api/admin/state", None, token)["devices"] if d["name"] == "Tele del salón")
+    if (sorted(tele["when"].split(",")), tele["follow"], tele["own"]) != (["10:00", "1440", "60"], "Fútbol · Equipos/Real Madrid", True):
+        raise SystemExit("Los avisos del dispositivo no se han guardado: %s" % tele)
+    tap("Tele del salón")
+    find("Avisos \\(propios\\)")
+    back()
     api("/api/admin/list/alerts", {"id": lists["Lista casa"], "when": "1440,10:00,180,15", "follow": "Fútbol · Equipos/Arsenal"}, token)
     back()
     tap("Ver TV")

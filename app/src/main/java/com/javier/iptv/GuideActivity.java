@@ -9,7 +9,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -58,6 +57,8 @@ public class GuideActivity extends Activity {
     boolean mine;
     Moment moment = new Moment("Ahora", 0, false);
     String type = "", query = "";
+    /** En "Lo que sigo", ver solo un equipo o torneo. */
+    private String only = "";
     Set<String> bells = new HashSet<>();
     private Screen screen;
     private TextView message;
@@ -79,15 +80,6 @@ public class GuideActivity extends Activity {
         findViewById(R.id.tabMine).setOnClickListener(v -> tab(true));
         findViewById(R.id.country).setOnClickListener(v -> chooseCountry());
         findViewById(R.id.follow).setOnClickListener(v -> picker().show());
-        LinearLayout types = findViewById(R.id.types);
-        for (String t : TYPES) {
-            Ui.chip(types, t, v -> {
-                type = t.equals("Todo") ? "" : t;
-                mark(types, v);
-                reload();
-            });
-        }
-        mark(types, types.getChildAt(0));
         showMoments();
         screen.arrange(getResources().getConfiguration());
         tab(getIntent().getBooleanExtra("mine", false));
@@ -177,7 +169,8 @@ public class GuideActivity extends Activity {
         this.mine = mine;
         findViewById(R.id.tabAll).setActivated(!mine);
         findViewById(R.id.tabMine).setActivated(mine);
-        show(!mine, R.id.times, R.id.types, R.id.timesScroll, R.id.typesScroll, R.id.country, R.id.search);
+        show(!mine, R.id.times, R.id.timesScroll, R.id.country, R.id.search);
+        showTypes();
         show(mine, R.id.follow, R.id.refresh);
         show(mine && Alerts.supported(this), R.id.alerts);
         screen.tab(mine);
@@ -191,18 +184,52 @@ public class GuideActivity extends Activity {
         }
     }
 
+    /** Fila de filtros: tipos de programa en la guía y, en lo que se sigue, cada equipo o torneo. */
+    private void showTypes() {
+        LinearLayout types = findViewById(R.id.types);
+        boolean follows = mine && findViewById(R.id.timeline) == null; // en la tele la fila está en la parrilla
+        List<String> names = new ArrayList<>(Arrays.asList(TYPES));
+        if (follows) {
+            names = new ArrayList<>(Arrays.asList("Todo"));
+            for (Follow f : Follow.selected(store.allFollows())) names.add(f.name);
+            if (!names.contains(only)) only = "";
+        }
+        if (mine && !follows) return;
+        show(names.size() > 2, R.id.types, R.id.typesScroll);
+        String chosen = follows ? only : type;
+        types.removeAllViews();
+        for (String t : names) {
+            TextView chip = Ui.chip(types, t, v -> {
+                if (follows) only = t.equals("Todo") ? "" : t;
+                else type = t.equals("Todo") ? "" : t;
+                mark(types, v);
+                reload();
+            });
+            chip.setActivated(t.equals(chosen.isEmpty() ? "Todo" : chosen));
+        }
+    }
+
+    /** Si un partido es de ese equipo o torneo, aunque se haya encontrado por otro. */
+    private boolean about(Match m, List<Follow> follows, String name) {
+        if (name.isEmpty() || m.follow.equals(name)) return true;
+        for (Follow f : follows) if (f.name.equals(name)) return f.matches(m.title, "");
+        return false;
+    }
+
     /** Vuelve a pintar con lo que hay guardado. */
     void reload() {
         int turn = ++asked;
         if (mine) {
-            List<Match> matches = new ArrayList<>();
-            List<Follow> quiet = Follow.selected(store.allFollows());
-            for (Match m : store.matches()) {
+            List<Match> matches = new ArrayList<>(), all = store.matches();
+            List<Follow> follows = Follow.selected(store.allFollows()), quiet = new ArrayList<>(follows);
+            all.addAll(store.fixtures()); // detrás de lo que ya tiene canal
+            for (Match m : all) {
                 if (m.stop < System.currentTimeMillis()) continue;
-                matches.add(m);
+                if (about(m, follows, only)) matches.add(m);
                 // Un partido puede contar para varios: el torneo y los dos equipos
                 for (Follow f : new ArrayList<>(quiet)) if (f.name.equals(m.follow) || f.matches(m.title, "")) quiet.remove(f);
             }
+            if (!only.isEmpty()) quiet.clear();
             say(error != null ? error : !matches.isEmpty() ? "" : store.allFollows().isEmpty() ? "Pulsa Seguir y elige torneos o equipos"
                     : loading ? "Buscando en la guía…" : "Ningún partido de lo que sigues en los próximos días");
             screen.matches(matches, quiet);
@@ -298,6 +325,7 @@ public class GuideActivity extends Activity {
             public void done() {
                 if (!store.follows().isEmpty()) askPermission();
                 Alerts.schedule(GuideActivity.this);
+                showTypes();
                 refresh(6);
             }
         });
@@ -321,24 +349,76 @@ public class GuideActivity extends Activity {
     }
 
     void watch(Match m) {
-        if (m.channels.isEmpty()) toast("Lo da " + m.where + ", que no encuentro en tu lista");
+        if (m.channels.isEmpty()) link(m);
         else watch(m.channels);
     }
 
+    /** El canal que da el partido no se ha reconocido en la lista: se elige entre los que más se parecen y se recuerda. */
+    private void link(Match m) {
+        new Thread(() -> {
+            List<Channel> near;
+            try {
+                near = Finder.suggest(m.where, store.mine(), 12);
+            } catch (Exception e) {
+                near = new ArrayList<>();
+            }
+            final List<Channel> options = near;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (options.isEmpty()) {
+                    toast("Lo da " + m.where + " y en tu lista no hay ninguno que se le parezca");
+                    return;
+                }
+                String[] names = new String[options.size()];
+                for (int i = 0; i < names.length; i++) names[i] = options.get(i).name;
+                new AlertDialog.Builder(this).setTitle("¿Cuál es " + m.where + " en tu lista?")
+                        .setItems(names, (d, i) -> remember(m, options.get(i)))
+                        .setNegativeButton("Ninguno", null).show();
+            });
+        }).start();
+    }
+
+    private void remember(Match m, Channel channel) {
+        new Thread(() -> {
+            String problem = null;
+            try {
+                store.choose(m.where, channel);
+            } catch (Exception e) {
+                problem = "No se pudo guardar";
+            }
+            final String text = problem;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                toast(text != null ? text : "Hecho. " + m.where + " será " + channel.name + " también en los próximos partidos");
+                reload();
+            });
+        }).start();
+    }
+
     /** Elegir a mano entre todos los que lo dan. */
-    void choose(String title, List<Channel> channels) {
+    void choose(String title, List<Channel> channels) { choose(title, channels, null); }
+
+    /** En un partido se puede además corregir el canal, si la guía se ha confundido. */
+    void choose(String title, List<Channel> channels, Match wrong) {
         if (channels.isEmpty()) return;
-        String[] names = new String[channels.size()];
-        for (int i = 0; i < names.length; i++) names[i] = channels.get(i).name;
+        String[] names = new String[channels.size() + (wrong == null ? 0 : 1)];
+        for (int i = 0; i < channels.size(); i++) names[i] = channels.get(i).name;
+        if (wrong != null) names[channels.size()] = "No es ninguno: buscar " + wrong.where + " en mi lista";
         new AlertDialog.Builder(this).setTitle(title).setItems(names, (d, i) -> {
+            if (i == channels.size()) {
+                link(wrong);
+                return;
+            }
             Store.playing = new ArrayList<>(channels);
             startActivity(new Intent(this, PlayerActivity.class).putExtra("index", i));
         }).show();
     }
 
     void openMatch(Match m) {
-        if (m.start <= System.currentTimeMillis() || m.channels.isEmpty()) watch(m);
-        else choose(m.title, m.channels);
+        if (m.planned()) toast(m.rough ? "Falta que la liga ponga día y hora. Cuando la guía lo anuncie saldrá aquí con su canal"
+                : "Cuando la guía lo anuncie saldrá aquí con su canal, y te avisaré");
+        else if (m.start <= System.currentTimeMillis() || m.channels.isEmpty()) watch(m);
+        else choose(m.title, m.channels, m);
     }
 
     /** Pone o quita la campana de un programa. */
@@ -350,34 +430,13 @@ public class GuideActivity extends Activity {
         return on;
     }
 
-    void alertHelp() {
-        List<String> when = new ArrayList<>();
-        for (String rule : store.alertTimes().split(",")) if (!rule.isEmpty()) when.add("· " + Times.rule(rule));
-        new AlertDialog.Builder(this).setTitle("Avisos en el móvil")
-                .setMessage((when.isEmpty() ? "El administrador ha quitado los avisos de los partidos." : "De cada partido que sigues, llega un aviso:\n\n"
-                        + android.text.TextUtils.join("\n", when) + "\n\nLos pone el administrador para toda la lista.")
-                        + " La campana de la guía avisa unos 15 minutos antes.\n\n"
-                        + "Si no llegan, pon Mi IPTV como \"Sin restricciones\" en los ajustes de batería.")
-                .setPositiveButton("Probar aviso", (d, w) -> {
-                    if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 2);
-                    else Alerts.test(this);
-                })
-                .setNeutralButton("Batería", (d, w) -> {
-                    try {
-                        startActivity(new Intent(Build.VERSION.SDK_INT >= 23
-                                ? Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS : Settings.ACTION_SETTINGS));
-                    } catch (Exception e) {
-                        startActivity(new Intent(Settings.ACTION_SETTINGS));
-                    }
-                })
-                .setNegativeButton("Cerrar", null).show();
-    }
+    /** Cuándo avisan a este móvil de lo que sigue. */
+    void alertHelp() { startActivity(ListAlertsActivity.self(this, store)); }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] result) {
         boolean ok = result.length > 0 && result[0] == 0;
         if (!ok && result.length > 0) toast("Sin permiso no podré avisarte. Actívalo en los ajustes de la app");
-        else if (ok && code == 2) Alerts.test(this);
     }
 
     void toast(String m) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); }

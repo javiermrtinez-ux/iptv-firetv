@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Programación guardada en el dispositivo, para consultarla sin tenerla entera en memoria. */
 final class GuideDb extends SQLiteOpenHelper {
@@ -41,7 +43,7 @@ final class GuideDb extends SQLiteOpenHelper {
     public void onUpgrade(SQLiteDatabase db, int from, int to) {}
 
     /** Cambia toda la programación por la que se lee. Si no trae nada de la lista, se queda la anterior. */
-    int replace(InputStream in, List<Channel> list, long from, long to, boolean open) throws IOException {
+    int replace(InputStream in, List<Channel> list, long from, long to, boolean open, Map<String, String> chosen) throws IOException {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransactionNonExclusive();
         try {
@@ -49,7 +51,7 @@ final class GuideDb extends SQLiteOpenHelper {
             SQLiteStatement channel = db.compileStatement("INSERT OR IGNORE INTO channel VALUES (?, ?, ?)");
             SQLiteStatement link = db.compileStatement("INSERT INTO link VALUES (?, ?, ?, ?)");
             SQLiteStatement programme = db.compileStatement("INSERT INTO programme VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            int count = Guide.read(in, list, from, to, open, new Guide.Sink() {
+            int count = Guide.read(in, list, from, to, open, chosen, new Guide.Sink() {
                 private int place;
 
                 @Override
@@ -81,8 +83,36 @@ final class GuideDb extends SQLiteOpenHelper {
                     programme.executeInsert();
                 }
             });
+            // Si la guía trae dos veces el mismo canal de la lista, en la parrilla se queda el que tiene más programación
+            Set<String> seen = new HashSet<>();
+            try (Cursor c = db.rawQuery("SELECT l.channel, (SELECT COUNT(*) FROM programme p WHERE p.channel = l.channel) n,"
+                    + " (SELECT GROUP_CONCAT(url, ' ') FROM (SELECT url FROM link x WHERE x.channel = l.channel ORDER BY url))"
+                    + " FROM link l GROUP BY l.channel ORDER BY n DESC, l.channel", null)) {
+                while (c.moveToNext()) if (!seen.add(c.getString(2))) db.delete("channel", "id = ?", new String[] {c.getString(0)});
+            }
             if (count > 0) db.setTransactionSuccessful();
             return count;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Enlaza a mano un canal de la guía, por el nombre con que sale en los partidos, con canales de la lista. */
+    void link(String where, List<Channel> channels) {
+        SQLiteDatabase db = getWritableDatabase();
+        List<String> ids = new ArrayList<>();
+        try (Cursor c = db.rawQuery("SELECT DISTINCT channel FROM programme WHERE place = ?", new String[] {where})) {
+            while (c.moveToNext()) ids.add(c.getString(0));
+        }
+        db.beginTransactionNonExclusive();
+        try {
+            for (String id : ids) {
+                db.delete("link", "channel = ?", new String[] {id});
+                for (Channel c : channels) {
+                    db.execSQL("INSERT INTO link VALUES (?, ?, ?, ?)", new Object[] {id, c.name, c.group, c.url});
+                }
+            }
+            db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }

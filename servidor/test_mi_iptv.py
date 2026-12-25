@@ -95,17 +95,57 @@ class ServiceTest(unittest.TestCase):
         lists = self.call("/api/admin/list", {"name": "Casa", "url": URL}, admin)[1]["lists"]
         casa, device = lists[0]["id"], self.call("/api/admin/state", token=admin)[1]["devices"][0]["id"]
         self.call("/api/admin/list/devices", {"id": casa, "devices": device}, admin)
-        self.assertEqual({"when": "1440,10:00,15", "follow": ""}, self.call("/api/me", token=tv)[1]["alerts"])
+        self.assertEqual({"when": "1440,10:00,15", "follow": "", "own": False, "list": "1440,10:00,15"},
+                         self.call("/api/me", token=tv)[1]["alerts"])
         wanted = {"when": "60,09:30", "follow": "Fútbol · Equipos/Athletic Club\nMis equipos/Bilbao Basket"}
         status, state = self.call("/api/admin/list/alerts", {"id": casa, **wanted}, admin)
         self.assertEqual((200, "60,09:30"), (status, state["lists"][0]["when"]))
         self.call("/api/admin/list", {"id": casa, "name": "Casa 2"}, admin)
-        self.assertEqual(wanted, self.call("/api/me", token=tv)[1]["alerts"])
+        self.assertEqual({**wanted, "own": False, "list": "60,09:30"}, self.call("/api/me", token=tv)[1]["alerts"])
         self.assertEqual(200, self.call("/api/admin/list/alerts", {"id": casa, "when": "", "follow": ""}, admin)[0])
-        self.assertEqual({"when": "", "follow": ""}, self.call("/api/me", token=tv)[1]["alerts"])
+        self.assertEqual({"when": "", "follow": "", "own": False, "list": ""}, self.call("/api/me", token=tv)[1]["alerts"])
         for when, follow in (("0", ""), ("25:00", ""), ("15,x", ""), ("15", "sin barra"), ("15", 3), (",".join(["15"] * 11), "")):
             self.assertEqual(400, self.call("/api/admin/list/alerts", {"id": casa, "when": when, "follow": follow}, admin)[0], when)
         self.assertEqual(404, self.call("/api/admin/list/alerts", {"id": "x", "when": "15", "follow": ""}, admin)[0])
+
+    def test_alerts_per_device(self):
+        tv, movil, admin = self.device(), self.device("Móvil"), self.admin()
+        casa = self.call("/api/admin/list", {"name": "Casa", "url": URL}, admin)[1]["lists"][0]["id"]
+        ids = {d["name"]: d["id"] for d in self.call("/api/admin/state", token=admin)[1]["devices"]}
+        self.assertEqual(403, self.call("/api/alerts", {"when": "30"}, movil)[0])  # sin aprobar
+        self.call("/api/admin/list/devices", {"id": casa, "devices": ",".join(ids.values())}, admin)
+        self.call("/api/admin/list/alerts", {"id": casa, "when": "60", "follow": "Motor/MotoGP"}, admin)
+
+        def got(token):
+            a = self.call("/api/me", token=token)[1]["alerts"]
+            return a["when"], a["follow"], a["own"]
+
+        # El propio dispositivo cambia cuándo; lo que sigue la lista se mantiene
+        status, me = self.call("/api/alerts", {"when": "30,09:00"}, movil)
+        self.assertEqual((200, "30,09:00", "60"), (status, me["alerts"]["when"], me["alerts"]["list"]))
+        self.assertEqual(("30,09:00", "Motor/MotoGP", True), got(movil))
+        self.assertEqual(("60", "Motor/MotoGP", False), got(tv))
+        # El administrador cambia los dos en un solo dispositivo
+        wanted = {"when": "5", "follow": "Baloncesto/NBA"}
+        state = self.call("/api/admin/device/alerts", {"id": ids["Tele"], **wanted}, admin)[1]
+        shown = {d["name"]: (d["when"], d["follow"], d["own"]) for d in state["devices"]}
+        self.assertEqual({"Tele": ("5", "Baloncesto/NBA", True), "Móvil": ("30,09:00", "Motor/MotoGP", True)}, shown)
+        self.assertEqual(("5", "Baloncesto/NBA", True), got(tv))
+        # Los cambios de la lista llegan a lo que el dispositivo no ha tocado
+        self.call("/api/admin/list/alerts", {"id": casa, "when": "120", "follow": "Motor/Fórmula 1"}, admin)
+        self.assertEqual(("30,09:00", "Motor/Fórmula 1", True), got(movil))
+        self.assertEqual(("5", "Baloncesto/NBA", True), got(tv))
+        # Volver a los de la lista
+        self.assertEqual(200, self.call("/api/alerts", {"reset": "1"}, movil)[0])
+        self.assertEqual(("120", "Motor/Fórmula 1", False), got(movil))
+        self.call("/api/admin/device/alerts", {"id": ids["Tele"], "reset": "1"}, admin)
+        self.assertEqual(("120", "Motor/Fórmula 1", False), got(tv))
+        self.assertNotIn("alerts", json.dumps(self.app.data["devices"]))
+        for body in ({"when": "0"}, {"when": 3}, {}, {"when": "15,x"}):
+            self.assertEqual(400, self.call("/api/alerts", body, movil)[0], body)
+        self.assertEqual(401, self.call("/api/alerts", {"when": "15"}, admin)[0])
+        self.assertEqual(404, self.call("/api/admin/device/alerts", {"id": "x", "when": "15", "follow": ""}, admin)[0])
+        self.assertEqual(400, self.call("/api/admin/device/alerts", {"id": ids["Tele"], "when": "15"}, admin)[0])
 
     def test_vpn(self):
         tv, admin = self.device(), self.admin()
@@ -142,7 +182,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_admin_needs_session(self):
         tv = self.device()
-        for path in ("state", "device", "device/delete", "list", "list/delete", "list/devices", "list/alerts", "vpn", "vpn/delete", "logout"):
+        for path in ("state", "device", "device/delete", "list", "list/delete", "list/devices", "list/alerts", "device/alerts", "vpn", "vpn/delete", "logout"):
             for token in ("", "x", tv):
                 body = None if path == "state" else {}
                 self.assertEqual(401, self.call("/api/admin/" + path, body, token)[0], path)

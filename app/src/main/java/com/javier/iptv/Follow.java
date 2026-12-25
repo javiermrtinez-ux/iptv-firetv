@@ -66,7 +66,7 @@ public final class Follow {
         add(f, "Bayern", "bayern", no);
         add(f, "Borussia Dortmund", "dortmund", no);
         add(f, "PSG", "psg,paris saint germain,paris sg", no);
-        add(f, "Inter", "inter,inter milan,inter de milan", no + ",inter miami");
+        add(f, "Inter", "inter,inter milan,inter de milan,internazionale", no + ",inter miami");
         add(f, "AC Milan", "ac milan,milan", no + ",inter milan,inter de milan");
         add(f, "Juventus", "juventus", no);
         add(f, "Nápoles", "napoli,napoles", no);
@@ -98,6 +98,19 @@ public final class Follow {
 
     private static boolean any(String text, String[] words) {
         for (String w : words) if (!w.isEmpty() && text.contains(" " + w + " ")) return true;
+        return false;
+    }
+
+    /** Si es este equipo, con el nombre completo que le da el calendario: "RC Celta de Vigo", pero no "Espanyol de Barcelona". */
+    boolean named(String team) {
+        if (!sport.endsWith("Equipos") && !sport.equals(CUSTOM)) return false;
+        String t = Teams.key(team);
+        if (t.equals(Teams.key(name))) return true;
+        for (String k : keys) {
+            String key = Teams.key(k);
+            if (t.equals(k) || t.startsWith(k + " ")) return true; // "Bayern München"
+            if (!key.isEmpty() && (t.equals(key) || t.startsWith(key + " ") || t.equals("real " + key))) return true;
+        }
         return false;
     }
 

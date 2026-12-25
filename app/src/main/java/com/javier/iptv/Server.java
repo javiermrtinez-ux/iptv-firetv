@@ -88,7 +88,7 @@ final class Server {
         store.setUrl(d.url);
         store.setVpn(me.optString("vpn"));
         JSONObject alerts = me.optJSONObject("alerts");
-        if (alerts != null) store.setAlerts(alerts.optString("when"), alerts.optString("follow"));
+        if (alerts != null) store.setAlerts(alerts);
         return d;
     }
 

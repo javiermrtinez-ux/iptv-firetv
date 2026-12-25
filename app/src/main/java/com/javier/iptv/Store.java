@@ -16,8 +16,10 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -30,7 +32,7 @@ final class Store {
     static List<Channel> playing = new ArrayList<>();
 
     private final SharedPreferences prefs;
-    private final String openGuide;
+    private final String openGuide, calendar;
     private final Context context;
     private static final Object DOWNLOAD = new Object();
     static final String ALL_COUNTRIES = "Todos los países";
@@ -40,6 +42,7 @@ final class Store {
         Server.init(c);
         context = c.getApplicationContext();
         openGuide = c.getString(R.string.open_guide);
+        calendar = c.getString(R.string.calendar);
         prefs = c.getSharedPreferences("iptv", Context.MODE_PRIVATE);
         cache = new File(c.getFilesDir(), "canales2.m3u"); // v2: con país y guía
         new File(c.getFilesDir(), "canales.m3u").delete();
@@ -81,7 +84,7 @@ final class Store {
     /** Al bloquear o quitar el dispositivo no queda nada de la lista en él. */
     void forgetList() {
         prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("vpn").remove("matches").remove("matchesTime")
-                .remove("listWhen").remove("listFollow").remove("bells").remove("guideKey").commit();
+                .remove("listWhen").remove("listFollow").remove("ownWhen").remove("sharedWhen").remove("chosen").remove("bells").remove("guideKey").commit();
         cache.delete();
         GuideDb.get(context).clear();
     }
@@ -134,11 +137,22 @@ final class Store {
     /** 0 si ha cambiado lo que se sigue desde la última búsqueda. */
     long matchesTime() { return prefs.getLong("matchesTime", 0); }
 
-    /** Avisos que pone el administrador para toda la lista. */
-    void setAlerts(String when, String follow) {
-        if (when.equals(alertTimes()) && follow.equals(prefs.getString("listFollow", ""))) return;
-        prefs.edit().putString("listWhen", when).putString("listFollow", follow).remove("matchesTime").apply();
+    /** Avisos de este dispositivo: los suyos o, si no ha elegido, los que pone el administrador para toda la lista. */
+    void setAlerts(JSONObject alerts) {
+        String when = alerts.optString("when"), follow = alerts.optString("follow");
+        SharedPreferences.Editor e = prefs.edit().putBoolean("ownWhen", alerts.optBoolean("own"))
+                .putString("sharedWhen", alerts.optString("list", when));
+        if (!when.equals(alertTimes()) || !follow.equals(prefs.getString("listFollow", ""))) {
+            e.putString("listWhen", when).putString("listFollow", follow).remove("matchesTime");
+        }
+        e.apply();
     }
+
+    /** Si este dispositivo ha elegido cuándo le avisan. */
+    boolean ownAlerts() { return prefs.getBoolean("ownWhen", false); }
+
+    /** Lo que tiene puesto la lista, para enseñarlo al volver a ella. */
+    String sharedAlertTimes() { return prefs.getString("sharedWhen", alertTimes()); }
 
     /** Minutos antes u hora del mismo día, separados por comas. */
     String alertTimes() { return prefs.getString("listWhen", "1440,10:00,15"); }
@@ -225,20 +239,133 @@ final class Store {
         synchronized (DOWNLOAD) {
             if (guideOld(hours)) downloadGuide();
         }
+        try {
+            downloadCalendar();
+        } catch (IOException e) {
+            // Vale el de ayer: las jornadas no cambian tanto
+        }
+        findMatches();
+    }
+
+    private File calendarFile(String league) { return new File(context.getFilesDir(), "calendario-" + league + ".json"); }
+
+    /** Una vez al día, y solo si se sigue fútbol. */
+    private void downloadCalendar() throws IOException {
+        boolean football = false;
+        for (Follow f : Follow.selected(allFollows())) football |= f.sport.startsWith("Fútbol") || f.sport.equals(Follow.CUSTOM);
+        long now = System.currentTimeMillis();
+        if (!football || calendar.isEmpty() || now - prefs.getLong("calendarTime", 0) < 24 * Times.HOUR) return;
+        for (String[] league : Fixtures.LEAGUES) {
+            File tmp = new File(context.getFilesDir(), "calendario.tmp");
+            try (Remote r = open(calendar + Fixtures.season(now) + "/" + league[0] + ".json"); FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buffer = new byte[16384];
+                int n, total = 0;
+                while ((n = r.in.read(buffer)) > 0 && (total += n) < 3000000) out.write(buffer, 0, n);
+            } catch (UserError e) {
+                continue; // esa liga no está esta temporada
+            }
+            if (!tmp.renameTo(calendarFile(league[0]))) tmp.delete();
+        }
+        prefs.edit().putLong("calendarTime", now).apply();
+    }
+
+    /** Próximas jornadas de lo que se sigue que la guía todavía no trae. */
+    List<Match> fixtures() {
+        List<Match> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs.getString("fixtures", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Match m = new Match(o.getLong("start"), o.getLong("stop"), o.getString("title"), o.getString("follow"));
+                m.note = o.getString("note");
+                m.rough = o.getBoolean("rough");
+                if (m.stop > System.currentTimeMillis()) out.add(m);
+            }
+        } catch (JSONException e) {
+            out.clear();
+        }
+        return out;
+    }
+
+    private void saveFixtures(List<Follow> follows, List<Match> known) throws IOException {
+        Map<String, String> files = new HashMap<>();
+        for (String[] league : Fixtures.LEAGUES) {
+            File f = calendarFile(league[0]);
+            if (!f.exists()) continue;
+            byte[] all = new byte[(int) f.length()];
+            try (java.io.DataInputStream in = new java.io.DataInputStream(new FileInputStream(f))) {
+                in.readFully(all);
+            }
+            files.put(league[0], new String(all, StandardCharsets.UTF_8));
+        }
+        JSONArray a = new JSONArray();
+        try {
+            for (Match m : Fixtures.upcoming(files, follows, known, System.currentTimeMillis())) {
+                a.put(new JSONObject().put("start", m.start).put("stop", m.stop).put("title", m.title).put("follow", m.follow)
+                        .put("note", m.note).put("rough", m.rough));
+            }
+        } catch (JSONException e) {
+            throw new IOException("JSON");
+        }
+        prefs.edit().putString("fixtures", a.toString()).apply();
+    }
+
+    private void findMatches() throws IOException {
         List<Match> found = Collections.emptyList();
         List<Follow> follows = Follow.selected(allFollows());
         if (!follows.isEmpty()) {
             GuideDb db = GuideDb.get(context);
             found = Guide.matches(db.live(), db.links(), follows, System.currentTimeMillis());
         }
+        saveFixtures(follows, found);
         saveMatches(found);
+    }
+
+    /** Canales de la guía enlazados a mano con uno de la lista, los dos por su nombre reducido. */
+    Map<String, String> chosen() {
+        Map<String, String> out = new HashMap<>();
+        try {
+            JSONObject o = new JSONObject(prefs.getString("chosen", "{}"));
+            for (java.util.Iterator<String> i = o.keys(); i.hasNext();) {
+                String k = i.next();
+                out.put(k, o.getString(k));
+            }
+        } catch (JSONException e) {
+            out.clear();
+        }
+        return out;
+    }
+
+    /** Canales del país elegido, que son los que se buscan en la guía. */
+    List<Channel> mine() throws IOException {
+        List<Channel> mine = new ArrayList<>();
+        boolean all = country().equals(ALL_COUNTRIES);
+        for (Channel c : cached()) if (all || c.country.equals(country())) mine.add(c);
+        return mine;
+    }
+
+    /**
+     * El canal de la guía "where" es este de la lista, con todas sus calidades. Vale desde ya para los partidos
+     * y se recuerda; su programación completa llega con la siguiente descarga de la guía.
+     */
+    void choose(String where, Channel channel) throws IOException {
+        String key = Texts.channelKey(channel.name);
+        List<Channel> same = new ArrayList<>();
+        for (Channel c : mine()) if (Texts.channelKey(c.name).equals(key)) same.add(c);
+        if (same.isEmpty()) same.add(channel);
+        Map<String, String> all = chosen();
+        all.put(Texts.channelKey(where), key);
+        synchronized (DOWNLOAD) {
+            GuideDb.get(context).link(where, same);
+            prefs.edit().putString("chosen", new JSONObject(all).toString()).remove("guideTime").commit();
+        }
+        findMatches();
     }
 
     /** Para España, la guía abierta; si no reconoce ningún canal o es otro país, la del proveedor. */
     private void downloadGuide() throws IOException {
-        List<Channel> mine = new ArrayList<>();
+        List<Channel> mine = mine();
         boolean all = country().equals(ALL_COUNTRIES);
-        for (Channel c : cached()) if (all || c.country.equals(country())) mine.add(c);
         if (mine.isEmpty()) throw new UserError("Primero hay que cargar la lista de canales");
         String key = guideKey();
         IOException problem = null;
@@ -247,7 +374,7 @@ final class Store {
             if (address.isEmpty() || open && !all && !country().equals("España")) continue;
             long now = System.currentTimeMillis();
             try (Remote r = open(address)) {
-                if (GuideDb.get(context).replace(r.in, mine, now, now + 14 * 24 * 3600000L, open) == 0) continue;
+                if (GuideDb.get(context).replace(r.in, mine, now, now + 14 * 24 * 3600000L, open, chosen()) == 0) continue;
                 prefs.edit().putString("guideKey", key).putLong("guideTime", now).apply();
                 return;
             } catch (IOException e) {

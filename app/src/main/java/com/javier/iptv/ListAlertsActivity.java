@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import org.json.JSONObject;
 
-/** Avisos que reciben todos los móviles de una lista: cuándo y de qué. */
+/** Avisos de todos los móviles de una lista, de un solo dispositivo o de este mismo: cuándo y de qué. */
 public class ListAlertsActivity extends Activity {
     private static final List<String> USUAL = Arrays.asList("1440", "10:00", "15");
     /** Se rechazan más en el servidor. */
@@ -34,10 +34,27 @@ public class ListAlertsActivity extends Activity {
     private Store store;
     private boolean saving;
 
+    /** De quién son: de una lista, de un dispositivo que elige el administrador o de este. */
+    private static final int LIST = 0, DEVICE = 1, SELF = 2;
+    private int mode;
+
     static Intent open(Context c, JSONObject list, int devices) {
         return new Intent(c, ListAlertsActivity.class).putExtra("id", list.optString("id")).putExtra("name", list.optString("name"))
                 .putExtra("when", list.optString("when", "1440,10:00,15")).putExtra("follow", list.optString("follow"))
                 .putExtra("devices", devices);
+    }
+
+    /** Los de un dispositivo, que empiezan siendo los de su lista. */
+    static Intent device(Context c, JSONObject device, String list) {
+        return new Intent(c, ListAlertsActivity.class).putExtra("mode", DEVICE).putExtra("id", device.optString("id"))
+                .putExtra("name", device.optString("name")).putExtra("when", device.optString("when"))
+                .putExtra("follow", device.optString("follow")).putExtra("own", device.optBoolean("own")).putExtra("list", list);
+    }
+
+    /** Los de este dispositivo: solo cuándo, porque lo que sigue se elige con Seguir. */
+    static Intent self(Context c, Store store) {
+        return new Intent(c, ListAlertsActivity.class).putExtra("mode", SELF).putExtra("when", store.alertTimes())
+                .putExtra("follow", "").putExtra("own", store.ownAlerts());
     }
 
     @Override
@@ -45,13 +62,31 @@ public class ListAlertsActivity extends Activity {
         super.onCreate(state);
         setContentView(R.layout.list_alerts);
         store = new Store(this);
+        mode = getIntent().getIntExtra("mode", LIST);
         int n = getIntent().getIntExtra("devices", 0);
-        Ui.text(findViewById(android.R.id.content), R.id.message, getIntent().getStringExtra("name")
-                + (n == 0 ? " · todavía no la usa ningún dispositivo" : n == 1 ? " · los recibe su dispositivo" : " · los reciben sus " + n + " dispositivos"));
+        boolean own = getIntent().getBooleanExtra("own", false);
+        View all = findViewById(android.R.id.content);
+        String name = getIntent().getStringExtra("name");
+        Ui.text(all, R.id.title, mode == LIST ? "Avisos de la lista" : mode == DEVICE ? "Avisos del dispositivo" : "Mis avisos");
+        Ui.text(all, R.id.message, mode == LIST ? name + (n == 0 ? " · todavía no la usa ningún dispositivo"
+                : n == 1 ? " · los recibe su dispositivo" : " · los reciben sus " + n + " dispositivos")
+                : mode == DEVICE ? name + (own ? " · tiene avisos propios" : " · ahora usa los de la lista " + getIntent().getStringExtra("list"))
+                : own ? "Los has elegido tú para este móvil" : "Son los que ha puesto el administrador. Cámbialos solo para este móvil");
+        if (mode == SELF) {
+            findViewById(R.id.followsTitle).setVisibility(View.GONE);
+            findViewById(R.id.follows).setVisibility(View.GONE);
+            View battery = findViewById(R.id.battery);
+            battery.setVisibility(View.VISIBLE);
+            battery.setOnClickListener(v -> battery());
+        }
+        android.widget.Button reset = findViewById(R.id.reset);
+        reset.setVisibility(mode != LIST && own ? View.VISIBLE : View.GONE);
+        reset.setText(mode == SELF ? "Usar los de mi lista" : "Usar los de su lista");
+        reset.setOnClickListener(v -> send(true));
         for (String s : USUAL) times.put(s, false);
         for (String s : getIntent().getStringExtra("when").split(",")) if (!s.isEmpty()) times.put(s, true);
         for (String s : getIntent().getStringExtra("follow").split("\n")) if (!s.isEmpty()) follows.put(s, true);
-        findViewById(R.id.save).setOnClickListener(v -> save());
+        findViewById(R.id.save).setOnClickListener(v -> send(false));
         View test = findViewById(R.id.test);
         test.setVisibility(Alerts.supported(this) ? View.VISIBLE : View.GONE);
         test.setOnClickListener(v -> {
@@ -85,7 +120,7 @@ public class ListAlertsActivity extends Activity {
             row(box, Logos.follow(this, name), name, team ? "Todos sus partidos"
                     : sport.equals("Motor") ? "Todas las carreras" : "Todos los partidos", follows, id);
         }
-        add(box, "Añadir equipo o torneo", "También cuenta lo que siga cada dispositivo", v -> new FollowPicker(this, new FollowPicker.Target() {
+        add(box, "Añadir equipo o torneo", mode == LIST ? "También cuenta lo que siga cada dispositivo" : "Además de lo que siga él mismo", v -> new FollowPicker(this, new FollowPicker.Target() {
             @Override
             public Set<String> get() { return on(follows); }
 
@@ -155,7 +190,17 @@ public class ListAlertsActivity extends Activity {
         showTimes();
     }
 
-    private void save() {
+    private void battery() {
+        try {
+            startActivity(new Intent(Build.VERSION.SDK_INT >= 23
+                    ? android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS : android.provider.Settings.ACTION_SETTINGS));
+        } catch (Exception e) {
+            startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+        }
+    }
+
+    /** Guarda lo elegido o, con reset, vuelve a lo que tenga la lista. */
+    private void send(boolean reset) {
         Set<String> when = on(times), follow = on(follows);
         if (when.size() > MAX) {
             toast("Como mucho, " + MAX + " avisos");
@@ -163,12 +208,20 @@ public class ListAlertsActivity extends Activity {
         }
         if (saving) return;
         saving = true;
-        JSONObject body = Server.json("id", getIntent().getStringExtra("id"), "when", android.text.TextUtils.join(",", when),
-                "follow", android.text.TextUtils.join("\n", follow));
+        String id = getIntent().getStringExtra("id"), times = android.text.TextUtils.join(",", when);
+        JSONObject body = reset ? Server.json("id", id == null ? "" : id, "reset", "1")
+                : mode == SELF ? Server.json("when", times)
+                : Server.json("id", id, "when", times, "follow", android.text.TextUtils.join("\n", follow));
         new Thread(() -> {
             String problem = null;
             try {
-                Server.call("/api/admin/list/alerts", store.adminToken(), body);
+                if (mode == SELF) {
+                    JSONObject mine = Server.call("/api/alerts", store.deviceToken(), body).optJSONObject("alerts");
+                    if (mine != null) store.setAlerts(mine);
+                    Alerts.schedule(getApplicationContext());
+                } else {
+                    Server.call(mode == LIST ? "/api/admin/list/alerts" : "/api/admin/device/alerts", store.adminToken(), body);
+                }
             } catch (Store.UserError e) {
                 problem = e.getMessage();
             } catch (Exception e) {
@@ -178,7 +231,9 @@ public class ListAlertsActivity extends Activity {
             runOnUiThread(() -> {
                 saving = false;
                 if (isDestroyed()) return;
-                toast(error != null ? error : "Guardado. Cada móvil lo recibe al abrir la app o en unas horas");
+                toast(error != null ? error : mode == SELF ? (reset ? "Vuelves a los avisos de tu lista" : "Guardado")
+                        : mode == DEVICE ? "Guardado. Le llega al abrir la app o en unas horas"
+                        : "Guardado. Cada móvil lo recibe al abrir la app o en unas horas");
                 if (error == null) finish();
             });
         }).start();

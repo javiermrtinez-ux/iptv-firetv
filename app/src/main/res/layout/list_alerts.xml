@@ -9,6 +9,7 @@
         android:layout_width="match_parent"
         android:orientation="vertical">
         <TextView
+            android:id="@+id/title"
             style="@style/Title"
             android:text="Avisos de la lista" />
         <TextView
@@ -31,6 +32,7 @@
             android:padding="2dp"
             android:showDividers="middle" />
         <TextView
+            android:id="@+id/followsTitle"
             style="@style/Muted"
             android:layout_marginBottom="8dp"
             android:layout_marginTop="18dp"
@@ -64,5 +66,19 @@
                 android:layout_width="wrap_content"
                 android:text="Probar aviso" />
         </LinearLayout>
+        <Button
+            android:id="@+id/reset"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:layout_width="match_parent"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/battery"
+            style="@style/Muted"
+            android:layout_marginTop="14dp"
+            android:paddingBottom="8dp"
+            android:paddingTop="8dp"
+            android:text="La campana de la guía avisa unos 15 minutos antes. Si los avisos no llegan, pulsa aquí y pon Mi IPTV como «Sin restricciones» en la batería."
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

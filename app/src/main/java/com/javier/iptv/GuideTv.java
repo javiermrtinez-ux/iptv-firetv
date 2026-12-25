@@ -122,18 +122,20 @@ final class GuideTv extends BaseAdapter implements GuideActivity.Screen {
 
     /** El que se está jugando o, si no, el primero que viene. */
     private void hero(View v, Match m, long now) {
-        boolean live = m.start <= now;
+        boolean live = m.start <= now && !m.planned();
         String[] teams = Teams.split(m.title);
         String cup = teams == null || teams[0].isEmpty() ? "" : " · " + teams[0];
-        Ui.text(v, R.id.heroWhere, Ui.line(a, Alerts.channels(m), (live ? "" : Times.day(m.start, now) + ", ") + Times.span(m.start, m.stop)
+        if (m.planned()) Ui.text(v, R.id.heroWhere, Ui.line(a, m.note, (m.rough ? "Hacia el " + Times.date(m.start).toLowerCase(java.util.Locale.ROOT)
+                + ", día por confirmar" : Times.date(m.start) + " a las " + Times.hour(m.start)) + cup + " · canal por confirmar"));
+        else Ui.text(v, R.id.heroWhere, Ui.line(a, Alerts.channels(m), (live ? "" : Times.day(m.start, now) + ", ") + Times.span(m.start, m.stop)
                 + (live ? " · quedan " + Times.length(m.stop - now) : " · empieza en " + Times.length(m.start - now)) + cup));
         Ui.text(v, R.id.heroTitle, teams == null ? m.title : teams[1]);
         Ui.text(v, R.id.heroTitle2, teams == null ? "" : teams[2]);
         Ui.logo(v, R.id.heroLogo, teams == null ? Logos.follow(a, m.follow) : Logos.team(a, teams[1]));
         Ui.logo(v, R.id.heroLogo2, teams == null ? null : Logos.team(a, teams[2]));
         GuideList.progress(v.findViewById(R.id.heroBar), m.start, m.stop, now);
-        heroButton.setVisibility(m.channels.isEmpty() ? View.GONE : View.VISIBLE);
-        heroButton.setText(live ? "Ver ahora" : "Ver canal");
+        heroButton.setVisibility(m.planned() ? View.GONE : View.VISIBLE);
+        heroButton.setText(m.channels.isEmpty() ? "Buscar el canal" : live ? "Ver ahora" : "Ver canal");
         Ui.icon(heroButton, R.drawable.ic_watch, R.color.on_fg);
         heroButton.setOnClickListener(x -> a.watch(m));
     }
@@ -159,13 +161,16 @@ final class GuideTv extends BaseAdapter implements GuideActivity.Screen {
         long now = System.currentTimeMillis();
         String[] teams = Teams.split(m.title);
         boolean today = Times.sameDay(m.start, now);
-        Ui.text(v, R.id.day, m.start <= now ? "Ahora" : today ? "Hoy, en " + Times.length(m.start - now) : Times.day(m.start, now));
-        android.text.SpannableStringBuilder hour = new android.text.SpannableStringBuilder(Times.hour(m.start)).append(" a " + Times.hour(m.stop));
-        hour.setSpan(new android.text.style.RelativeSizeSpan(0.52f), 5, hour.length(), 0);
-        hour.setSpan(new android.text.style.ForegroundColorSpan(Ui.color(a, R.color.muted)), 5, hour.length(), 0);
+        Ui.text(v, R.id.day, m.planned() ? m.note + (m.rough ? " · día por confirmar" : "") : m.start <= now ? "Ahora"
+                : today ? "Hoy, en " + Times.length(m.start - now) : Times.day(m.start, now));
+        String big = m.rough ? Times.date(m.start).substring(4) : Times.hour(m.start);
+        android.text.SpannableStringBuilder hour = new android.text.SpannableStringBuilder(big)
+                .append(m.rough ? "" : m.planned() ? "  " + Times.date(m.start) : " a " + Times.hour(m.stop));
+        hour.setSpan(new android.text.style.RelativeSizeSpan(0.52f), big.length(), hour.length(), 0);
+        hour.setSpan(new android.text.style.ForegroundColorSpan(Ui.color(a, R.color.muted)), big.length(), hour.length(), 0);
         Ui.text(v, R.id.hour, hour);
         GuideList.teams(a, v, m, teams);
-        Ui.text(v, R.id.where, Alerts.channels(m));
+        Ui.text(v, R.id.where, m.planned() ? "Canal por confirmar" : Alerts.channels(m));
         Ui.text(v, R.id.cup, teams == null || teams[0].isEmpty() ? m.follow : teams[0]);
         return v;
     }

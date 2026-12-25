@@ -106,8 +106,73 @@ public class ParserTest {
         for (String[] k : c) if (!Objects.equals(t.find(k[0]), k[1])) throw new AssertionError(k[0] + " -> " + t.find(k[0]));
     }
 
+    /** Los nombres que ponen los proveedores, y la segunda búsqueda cuando no coinciden letra por letra. */
+    static void finder() throws Exception {
+        String[][] same = {{"ES: MOVISTAR+ LA LIGA 3 [HEVC]", "M+ LaLiga 3"}, {"ES: M+ LALIGA TV 2 UHD (BACKUP)", "M+ LaLiga 2"},
+            {"ES: DAZN LALIGA EA SPORTS 1", "DAZN LaLiga"}, {"ES: M+ L. CAMPEONES 2 HD", "M+ Liga de Campeones 2"}, {"ES: LIGA DE CAMPEONES 4", "M+ Liga de Campeones 4"},
+            {"ES: #VAMOS HD", "M+ Vamos"}, {"|ES| LA 1 TVE ᴴᴰ", "La 1"}, {"ES: TELE 5", "Telecinco"}, {"ES: SEXTA HD", "La Sexta"}, {"ES: CANAL 24 HORAS", "24 Horas"},
+            {"ES: 13 TV", "TRECE"}, {"ES: HOLLYWOOD HD", "Canal Hollywood"}, {"ES: NATIONAL GEOGRAPHIC HD", "Nat Geo"}, {"ES: DISNEY CHANNEL", "Disney"},
+            {"ES: EUROSPORT", "Eurosport 1"}, {"ES ▎M+ LALIGA 1", "M+ LaLiga"}, {"ES: LALIGA HYPERMOTION 2", "LaLiga TV Hypermotion 2"}};
+        for (String[] k : same) eq(Texts.channelKey(k[0]), Texts.channelKey(k[1]));
+        String[][] other = {{"DSPORTS", "DSPORTS+"}, {"Sport TV +", "Sport TV 1"}, {"STAR Channel", "Star TVE"}, {"DAZN F1", "DAZN"}, {"La 1", "La"},
+            {"LaLiga TV BAR", "M+ LaLiga"}, {"DAZN LaLiga", "M+ LaLiga"}, {"Canal Cocina", "Canal Sur"}, {"M+ Deportes", "M+ Deportes 2"}};
+        for (String[] k : other) if (Texts.channelKey(k[0]).equals(Texts.channelKey(k[1]))) throw new AssertionError(k[0] + " = " + k[1]);
+
+        List<Channel> list = M3uParser.parse(new StringReader("#EXTINF:-1 group-title=\"ES | X\",ES: LALIGA TV M+ 2\nhttp://h/1\n"
+            + "#EXTINF:-1 group-title=\"ES | X\",ES: LALIGA TV M+ 2 FHD\nhttp://h/2\n#EXTINF:-1 group-title=\"ES | X\",ES: M+ LALIGA HYPERMOTION\nhttp://h/3\n"
+            + "#EXTINF:-1 group-title=\"ES | X\",ES: DAZN\nhttp://h/4\n#EXTINF:-1 group-title=\"PT | X\",PT: ELEVEN SPORTS 2\nhttp://h/5\n"));
+        Map<String, String> guide = new HashMap<>();
+        String[][] names = {{"a", "ES: M+ LaLiga 2"}, {"a2", "ES: M+ LaLiga 2 HDR"}, {"b", "ES: LaLiga TV Hypermotion"}, {"c", "ES: DAZN F1"},
+            {"d", "ES: DAZN LaLiga"}, {"e", "ES: Eleven Sports 2"}, {"f", "ES: M+ LaLiga 3"}};
+        for (String[] n : names) guide.put(n[0], n[1]);
+        Map<String, List<Channel>> found = Finder.loose(guide, list);
+        StringBuilder got = new StringBuilder();
+        for (String id : new java.util.TreeSet<>(found.keySet())) got.append(id).append('=').append(found.get(id).size()).append(found.get(id).get(0).url).append(' ');
+        // Las dos calidades con las dos entradas de la guía; DAZN a secas no es DAZN F1; el de Portugal no es el de España
+        eq(got.toString().trim(), "a=2http://h/1 a2=2http://h/1 b=1http://h/3");
+        eq(Finder.loose(guide, new ArrayList<Channel>()).size(), 0);
+
+        List<Channel> near = Finder.suggest("DAZN LaLiga 2", M3uParser.parse(new StringReader("#EXTINF:-1,ES: LA 1\nhttp://h/1\n"
+            + "#EXTINF:-1,ES: DAZN LIGA 2 HD\nhttp://h/2\n#EXTINF:-1,ES: DAZN LIGA 2 FHD\nhttp://h/3\n#EXTINF:-1,ES: DAZN LIGA 1\nhttp://h/4\n"
+            + "#EXTINF:-1,ES: COCINA\nhttp://h/5\n")), 5);
+        eq(near.size(), 2); eq(near.get(0).url, "http://h/2"); eq(near.get(1).url, "http://h/4");
+    }
+
+    /** Próximas jornadas del calendario, sin repetir lo que ya trae la guía. */
+    static void fixtures() throws Exception {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm");
+        long now = f.parse("2026-12-25 14:00").getTime();
+        eq(Fixtures.season(now), "2026-27"); eq(Fixtures.season(f.parse("2027-07-01 10:00").getTime()), "2027-28");
+        StringBuilder json = new StringBuilder("{\"name\": \"Liga\", \"matches\": [");
+        String[][] games = {{"17", "2026-12-20", "21:00", "Athletic Club", "Real Betis Balompié"}, {"18", "2027-01-03", null, "Real Racing Club de Santander", "Athletic Club"},
+            {"18", "2027-01-03", null, "RCD Espanyol de Barcelona", "Sevilla FC"}, {"18", "2027-01-03", null, "Getafe CF", "Elche CF"}, {"18", "2027-01-04", null, "Valencia CF", "CA Osasuna"},
+            {"19", "2027-01-09", "21:00", "Athletic Club", "Villarreal CF"}, {"19", "2027-01-10", null, "FC Barcelona", "Real Madrid CF"}, {"19", "2027-01-10", null, "Levante UD", "Málaga CF"},
+            {"19", "2027-01-10", null, "Sevilla FC", "Getafe CF"}, {"20", "2027-01-17", null, "Getafe CF", "Athletic Club"}};
+        for (String[] g : games) {
+            json.append("{\"round\": \"Matchday ").append(g[0]).append("\",\n \"date\": \"").append(g[1]).append("\",")
+                .append(g[2] == null ? "" : " \"time\": \"" + g[2] + "\",").append(" \"team1\": \"").append(g[3]).append("\", \"team2\": \"").append(g[4])
+                .append("\"").append(g[0].equals("17") ? ", \"score\": {\"ft\": [1, 0]}" : "").append("},");
+        }
+        Map<String, String> files = new HashMap<>();
+        files.put("es.1", json + "]}");
+        List<Match> known = new ArrayList<>();
+        known.add(new Match(f.parse("2027-01-03 18:30").getTime(), f.parse("2027-01-03 20:30").getTime(), "LaLiga: R. Racing Club vs Athletic Club", "Athletic Club"));
+        java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("ddMM HH:mm");
+        StringBuilder got = new StringBuilder();
+        for (Match m : Fixtures.upcoming(files, Follow.selected(Arrays.asList("Fútbol · Equipos/Athletic Club", "Fútbol · Equipos/FC Barcelona",
+                "Fútbol · Torneos/LaLiga", "Mis equipos/Osasuna")), known, now)) {
+            got.append(day.format(new java.util.Date(m.start))).append(m.rough ? "~" : " ").append(m.title).append(" (").append(m.note).append(", ").append(m.follow).append(")\n");
+        }
+        // Ni el jugado, ni el que ya está en la guía, ni el Espanyol por llamarse "de Barcelona"; de la liga, las jornadas que la guía no trae
+        eq(got.toString(), "0401 12:00~LaLiga: Valencia - Osasuna (Jornada 18, Osasuna)\n"
+            + "0901 21:00~LaLiga · Jornada 19 (4 partidos, LaLiga)\n0901 21:00 LaLiga: Athletic Club - Villarreal (Jornada 19, Athletic Club)\n"
+            + "1001 12:00~LaLiga: Barcelona - Real Madrid (Jornada 19, FC Barcelona)\n1701 12:00~LaLiga: Getafe - Athletic Club (Jornada 20, Athletic Club)\n");
+    }
+
     public static void main(String[] x) throws Exception {
         teams();
+        finder();
+        fixtures();
         String s = "\uFEFF#EXTM3U\r\n"
             + "#EXTINF:-1 tvg-id=\"a\" tvg-name=\"Uno\" tvg-logo=\"http://h/l,1.png\" group-title=\"ES | Cine, TV\",Canal Uno, HD\r\nhttp://h:80/u/p/1\r\n"
             + "#EXTINF:-1 tvg-name=\"Dos\" group-title=\"\",\nhttp://h/live/u/p/2.ts\n"

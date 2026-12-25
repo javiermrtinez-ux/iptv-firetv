@@ -75,6 +75,12 @@ public final class Guide {
      */
     public static int read(InputStream raw, List<Channel> channels, long from, long to, boolean open, Sink sink)
             throws IOException {
+        return read(raw, channels, from, to, open, new HashMap<String, String>(), sink);
+    }
+
+    /** Lo elegido a mano (canal de la guía y canal de la lista, por su nombre reducido) manda sobre lo automático. */
+    public static int read(InputStream raw, List<Channel> channels, long from, long to, boolean open,
+            Map<String, String> chosen, Sink sink) throws IOException {
         Map<String, List<Channel>> byId = new HashMap<>(), byName = new HashMap<>();
         for (Channel c : channels) {
             if (!c.guideId.isEmpty()) link(byId, c.guideId.toLowerCase(Locale.ROOT), c);
@@ -87,7 +93,7 @@ public final class Guide {
             private final StringBuilder text = new StringBuilder();
             private final Map<String, String> names = new HashMap<>();
             private final Set<String> told = new HashSet<>();
-            private boolean on;
+            private boolean on, searched;
             private String id, category;
             private Programme p;
 
@@ -99,6 +105,7 @@ public final class Guide {
                     on = id != null;
                     if (on) match(id);
                 } else if (q.equals("programme")) {
+                    if (!searched) search();
                     id = a.getValue("channel");
                     p = new Programme();
                     category = "";
@@ -164,14 +171,38 @@ public final class Guide {
             }
 
             private void match(String name) {
-                List<Channel> found = byName.get(Texts.channelKey(name));
+                String key = Texts.channelKey(name), mine = chosen.get(key);
+                List<Channel> found = byName.get(mine != null ? mine : key);
                 if (found == null) return;
-                String country = Texts.country(name);
-                if (open && country.equals(Texts.OTHER)) country = "España";
+                String country = country(name);
                 for (Channel c : found) {
-                    if (country.equals(c.country) || c.country.equals(Texts.OTHER) || country.equals(Texts.OTHER)) {
+                    if (mine != null || country.equals(c.country) || c.country.equals(Texts.OTHER) || country.equals(Texts.OTHER)) {
                         link(byId, id.toLowerCase(Locale.ROOT), c);
                     }
+                }
+            }
+
+            private String country(String name) {
+                String country = Texts.country(name);
+                return open && country.equals(Texts.OTHER) ? "España" : country;
+            }
+
+            /** Acabada la lista de canales de la guía, segunda búsqueda para los que no han coincidido. */
+            private void search() {
+                searched = true;
+                Map<String, String> alone = new HashMap<>();
+                Set<Channel> linked = new HashSet<>();
+                for (Map.Entry<String, String> e : names.entrySet()) {
+                    List<Channel> found = byId.get(e.getKey().toLowerCase(Locale.ROOT));
+                    if (found != null) linked.addAll(found);
+                    else if (!chosen.containsKey(Texts.channelKey(e.getValue()))) {
+                        alone.put(e.getKey(), open && Texts.country(e.getValue()).equals(Texts.OTHER) ? "ES: " + e.getValue() : e.getValue());
+                    }
+                }
+                List<Channel> free = new ArrayList<>();
+                for (Channel c : channels) if (!linked.contains(c)) free.add(c);
+                for (Map.Entry<String, List<Channel>> e : Finder.loose(alone, free).entrySet()) {
+                    for (Channel c : e.getValue()) link(byId, e.getKey().toLowerCase(Locale.ROOT), c);
                 }
             }
 

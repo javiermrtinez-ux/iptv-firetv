@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -307,7 +308,8 @@ public class AdminActivity extends Activity {
             r.badgeText = R.color.bad;
             r.badgeBack = R.color.bad_bg;
         } else {
-            r.detail = r.child ? "Visto " + ago(d.optLong("seen")) : (list.isEmpty() ? "Sin lista" : list) + seen;
+            r.detail = (r.child ? "Visto " + ago(d.optLong("seen")) : (list.isEmpty() ? "Sin lista" : list) + seen)
+                    + (d.optBoolean("own") ? " · avisos propios" : "");
             r.badge = "Activo";
             r.badgeText = R.color.ok;
             r.badgeBack = R.color.ok_bg;
@@ -330,9 +332,16 @@ public class AdminActivity extends Activity {
     private void deviceMenu(JSONObject d) {
         String id = d.optString("id");
         boolean approved = d.optString("status").equals("approved");
-        String[] options = {approved ? "Cambiar lista" : "Aprobar y asignar lista", "Cambiar nombre",
-                approved ? "Bloquear" : "Rechazar y bloquear", "Eliminar"};
-        new AlertDialog.Builder(this).setTitle(d.optString("name")).setItems(options, (x, i) -> {
+        boolean alerts = approved && !d.optString("list").isEmpty();
+        List<String> options = new ArrayList<>(Arrays.asList(approved ? "Cambiar lista" : "Aprobar y asignar lista", "Cambiar nombre",
+                approved ? "Bloquear" : "Rechazar y bloquear", "Eliminar"));
+        if (alerts) options.add(1, d.optBoolean("own") ? "Avisos (propios)" : "Avisos");
+        new AlertDialog.Builder(this).setTitle(d.optString("name")).setItems(options.toArray(new String[0]), (x, i) -> {
+            if (alerts && i == 1) {
+                startActivity(ListAlertsActivity.device(this, d, listName(d.optString("list"))));
+                return;
+            }
+            if (alerts && i > 1) i--;
             if (i == 0) assign(id);
             else if (i == 1) rename(id, d.optString("name"));
             else if (i == 2) send("/api/admin/device", Server.json("id", id, "status", "blocked"), this::show);
