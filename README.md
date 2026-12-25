@@ -16,7 +16,7 @@ Reproductor de listas M3U para Fire TV con Fire OS y móviles Android. No incluy
 - **Lo que se sigue:** los equipos y torneos elegidos en un dispositivo valen para todos los de su lista: se guardan en el
   servidor. Con un servidor sin actualizar se quedan solo en ese dispositivo.
 - **Logos:** los de los canales vienen de la guía (o de la lista, si los trae); se bajan una vez y se guardan un mes.
-- **VPN:** el administrador sube un archivo `.ovpn` en Administración, VPN. Cada dispositivo la enciende con el escudo de arriba, junto al logo (verde encendida, rojo apagada), y solo
+- **VPN:** el administrador sube un archivo `.ovpn` en Administración, VPN. Cada dispositivo la enciende con el botón redondo de arriba, junto al logo (verde con el icono de incógnito encendida, rojo con un ojo apagada), y solo
   pasa por ella esta app. Hace falta Android 7 o posterior. Usa el motor de [OpenVPN para Android](https://github.com/schwabe/ics-openvpn)
   (GPLv2, ver `licencias/OpenVPN.txt`).
 - **Aspecto:** claro u oscuro, se elige en Más. Sin elegir, oscuro en la tele y el del móvil en el móvil.

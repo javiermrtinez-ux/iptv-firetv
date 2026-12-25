@@ -262,7 +262,7 @@ public class MainActivity extends Activity {
         v.setBackground(pill);
     }
 
-    /** El botón de la VPN, arriba junto al logo: un escudo de color. Solo si el administrador ha puesto una VPN. */
+    /** El botón de la VPN, arriba junto al logo: incógnito en verde si está encendida, un ojo en rojo si no. Solo si el administrador ha puesto una VPN. */
     private void showVpn() {
         boolean has = Vpn.ready(this) && !store.vpn().isEmpty();
         if (has) Vpn.listen(this);
