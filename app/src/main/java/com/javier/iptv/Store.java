@@ -113,8 +113,11 @@ final class Store {
 
     static final String[] PLAYERS = {"normal", "VLC", "VLC por software"};
 
-    /** Con qué reproductor se ven los canales, de PLAYERS. Se elige en cada aparato. */
-    int player() { return Math.min(PLAYERS.length - 1, prefs.getInt("player", prefs.getBoolean("vlc", false) ? 1 : 0)); }
+    /**
+     * Con qué reproductor se ven los canales, de PLAYERS. Se elige en cada aparato; mientras no se elija, VLC en la
+     * tele (en un Fire TV el normal va a tirones) y el normal en el móvil.
+     */
+    int player() { return Math.min(PLAYERS.length - 1, prefs.getInt("player", Ui.tv(context) ? 1 : 0)); }
 
     void setPlayer(int which) { prefs.edit().putInt("player", which).apply(); }
 

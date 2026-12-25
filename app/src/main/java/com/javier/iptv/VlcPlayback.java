@@ -13,6 +13,7 @@ import org.videolan.libvlc.LibVLC;
 import org.videolan.libvlc.Media;
 import org.videolan.libvlc.MediaPlayer;
 import org.videolan.libvlc.interfaces.IMedia;
+import org.videolan.libvlc.util.HWDecoderUtil;
 import org.videolan.libvlc.util.VLCVideoLayout;
 
 /**
@@ -45,6 +46,8 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
         options.add("--no-ts-trust-pcr");
         options.add("--no-ts-cc-check");
         options.add("--audio-time-stretch");
+        // En los aparatos de Amazon el propio VLC manda usar OpenSL ES: con la salida de sonido normal la imagen se descompasa
+        if (HWDecoderUtil.getAudioOutputFromDevice() == HWDecoderUtil.AudioOutput.OPENSLES) options.add("--aout=opensles");
         options.add("--http-reconnect");
         vlc = new LibVLC(context.getApplicationContext(), options);
         vlc.setUserAgent(Store.USER_AGENT, Store.USER_AGENT);

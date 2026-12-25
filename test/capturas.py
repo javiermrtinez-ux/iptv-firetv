@@ -428,26 +428,23 @@ def tech(name, player="normal"):
     shot(name)
 
 
-def vlc(name):
-    """Se elige el reproductor de VLC en Más y el canal se ve con él: tiene que pintar imágenes."""
-    tap("Más")
-    tap("Reproductor: normal")
-    tap(r"VLC \(si la imagen.*")
-    tap("Más")
-    find("Reproductor: VLC")
-    back()
-    tap("Deportes Uno HD")
-    time.sleep(12)
-    tech(name, "VLC")
-    back()
-    # Y sin el descodificador del aparato
-    tap("Más")
-    tap("Reproductor: VLC")
-    tap("VLC por software.*")
-    tap("Deportes Uno HD")
-    time.sleep(12)
-    tech(name + "-software", "VLC por software")
-    back()
+def players(name, first):
+    """Los otros dos reproductores se eligen en Más y el canal se ve con cada uno: tienen que pintar imágenes."""
+    now = first
+    for label, option in (("normal", "Normal"), ("VLC", r"VLC \(si la imagen.*"), ("VLC por software", "VLC por software.*")):
+        if label == first:
+            continue
+        tap("Más")
+        tap("Reproductor: " + now)
+        tap(option)
+        tap("Más")
+        find("Reproductor: " + label)
+        back()
+        tap("Deportes Uno HD")
+        time.sleep(12)
+        tech(name + "-" + label.lower().replace(" ", "-"), label)
+        back()
+        now = label
 
 
 def pause(name):
@@ -527,10 +524,10 @@ def main():
         tap("Deportes Uno HD")
         time.sleep(12)
         shot("4-reproductor")
-        tech("4b-reproductor-datos")
+        tech("4b-reproductor-datos", "VLC")  # en la tele, de entrada, VLC
         pause("4-reproductor-pausa")
         back()
-        vlc("4c-reproductor-vlc")
+        players("4c-reproductor", "VLC")
         update(folder)
         return
 
@@ -660,7 +657,7 @@ def main():
     tech("15b-reproductor-datos")
     pause("15-reproductor-pausa")
     back()
-    vlc("15c-reproductor-vlc")
+    players("15c-reproductor", "normal")
     update(folder)
 
 
