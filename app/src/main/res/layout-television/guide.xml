@@ -161,7 +161,8 @@
                 android:layout_marginTop="8dp"
                 android:layout_weight="1"
                 android:layout_width="match_parent"
-                android:focusable="true" />
+                android:focusable="true"
+                android:focusableInTouchMode="true" />
         </LinearLayout>
         <LinearLayout
             android:id="@+id/minePage"

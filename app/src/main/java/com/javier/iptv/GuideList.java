@@ -41,6 +41,7 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
     private final EditText query;
     private List<Object> rows = new ArrayList<>();
     private boolean cards; // tarjetas sueltas, o una sola con líneas
+    private boolean results; // de una búsqueda
     private String shown = ""; // para no perder la posición al refrescar
 
     GuideList(GuideActivity a) {
@@ -127,8 +128,8 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         int first = place;
         return () -> {
             a.say(found.isEmpty() ? a.waiting() : title);
-            set(found, loose || !text.isEmpty(), key);
-            if (!key.equals(shown)) list.setSelection(first);
+            set(found, loose || !text.isEmpty(), !text.isEmpty());
+            if (!key.equals(shown)) list.post(() -> list.setSelectionFromTop(first, 0)); // después de colocar las filas nuevas
             shown = key;
         };
     }
@@ -149,8 +150,9 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         return out;
     }
 
-    private void set(List<Object> rows, boolean cards, String key) {
+    private void set(List<Object> rows, boolean cards, boolean results) {
         this.rows = rows;
+        this.results = results;
         this.cards = cards;
         list.setBackgroundResource(cards || rows.isEmpty() ? 0 : R.drawable.card);
         list.setDivider(cards ? null : a.getDrawable(R.drawable.divider));
@@ -171,7 +173,7 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         }
         if (!quiet.isEmpty()) out.add(new Head("Sin partidos en la guía por ahora", false));
         out.addAll(quiet);
-        set(out, true, "");
+        set(out, true, false);
         if (!shown.equals("mine")) list.setSelection(0);
         shown = "mine";
     }
@@ -230,7 +232,7 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         if (item instanceof Match) return GAME;
         if (item instanceof Follow) return QUIET;
         // Al buscar, lo que ya se emite sale como tarjeta y lo demás por horas
-        return cards && (a.query.isEmpty() || ((Programme) item).start <= System.currentTimeMillis()) ? NOW : LATER;
+        return cards && (!results || ((Programme) item).start <= System.currentTimeMillis()) ? NOW : LATER;
     }
 
     @Override public boolean isEnabled(int i) { return !(rows.get(i) instanceof Head); }

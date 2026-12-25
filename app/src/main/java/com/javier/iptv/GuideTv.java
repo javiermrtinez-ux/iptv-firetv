@@ -117,7 +117,7 @@ final class GuideTv extends BaseAdapter implements GuideActivity.Screen {
         Ui.text(a.findViewById(R.id.minePage), R.id.heading, !next.isEmpty() ? "Próximos partidos" : names);
         notifyDataSetChanged();
         View focused = a.getCurrentFocus();
-        if (focused == null || focused.getId() == R.id.tabMine) (heroButton.isShown() ? heroButton : grid).requestFocus();
+        if (focused == null || focused.getId() == R.id.tabMine) (!matches.isEmpty() ? heroButton.isShown() ? heroButton : grid : a.findViewById(R.id.follow)).requestFocus();
     }
 
     /** El que se está jugando o, si no, el primero que viene. */

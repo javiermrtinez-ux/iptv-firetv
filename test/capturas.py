@@ -202,6 +202,7 @@ def guide_phone():
     shot("11b-guia-cine")
     tap("Todo")
     tap("Mañana")
+    find("2[0-3]:[0-5]\\d")  # el día se abre por la noche, no de madrugada
     tap("Avísame")
     find("Te avisaré 15 min antes")
     shot("11c-guia-manana")

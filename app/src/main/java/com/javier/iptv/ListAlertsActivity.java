@@ -12,7 +12,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -109,12 +108,16 @@ public class ListAlertsActivity extends Activity {
 
     private void row(LinearLayout box, Bitmap logo, String title, String detail, Map<String, Boolean> state, String key) {
         View v = line(box, logo, title, detail);
-        Switch toggle = v.findViewById(R.id.toggle);
-        toggle.setChecked(state.get(key));
+        ImageView toggle = v.findViewById(R.id.toggle);
+        Runnable show = () -> {
+            toggle.setImageResource(state.get(key) ? R.drawable.switch_on : R.drawable.switch_off);
+            toggle.setContentDescription(state.get(key) ? "Activado" : "Desactivado");
+        };
+        show.run();
         v.findViewById(R.id.add).setVisibility(View.GONE);
         v.setOnClickListener(x -> {
-            toggle.toggle();
-            state.put(key, toggle.isChecked());
+            state.put(key, !state.get(key));
+            show.run();
         });
     }
 
