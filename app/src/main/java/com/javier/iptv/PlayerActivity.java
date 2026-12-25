@@ -50,6 +50,9 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     }
 
     @Override
+    protected void attachBaseContext(Context base) { super.attachBaseContext(Look.wrap(base)); }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         String single = getIntent().getStringExtra("url");
@@ -105,7 +108,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         } catch (RuntimeException | LinkageError e) {
             player = new ExoPlayback(this, view, this);
         }
-        matchScreen = Ui.tv(this) && new Store(this).matchScreen();
+        matchScreen = Ui.tv(this); // la tele se pone sola al ritmo del canal
         showing = true;
         tune(0);
     }

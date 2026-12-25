@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="BaseTheme" parent="android:Theme.Material.NoActionBar.Fullscreen" />
+    <style name="BaseDialog" parent="android:Theme.Material.Dialog.Alert" />
+</resources>

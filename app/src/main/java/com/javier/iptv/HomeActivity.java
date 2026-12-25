@@ -1,6 +1,7 @@
 package com.javier.iptv;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -11,6 +12,9 @@ import android.view.ViewGroup;
 public class HomeActivity extends Activity {
     /** Ya eligió ver la tele; se olvida al volver atrás o cerrar la app. */
     static boolean watching;
+
+    @Override
+    protected void attachBaseContext(Context base) { super.attachBaseContext(Look.wrap(base)); }
 
     @Override
     protected void onCreate(Bundle state) {

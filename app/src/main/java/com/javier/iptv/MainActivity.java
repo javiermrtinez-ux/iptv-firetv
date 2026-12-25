@@ -2,6 +2,7 @@ package com.javier.iptv;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -50,6 +51,9 @@ public class MainActivity extends Activity {
     private boolean reload, vpnOn;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::sync;
+
+    @Override
+    protected void attachBaseContext(Context base) { super.attachBaseContext(Look.wrap(base)); }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -104,13 +108,8 @@ public class MainActivity extends Activity {
             actions.add(() -> load(store.url(), false));
             options.add("Reproductor: " + Store.PLAYERS[store.player()]);
             actions.add(this::choosePlayer);
-            if (Ui.tv(this)) {
-                options.add("Pantalla: " + (store.matchScreen() ? "al ritmo del canal" : "siempre igual"));
-                actions.add(() -> {
-                    store.setMatchScreen(!store.matchScreen());
-                    toast(store.matchScreen() ? "La pantalla se pondrá al ritmo de cada canal (50 Hz en los de aquí)" : "La pantalla no cambiará de ritmo");
-                });
-            }
+            options.add("Aspecto: " + Look.NAMES[Look.chosen(this)]);
+            actions.add(this::chooseLook);
             if (admin) {
                 options.add("Administración");
                 actions.add(this::openAdmin);
@@ -466,6 +465,18 @@ public class MainActivity extends Activity {
         status.setText((q.isEmpty() ? "" : "Búsqueda · ") + shown.size()
                 + (shown.size() == 1 ? " canal" : " canales")
                 + (Ui.tv(this) ? " · Favorito: mantén pulsado OK o pulsa ☰" : " · Toca la estrella para favorito"));
+    }
+
+    /** Claro u oscuro. La pantalla se vuelve a pintar con los colores nuevos. */
+    private void chooseLook() {
+        String[] names = {Ui.tv(this) ? "Automático (oscuro)" : "Automático (como el móvil)", "Claro", "Oscuro"};
+        new AlertDialog.Builder(this).setTitle("Aspecto")
+                .setSingleChoiceItems(names, Look.chosen(this), (d, n) -> {
+                    d.dismiss();
+                    if (n == Look.chosen(this)) return;
+                    Look.choose(this, n);
+                    recreate();
+                }).show();
     }
 
     /** Dos reproductores: el de siempre y el de VLC, para los aparatos en los que el primero se atasca. */

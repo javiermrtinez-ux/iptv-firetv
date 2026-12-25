@@ -121,11 +121,6 @@ final class Store {
 
     void setPlayer(int which) { prefs.edit().putInt("player", which).apply(); }
 
-    /** En la tele, si la pantalla se pone al ritmo del canal (50 Hz para los de aquí). De entrada, no. */
-    boolean matchScreen() { return prefs.getBoolean("matchScreen", false); }
-
-    void setMatchScreen(boolean on) { prefs.edit().putBoolean("matchScreen", on).apply(); }
-
     List<Channel> cached() throws IOException {
         // Si la lista asignada ha cambiado, la copia ya no vale
         if (!cache.exists() || !url().equals(prefs.getString("cacheUrl", ""))) return new ArrayList<>();

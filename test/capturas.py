@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import struct
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -428,6 +429,30 @@ def tech(name, player="normal"):
     shot(name)
 
 
+def light():
+    """Si el fondo de la pantalla es claro: el punto del borde izquierdo, a media altura."""
+    raw = adb("exec-out", "screencap")
+    w, h = struct.unpack("<II", raw[:8])
+    at = len(raw) - w * h * 4 + (h // 2 * w + 4) * 4
+    return sum(raw[at:at + 3]) > 380
+
+
+def look(name, other, usual):
+    """El aspecto se elige en Más y la pantalla se vuelve a pintar con él; al final queda como estaba."""
+    before = light()
+    tap("Más")
+    tap("Aspecto: automático")
+    tap(other)
+    find("Deportes Uno HD")
+    assert light() != before, "el aspecto no ha cambiado"
+    shot(name)
+    tap("Más")
+    tap("Aspecto: " + other.lower())
+    tap(usual)
+    find("Deportes Uno HD")
+    assert light() == before, "el aspecto no ha vuelto"
+
+
 def players(name, first):
     """Los otros dos reproductores se eligen en Más y el canal se ve con cada uno: tienen que pintar imágenes."""
     now = first
@@ -526,6 +551,7 @@ def main():
         assert "Administración" not in seen and "Compartir nombres de canales" not in seen, seen
         shot("2c-mas")
         back()
+        look("2d-claro", "Claro", r"Automático \(oscuro\)")
         guide_tv()
         tap("Deportes Uno HD")
         time.sleep(12)
@@ -645,6 +671,7 @@ def main():
     tap("España")
     shot("09-pais")
     back()
+    look("09b-oscuro", "Oscuro", r"Automático \(como el móvil\)")
     tap("Más")
     find("Administración") # aquí sí: en este móvil ha entrado el administrador
     shot("10-mas")

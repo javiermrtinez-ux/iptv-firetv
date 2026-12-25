@@ -58,6 +58,9 @@ public class ListAlertsActivity extends Activity {
     }
 
     @Override
+    protected void attachBaseContext(Context base) { super.attachBaseContext(Look.wrap(base)); }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.list_alerts);

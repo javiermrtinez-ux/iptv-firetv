@@ -3,6 +3,7 @@ package com.javier.iptv;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
@@ -66,6 +67,9 @@ public class GuideActivity extends Activity {
     private boolean loading, again;
     private String error;
     private int asked; // descarta lecturas anteriores a la última elección
+
+    @Override
+    protected void attachBaseContext(Context base) { super.attachBaseContext(Look.wrap(base)); }
 
     @Override
     protected void onCreate(Bundle state) {

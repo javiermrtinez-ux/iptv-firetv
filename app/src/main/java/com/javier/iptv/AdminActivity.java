@@ -3,6 +3,7 @@ package com.javier.iptv;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -49,6 +50,9 @@ public class AdminActivity extends Activity {
     private int changes; // descarta respuestas anteriores al último cambio
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::refresh;
+
+    @Override
+    protected void attachBaseContext(Context base) { super.attachBaseContext(Look.wrap(base)); }
 
     @Override
     protected void onCreate(Bundle state) {
