@@ -3,7 +3,7 @@ name: Capturas
 on:
   push: { branches: ["v*"] }
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   capturas:
     runs-on: ubuntu-latest
@@ -40,6 +40,14 @@ jobs:
           tail -40 /tmp/emulador.log; exit 1
       - name: Hacer las capturas
         run: PATH="$ANDROID_HOME/platform-tools:$PATH" /usr/bin/python3 test/capturas.py ${{ matrix.tipo }} capturas
-      - uses: actions/upload-artifact@v4
+      # Rama aparte que se sustituye en cada ejecución; solo datos de ejemplo
+      - name: Guardar las capturas en la rama capturas-${{ matrix.tipo }}
         if: always()
-        with: { name: "capturas-${{ matrix.tipo }}", path: capturas }
+        run: |
+          remote="$(git remote get-url origin)"
+          header="$(git config --get http.https://github.com/.extraheader)"
+          cd capturas
+          git init -q -b "capturas-${{ matrix.tipo }}"
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Capturas de ${GITHUB_SHA::7}"
+          git -c http.https://github.com/.extraheader="$header" push -qf "$remote" "capturas-${{ matrix.tipo }}"
