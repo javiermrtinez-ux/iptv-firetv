@@ -42,14 +42,17 @@ jobs:
           (yes || true) | "$bin/sdkmanager" --install emulator platform-tools "${{ matrix.imagen }}" >/dev/null
           echo no | "$bin/avdmanager" create avd -n prueba -k "${{ matrix.imagen }}" -d "${{ matrix.modelo }}"
           "$ANDROID_HOME/platform-tools/adb" start-server # crea la clave antes de arrancar; si no, a veces lo rechaza
-          nohup "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/emulador.log 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          for i in $(seq 100); do
-            [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
-            pgrep -f 'avd prueba' >/dev/null || break
-            sleep 3
+          for intento in 1 2 3; do # a veces el emulador se cierra nada más arrancar
+            nohup "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/emulador.log 2>&1 &
+            for i in $(seq 100); do
+              [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
+              pgrep -f 'avd prueba' >/dev/null || break
+              sleep 3
+            done
+            tail -40 /tmp/emulador.log; pkill -f 'avd prueba' || true; sleep 5
           done
-          tail -40 /tmp/emulador.log; exit 1
+          exit 1
       - name: Hacer las capturas
         run: PATH="$ANDROID_HOME/platform-tools:$PATH" /usr/bin/python3 test/capturas.py ${{ matrix.tipo }} capturas
       # Rama aparte que se sustituye en cada ejecución; solo datos de ejemplo
