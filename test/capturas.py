@@ -646,6 +646,8 @@ def update(folder):
     shot(names[2])
     tap("(?i)actualizar|update|instalar|install")
     shot(names[3])  # mientras Android instala, la ventana de la app lo dice y su barra sigue moviéndose
+    # y no vuelve a ofrecer la versión: pulsar ahí "Actualizar" tiraba la instalación en marcha y empezaba de cero
+    assert not any(n.get("text") == "Hay una versión nueva" for n in nodes()), "ofrece la versión otra vez mientras se instala"
     end = time.time() + 90
     while "versionCode=2 " not in adb("shell", "dumpsys package com.javier.iptv").decode():
         if time.time() > end:

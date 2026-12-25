@@ -28,8 +28,11 @@ import java.security.NoSuchAlgorithmException;
 final class Update {
     private static final long LATER = 24 * 3600000L;
     private static AlertDialog open, progress;
+    /** Descargando o instalando: hasta que Android dice cómo ha ido no se ofrece ni se empieza otra vez. */
     private static boolean busy;
     private static volatile boolean cancelled;
+    /** La instalación que ya está en manos de Android, o -1. */
+    private static volatile int committed = -1;
 
     private interface Progress { void at(long done, long total); }
 
@@ -122,10 +125,10 @@ final class Update {
         TextView step = view.findViewById(R.id.updateStep), detail = view.findViewById(R.id.updateDetail);
         ProgressBar bar = view.findViewById(R.id.updateBar);
         step.setText("Descargando la versión " + version);
-        AlertDialog window = new AlertDialog.Builder(a).setTitle("Actualizando Mi IPTV").setView(view).setCancelable(false)
-                .setNegativeButton("Cancelar", (d, i) -> cancelled = true).show();
-        progress = window;
         Context c = a.getApplicationContext();
+        AlertDialog window = new AlertDialog.Builder(a).setTitle("Actualizando Mi IPTV").setView(view).setCancelable(false)
+                .setNegativeButton("Cancelar", (d, i) -> cancel(c)).show();
+        progress = window;
         new Thread(() -> {
             String error = null;
             try {
@@ -152,7 +155,6 @@ final class Update {
             }
             final String message = error;
             a.runOnUiThread(() -> {
-                busy = false;
                 if (message != null) {
                     close();
                     if (!message.isEmpty()) Toast.makeText(c, message, Toast.LENGTH_LONG).show();
@@ -163,7 +165,6 @@ final class Update {
                     bar.setIndeterminate(true);
                     detail.setText("Confírmalo en la ventana de Android. Después tarda hasta un minuto: Mi IPTV se cerrará y se abrirá "
                             + "sola con la versión nueva. Si no se abre, ábrela tú: ya estará actualizada.");
-                    window.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
                 }
             });
         }).start();
@@ -171,8 +172,23 @@ final class Update {
 
     private static long mb(long bytes) { return Math.round(bytes / 1048576.0); }
 
-    /** La instalación se ha cancelado o ha fallado: la ventana de la barra se quita. */
+    /** Cancelar: corta la descarga o, si ya está en manos de Android, retira la instalación. */
+    private static void cancel(Context c) {
+        cancelled = true;
+        if (committed < 0) return; // descargando: lo nota el hilo de la descarga, que recoge
+        try {
+            c.getPackageManager().getPackageInstaller().abandonSession(committed);
+        } catch (RuntimeException e) {
+            // Ya había terminado
+        }
+        new Store(c).setUpdatingTo(0);
+        close();
+    }
+
+    /** La instalación se ha cancelado, ha fallado o ha terminado: la ventana de la barra se quita. */
     static void close() {
+        busy = false;
+        committed = -1;
         try {
             if (progress != null) progress.dismiss();
         } catch (RuntimeException e) {
@@ -223,6 +239,7 @@ final class Update {
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             session.commit(PendingIntent.getBroadcast(c, id, new Intent(c, UpdateReceiver.class), flags).getIntentSender());
             sent = true;
+            committed = id;
         } finally {
             http.disconnect();
             if (!sent) {
