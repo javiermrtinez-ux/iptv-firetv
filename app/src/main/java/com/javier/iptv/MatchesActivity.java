@@ -148,17 +148,19 @@ public class MatchesActivity extends Activity {
         rows.set(places);
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(sport)
                 .setAdapter(rows, null)
-                .setPositiveButton("Guardar", (d, w) -> saveFollows(on))
-                .setNegativeButton("Volver", (d, w) -> chooseSport());
+                .setPositiveButton("Listo", (d, w) -> saveFollows())
+                .setNegativeButton("Volver", (d, w) -> {
+                    saveFollows();
+                    chooseSport();
+                })
+                .setOnCancelListener(d -> saveFollows());
         if (sport.equals(Follow.CUSTOM)) {
-            b.setNeutralButton("Añadir equipo", (d, w) -> {
-                store.setFollows(on);
-                addTeam();
-            });
+            b.setNeutralButton("Añadir equipo", (d, w) -> addTeam());
         }
-        // Pulsar marca o desmarca sin cerrar la ventana
+        // Pulsar marca o desmarca y se guarda al momento, sin cerrar la ventana
         b.show().getListView().setOnItemClickListener((l, v, i, x) -> {
             if (!on.remove(ids.get(i))) on.add(ids.get(i));
+            store.setFollows(on);
             rows.notifyDataSetChanged();
         });
     }
@@ -176,18 +178,18 @@ public class MatchesActivity extends Activity {
                     }
                     Set<String> on = store.follows();
                     on.add(Follow.custom(team).id);
-                    saveFollows(on);
+                    store.setFollows(on);
+                    saveFollows();
                 }).setNegativeButton("Cancelar", null).show();
     }
 
-    private void saveFollows(Set<String> on) {
-        store.setFollows(on);
-        if (!on.isEmpty() && Alerts.supported(this) && Build.VERSION.SDK_INT >= 33) {
+    /** Pide el permiso de avisos y busca los partidos de lo que se acaba de marcar. */
+    private void saveFollows() {
+        if (!store.follows().isEmpty() && Alerts.supported(this) && Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
         Alerts.schedule(this);
         refresh();
-        chooseSport();
     }
 
     private void refresh() {

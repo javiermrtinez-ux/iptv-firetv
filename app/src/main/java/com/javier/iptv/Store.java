@@ -109,7 +109,7 @@ final class Store {
 
     Set<String> follows() { return new HashSet<>(prefs.getStringSet("follow", new HashSet<String>())); }
 
-    void setFollows(Set<String> f) { prefs.edit().putStringSet("follow", new HashSet<>(f)).apply(); }
+    void setFollows(Set<String> f) { prefs.edit().putStringSet("follow", new HashSet<>(f)).remove("matchesTime").apply(); }
 
     Set<String> sent() { return new HashSet<>(prefs.getStringSet("sent", new HashSet<String>())); }
 

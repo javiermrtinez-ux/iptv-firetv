@@ -145,8 +145,7 @@ def matches():
     find("✓ Siguiendo")
     if KIND == "movil":
         shot("12-seguir-torneos")
-    tap("Guardar|GUARDAR")
-    tap("Listo|LISTO")
+    tap("Listo")
     find("Ahora")
     shot("13-partidos" if KIND == "movil" else "3-partidos")
 
