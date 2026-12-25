@@ -10,6 +10,7 @@ import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import androidx.annotation.OptIn;
 import androidx.media3.common.MediaItem;
@@ -29,11 +30,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private static final int MAX_RETRIES = 5;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable hideInfo = () -> this.info.setVisibility(View.GONE);
+    private final Runnable hideInfo = () -> this.bar.setVisibility(View.GONE);
     private final Runnable reconnect = this::play;
     private ExoPlayer player;
     private PlayerView view;
     private TextView info;
+    private View bar;
+    private ImageButton playPause;
+    private boolean paused, touchingBar;
     private GestureDetector gestures;
     private int index, retries;
 
@@ -57,6 +61,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         setContentView(R.layout.player);
         view = findViewById(R.id.player);
         info = findViewById(R.id.info);
+        bar = findViewById(R.id.bar);
+        playPause = findViewById(R.id.playPause);
+        playPause.setOnClickListener(v -> toggle());
+        findViewById(R.id.previous).setOnClickListener(v -> tune(-1));
+        findViewById(R.id.next).setOnClickListener(v -> tune(1));
         gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
@@ -120,22 +129,44 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
     }
 
-    /** Móvil: toque muestra el canal; deslizar arriba o abajo cambia de canal. */
+    /** Móvil: un toque muestra u oculta los botones; deslizar arriba o abajo cambia de canal. */
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
-        return gestures != null ? gestures.onTouchEvent(e) : super.dispatchTouchEvent(e);
+        if (gestures == null) return super.dispatchTouchEvent(e);
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            android.graphics.Rect r = new android.graphics.Rect();
+            touchingBar = bar.getVisibility() == View.VISIBLE && bar.getGlobalVisibleRect(r)
+                    && r.contains((int) e.getX(), (int) e.getY());
+        }
+        return touchingBar ? super.dispatchTouchEvent(e) : gestures.onTouchEvent(e);
     }
 
+    /** Toque en la pantalla. */
     private void confirm() {
         if (player == null) return;
         if (player.getPlaybackState() == Player.STATE_IDLE) tune(0);
+        else if (bar.getVisibility() == View.VISIBLE && !paused) hideInfo.run();
         else showInfo(Store.playing.get(index).name, true);
+    }
+
+    /** En directo, seguir después de una pausa es volver a conectar. */
+    private void toggle() {
+        if (player == null) return;
+        if (paused || player.getPlaybackState() == Player.STATE_IDLE) {
+            tune(0);
+            return;
+        }
+        paused = true;
+        handler.removeCallbacks(reconnect);
+        player.pause();
+        showInfo(Store.playing.get(index).name + "\nEn pausa", false);
     }
 
     private void tune(int step) {
         int n = Store.playing.size();
         index = ((index + step) % n + n) % n;
         retries = 0;
+        paused = false;
         showInfo(Store.playing.get(index).name, true);
         play();
     }
@@ -150,6 +181,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     private void retry(String reason) {
+        if (paused) return; // al seguir se conecta de nuevo
         String name = Store.playing.get(index).name;
         if (retries++ < MAX_RETRIES) {
             showInfo(name + "\nReconectando…", false);
@@ -163,7 +195,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     public void onPlaybackStateChanged(int state) {
         if (state == Player.STATE_ENDED) {
             retry("emisión cortada");
-        } else if (state == Player.STATE_READY) {
+        } else if (state == Player.STATE_READY && !paused) {
             showInfo(Store.playing.get(index).name, true);
         }
     }
@@ -184,7 +216,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     private void showInfo(String text, boolean autoHide) {
         info.setText(text);
-        info.setVisibility(View.VISIBLE);
+        bar.setVisibility(View.VISIBLE);
+        boolean stopped = paused || retries > MAX_RETRIES;
+        playPause.setImageResource(stopped ? R.drawable.ic_play : R.drawable.ic_pause);
+        playPause.setContentDescription(stopped ? "Reproducir" : "Pausar");
         handler.removeCallbacks(hideInfo);
         if (autoHide) handler.postDelayed(hideInfo, 4000);
     }
@@ -203,11 +238,18 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                confirm();
+                // Con el mando: OK muestra los botones y otro OK pausa o reproduce
+                if (bar.getVisibility() == View.VISIBLE) toggle();
+                else confirm();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                if (player.isPlaying()) player.pause();
-                else tune(0); // en directo, retomar es volver a conectar
+                toggle();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+                if (paused) toggle();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                if (!paused) toggle();
                 return true;
             default:
                 return super.onKeyDown(code, e);

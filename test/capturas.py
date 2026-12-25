@@ -98,7 +98,7 @@ def find(text, seconds=40):
     end = time.time() + seconds
     while time.time() < end:
         for n in nodes():
-            if re.fullmatch(text, n.get("text", "")):
+            if re.fullmatch(text, n.get("text") or n.get("content-desc") or ""):
                 return n
         time.sleep(1)
     shot("error")
@@ -148,6 +148,15 @@ def matches():
     tap("Listo")
     find("Ahora")
     shot("13-partidos" if KIND == "movil" else "3-partidos")
+
+
+def pause(name):
+    adb("shell", "input keyevent 85")
+    find("Reproducir")
+    shot(name)
+    tap("Reproducir")
+    time.sleep(1)
+    shot(name.replace("pausa", "botones"))
 
 
 def update(folder):
@@ -208,6 +217,7 @@ def main():
         tap("Deportes Uno HD")
         time.sleep(12)
         shot("4-reproductor")
+        pause("4-reproductor-pausa")
         back()
         update(folder)
         return
@@ -297,6 +307,7 @@ def main():
     tap("Deportes Uno HD")
     time.sleep(12)
     shot("15-reproductor")
+    pause("15-reproductor-pausa")
     back()
     update(folder)
 

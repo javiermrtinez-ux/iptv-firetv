@@ -12,14 +12,54 @@
         android:focusable="false"
         app:show_buffering="always"
         app:use_controller="false" />
-    <TextView
-        android:id="@+id/info"
+    <LinearLayout
+        android:id="@+id/bar"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|left"
-        android:layout_margin="40dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_margin="32dp"
         android:background="@drawable/info"
-        android:padding="16dp"
-        android:textColor="#FFFFFF"
-        android:textSize="22sp" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="14dp">
+        <TextView
+            android:id="@+id/info"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:layout_marginRight="12dp"
+            android:maxWidth="360dp"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp" />
+        <ImageButton
+            android:id="@+id/previous"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginLeft="12dp"
+            android:background="@drawable/round"
+            android:contentDescription="Canal anterior"
+            android:focusable="false"
+            android:src="@drawable/ic_previous"
+            android:tint="#FFFFFF" />
+        <ImageButton
+            android:id="@+id/playPause"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:layout_marginLeft="12dp"
+            android:background="@drawable/round_primary"
+            android:contentDescription="Pausar"
+            android:focusable="false"
+            android:src="@drawable/ic_pause"
+            android:tint="#171717" />
+        <ImageButton
+            android:id="@+id/next"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginLeft="12dp"
+            android:background="@drawable/round"
+            android:contentDescription="Canal siguiente"
+            android:focusable="false"
+            android:src="@drawable/ic_next"
+            android:tint="#FFFFFF" />
+    </LinearLayout>
 </FrameLayout>
