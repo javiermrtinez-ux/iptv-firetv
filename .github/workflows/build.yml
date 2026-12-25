@@ -18,7 +18,9 @@ jobs:
         run: |
           file="$RUNNER_TEMP/firma.p12"
           if [ -n "$FIRMA" ]; then
-            printf %s "$FIRMA" | tr -d '[:space:]' | base64 -d >"$file"
+            # Admite que se hayan copiado también las líneas de guiones o el texto de alrededor
+            printf '%s\n' "$FIRMA" | sed 's/-\{3,\}/\n/g' | sed 's/[[:space:]]//g' | grep -xE '[A-Za-z0-9+/=]+' | tr -d '\n' >"$file.txt" || true
+            base64 -d "$file.txt" >"$file" || { echo "El secreto FIRMA no es el texto completo de servidor/firma.sh ($(wc -c <"$file.txt") caracteres útiles de ${#FIRMA})"; exit 1; }
           elif [ "$GITHUB_REF" = refs/heads/main ]; then
             echo "Falta el secreto FIRMA (servidor/firma.sh): no publico una APK que no se podría actualizar"; exit 1
           else
