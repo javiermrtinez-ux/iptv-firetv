@@ -8,7 +8,10 @@ import android.content.Intent;
 public class AlertReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
-        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) Update.replaced(c);
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) {
+            PendingResult waiting = goAsync();
+            Update.replaced(c.getApplicationContext(), waiting::finish);
+        }
         Alerts.schedule(c);
         AdminJob.schedule(c);
     }

@@ -10,6 +10,8 @@ import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.ProgressBar;
@@ -60,19 +62,26 @@ final class Update {
         store.setNotifiedCode(store.latestCode());
     }
 
-    /** Android acaba de cambiar la app por la versión nueva: se abre sola donde el sistema deja y, si no, se avisa. */
-    static void replaced(Context c) {
-        if (new Store(c).updatingTo() == 0) return; // instalada a mano: Android ya enseña su botón de abrir
+    /**
+     * Android acaba de cambiar la app por la versión nueva: se abre sola. Desde Android 10 el sistema no siempre deja;
+     * si a los pocos segundos no se ha abierto, queda un aviso en el móvil.
+     */
+    static void replaced(Context c, Runnable done) {
+        Store store = new Store(c);
+        if (store.updatingTo() == 0) { // instalada a mano: Android ya enseña su botón de abrir
+            done.run();
+            return;
+        }
         try {
             c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (RuntimeException e) {
-            // Desde Android 10 una app no se puede abrir sola: queda el aviso
+            // No ha dejado: queda el aviso
         }
-        if (!opensAlone() && Alerts.supported(c)) Alerts.updated(c, installedName(c));
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (store.updatingTo() != 0 && Alerts.supported(c)) Alerts.updated(c, installedName(c));
+            done.run();
+        }, 4000);
     }
-
-    /** Hasta Android 9 la app puede abrirse sola al terminar. */
-    private static boolean opensAlone() { return Build.VERSION.SDK_INT < 29; }
 
     /** Al abrir la app recién actualizada se dice, para que quede claro que ha terminado. */
     static void welcome(Activity a) {
@@ -152,10 +161,8 @@ final class Update {
                     // y la barra sigue moviéndose: la instalación tarda y no dice por dónde va
                     step.setText("Instalando la versión " + version);
                     bar.setIndeterminate(true);
-                    detail.setText("Confírmalo en la ventana de Android. Después tarda hasta un minuto: Mi IPTV se cerrará sola y "
-                            + (opensAlone() ? "se abrirá con la versión nueva."
-                            : Alerts.supported(c) ? "te avisará con una notificación cuando esté lista."
-                            : "hay que abrirla de nuevo."));
+                    detail.setText("Confírmalo en la ventana de Android. Después tarda hasta un minuto: Mi IPTV se cerrará y se abrirá "
+                            + "sola con la versión nueva. Si no se abre, ábrela tú: ya estará actualizada.");
                     window.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
                 }
             });
