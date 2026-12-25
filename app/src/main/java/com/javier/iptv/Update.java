@@ -96,6 +96,12 @@ final class Update {
         new Thread(() -> {
             String error = null;
             try {
+                // Si entretanto se ha publicado otra versión, la huella guardada ya no vale: se pregunta de nuevo
+                try {
+                    Server.sync(new Store(c));
+                } catch (IOException | RuntimeException e) {
+                    // Sin servidor se intenta con lo que se sabía
+                }
                 long[] told = {0};
                 install(c, (done, total) -> {
                     long now = System.currentTimeMillis();

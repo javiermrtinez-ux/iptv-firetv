@@ -17,10 +17,21 @@ public class UpdateReceiver extends BroadcastReceiver {
             return;
         }
         Update.close(); // ya no hay nada instalándose
+        if (status == PackageInstaller.STATUS_SUCCESS || status == PackageInstaller.STATUS_FAILURE_ABORTED) return;
+        // El motivo, dicho claro: sin él no hay forma de saber qué arreglar
+        String why;
         if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) {
-            Toast.makeText(c, "Esta versión no se puede instalar encima. Desinstala Mi IPTV y descárgala de nuevo", Toast.LENGTH_LONG).show();
-        } else if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-            Toast.makeText(c, "No se pudo instalar la versión nueva", Toast.LENGTH_LONG).show();
+            why = "Esta versión no se puede instalar encima. Desinstala Mi IPTV y descárgala de nuevo";
+        } else if (status == PackageInstaller.STATUS_FAILURE_STORAGE) {
+            why = "No hay espacio libre para instalar la versión nueva. Libera espacio en el dispositivo e inténtalo otra vez";
+        } else if (status == PackageInstaller.STATUS_FAILURE_BLOCKED) {
+            why = "El dispositivo ha bloqueado la instalación. Mira en sus ajustes si permite instalar aplicaciones a Mi IPTV, y Play Protect";
+        } else if (status == PackageInstaller.STATUS_FAILURE_INVALID) {
+            why = "El archivo descargado no es válido. Inténtalo otra vez en unos minutos";
+        } else {
+            why = "No se pudo instalar la versión nueva";
         }
+        String detail = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+        Toast.makeText(c, detail == null || detail.isEmpty() ? why : why + " (" + detail + ")", Toast.LENGTH_LONG).show();
     }
 }
