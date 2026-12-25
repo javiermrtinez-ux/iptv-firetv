@@ -111,13 +111,15 @@ final class Store {
 
     void setFavorites(Set<String> f) { prefs.edit().putStringSet("fav", new HashSet<>(f)).apply(); }
 
-    /** Si los canales se ven con el reproductor de VLC en vez de con el de siempre. Se elige en cada aparato. */
-    boolean vlc() { return prefs.getBoolean("vlc", false); }
+    static final String[] PLAYERS = {"normal", "VLC", "VLC por software"};
 
-    void setVlc(boolean on) { prefs.edit().putBoolean("vlc", on).apply(); }
+    /** Con qué reproductor se ven los canales, de PLAYERS. Se elige en cada aparato. */
+    int player() { return Math.min(PLAYERS.length - 1, prefs.getInt("player", prefs.getBoolean("vlc", false) ? 1 : 0)); }
 
-    /** En la tele, si la pantalla se pone al ritmo del canal (50 Hz para los de aquí). */
-    boolean matchScreen() { return prefs.getBoolean("matchScreen", true); }
+    void setPlayer(int which) { prefs.edit().putInt("player", which).apply(); }
+
+    /** En la tele, si la pantalla se pone al ritmo del canal (50 Hz para los de aquí). De entrada, no. */
+    boolean matchScreen() { return prefs.getBoolean("matchScreen", false); }
 
     void setMatchScreen(boolean on) { prefs.edit().putBoolean("matchScreen", on).apply(); }
 

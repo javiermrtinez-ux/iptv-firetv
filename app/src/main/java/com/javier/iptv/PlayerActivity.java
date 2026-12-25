@@ -100,7 +100,8 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         if (view == null) return;
         // El reproductor se elige en Más; si el de VLC no arranca en este aparato, vale el de siempre
         try {
-            player = new Store(this).vlc() ? new VlcPlayback(this, view, this) : new ExoPlayback(this, view, this);
+            int which = new Store(this).player();
+            player = which == 0 ? new ExoPlayback(this, view, this) : new VlcPlayback(this, view, this, which == 2);
         } catch (RuntimeException | LinkageError e) {
             player = new ExoPlayback(this, view, this);
         }

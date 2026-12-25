@@ -432,7 +432,7 @@ def vlc(name):
     """Se elige el reproductor de VLC en Más y el canal se ve con él: tiene que pintar imágenes."""
     tap("Más")
     tap("Reproductor: normal")
-    tap("VLC.*")
+    tap(r"VLC \(si la imagen.*")
     tap("Más")
     find("Reproductor: VLC")
     back()

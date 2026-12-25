@@ -99,10 +99,10 @@ public class MainActivity extends Activity {
             List<Runnable> actions = new ArrayList<>();
             options.add("Actualizar lista");
             actions.add(() -> load(store.url(), false));
-            options.add("Reproductor: " + (store.vlc() ? "VLC" : "normal"));
+            options.add("Reproductor: " + Store.PLAYERS[store.player()]);
             actions.add(this::choosePlayer);
             if (Ui.tv(this)) {
-                options.add("Pantalla: " + (store.matchScreen() ? "al ritmo del canal" : "fija"));
+                options.add("Pantalla: " + (store.matchScreen() ? "al ritmo del canal" : "siempre igual"));
                 actions.add(() -> {
                     store.setMatchScreen(!store.matchScreen());
                     toast(store.matchScreen() ? "La pantalla se pondrá al ritmo de cada canal (50 Hz en los de aquí)" : "La pantalla no cambiará de ritmo");
@@ -433,12 +433,12 @@ public class MainActivity extends Activity {
 
     /** Dos reproductores: el de siempre y el de VLC, para los aparatos en los que el primero se atasca. */
     private void choosePlayer() {
-        String[] names = {"Normal", "VLC (si la imagen se para o va a tirones)"};
+        String[] names = {"Normal", "VLC (si la imagen se para o va a tirones)", "VLC por software (si con VLC sigue igual)"};
         new AlertDialog.Builder(this).setTitle("Reproductor")
-                .setSingleChoiceItems(names, store.vlc() ? 1 : 0, (d, n) -> {
-                    store.setVlc(n == 1);
+                .setSingleChoiceItems(names, store.player(), (d, n) -> {
+                    store.setPlayer(n);
                     d.dismiss();
-                    toast(n == 1 ? "Los canales se verán con VLC" : "Los canales se verán con el reproductor normal");
+                    toast("Los canales se verán con el reproductor " + Store.PLAYERS[n]);
                 }).show();
     }
 

@@ -29,15 +29,23 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
     private final ProgressBar wait;
     private final ViewGroup into;
     private final Listener listener;
+    /** Sin el descodificador del aparato: más trabajo para el procesador, pero no depende de un chip que se atasque. */
+    private final boolean software;
     private Media media;
     private boolean ready, video;
     private long shown, lost;
 
-    VlcPlayback(Context context, FrameLayout into, Listener listener) {
+    VlcPlayback(Context context, FrameLayout into, Listener listener, boolean software) {
         this.into = into;
         this.listener = listener;
+        this.software = software;
         List<String> options = new ArrayList<>();
         options.add("--network-caching=" + CACHE);
+        // Las emisiones de IPTV traen a menudo el reloj mal y paquetes descolocados: sin fiarse de ellos va más suave
+        options.add("--no-ts-trust-pcr");
+        options.add("--no-ts-cc-check");
+        options.add("--audio-time-stretch");
+        options.add("--http-reconnect");
         vlc = new LibVLC(context.getApplicationContext(), options);
         vlc.setUserAgent(Store.USER_AGENT, Store.USER_AGENT);
         player = new MediaPlayer(vlc);
@@ -60,7 +68,7 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
         player.stop();
         Media old = media;
         media = new Media(vlc, Uri.parse(url));
-        media.setHWDecoderEnabled(true, false); // el del aparato y, si no puede, el suyo
+        media.setHWDecoderEnabled(!software, false); // el del aparato y, si no puede, el suyo
         media.addOption(":network-caching=" + CACHE);
         media.addOption(":http-reconnect");
         player.setMedia(media);
@@ -92,7 +100,7 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
 
     @Override
     public String tech() {
-        StringBuilder b = new StringBuilder("Reproductor VLC · ");
+        StringBuilder b = new StringBuilder(software ? "Reproductor VLC por software · " : "Reproductor VLC · ");
         IMedia.VideoTrack t = player.getCurrentVideoTrack();
         if (t == null) b.append("sin imagen");
         else {
