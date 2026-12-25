@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -34,6 +35,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable hideInfo = () -> this.bar.setVisibility(View.GONE);
     private final Runnable reconnect = this::play;
+    private final Runnable watch = this::watchPicture;
+    /** Cuándo se pintó la última imagen, y cuántas veces seguidas se ha quedado parada. */
+    private volatile long lastFrame;
+    private long lastFreeze;
+    private int freezes;
     /** Hay un canal en pantalla: los trabajos pesados de fondo esperan, que en un Fire TV se notan en la imagen. */
     static volatile boolean showing;
     private ExoPlayer player;
@@ -118,6 +124,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 .setRenderersFactory(new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
                 .build();
         showing = true;
+        player.setVideoFrameMetadataListener((shownUs, releaseNs, format, media) -> lastFrame = SystemClock.elapsedRealtime());
         player.addListener(this);
         view.setPlayer(player);
         tune(0);
@@ -183,6 +190,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int n = Store.playing.size();
         index = ((index + step) % n + n) % n;
         retries = 0;
+        freezes = 0;
         paused = false;
         showInfo(Store.playing.get(index).name, true);
         play();
@@ -195,6 +203,28 @@ public class PlayerActivity extends Activity implements Player.Listener {
         player.setMediaItem(MediaItem.fromUri(Store.playing.get(index).url));
         player.prepare();
         player.play();
+        handler.removeCallbacks(watch);
+        handler.postDelayed(watch, 4000);
+    }
+
+    /**
+     * En algunos aparatos y emisiones la imagen se queda congelada y el sonido sigue. Si con el canal en marcha
+     * pasan 4 s sin pintar nada, se vuelve a conectar. Tres veces seguidas como mucho, por si es una radio con foto fija.
+     */
+    private void watchPicture() {
+        handler.postDelayed(watch, 2000);
+        long now = SystemClock.elapsedRealtime();
+        if (player == null || paused || !player.isPlaying() || player.getVideoFormat() == null) {
+            lastFrame = now; // parado o cargando no cuenta
+            return;
+        }
+        if (now - lastFrame < 4000) return;
+        if (now - lastFreeze > 60000) freezes = 0;
+        lastFreeze = now;
+        lastFrame = now;
+        if (freezes++ >= 3) return;
+        showInfo(Store.playing.get(index).name + "\nRecuperando la imagen…", true);
+        play();
     }
 
     private void retry(String reason) {
