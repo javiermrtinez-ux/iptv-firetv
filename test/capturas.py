@@ -483,6 +483,14 @@ def light():
     return sum(raw[at:at + 3]) > 380
 
 
+def painted():
+    """Si a media altura de la pantalla hay imagen y no solo negro: la emisión de prueba son barras de colores."""
+    raw = adb("exec-out", "screencap")
+    w, h = struct.unpack("<II", raw[:8])
+    row = len(raw) - w * h * 4 + h // 2 * w * 4
+    return sum(max(raw[row + x * 4:row + x * 4 + 3]) > 90 for x in range(w // 10, w, w // 10)) >= 5
+
+
 def look(name, other, usual):
     """El aspecto se elige en Más y la pantalla se vuelve a pintar con él; al final queda como estaba."""
     before = light()
@@ -538,8 +546,11 @@ def smoke():
     back()
     find("Deportes Uno HD")
     watch("Deportes Uno HD", "3-canal-en-pequeno")
-    time.sleep(12)
-    tech("4-reproductor")  # a pantalla completa pinta imágenes
+    end = time.time() + 40
+    while not painted() and time.time() < end:
+        time.sleep(2)
+    shot("4-reproductor")
+    assert painted(), "a pantalla completa no se ve el canal"
     back()
     mini_off()
     tap("Más")
