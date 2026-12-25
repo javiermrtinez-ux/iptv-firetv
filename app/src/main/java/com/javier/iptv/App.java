@@ -24,6 +24,8 @@ public class App extends Application implements Application.ActivityLifecycleCal
             if (Build.VERSION.SDK_INT >= 24) de.blinkt.openvpn.core.Engine.start(this);
             return;
         }
+        if (process().endsWith(":fallo")) return; // la pantalla que enseña un fallo no vigila los suyos
+        Crash.watch(this);
         if (Ui.tv(this)) registerActivityLifecycleCallbacks(this);
     }
 

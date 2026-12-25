@@ -1,0 +1,84 @@
+package com.javier.iptv;
+
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.Process;
+import android.util.Log;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * Si la app se cierra por un fallo, lo guarda y lo enseña en pantalla. En un móvil o una tele sin cable
+ * es la única forma de saber qué ha pasado: basta una foto de esa pantalla.
+ */
+final class Crash {
+    private static final String FILE = "fallo.txt";
+    private static final int LONGEST = 6000;
+
+    private Crash() {}
+
+    static void watch(Context app) {
+        Thread.UncaughtExceptionHandler usual = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            boolean shown = false;
+            try {
+                save(app, thread, error);
+                // La pantalla del fallo corre en un proceso aparte: este se cierra enseguida
+                app.startActivity(new Intent(app, CrashActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                shown = true;
+            } catch (Throwable e) {
+                // Sin pantalla del fallo, que Android haga lo de siempre
+            }
+            if (!shown && usual != null) usual.uncaughtException(thread, error);
+            Process.killProcess(Process.myPid());
+            System.exit(10);
+        });
+    }
+
+    private static void save(Context c, Thread thread, Throwable error) throws IOException {
+        String text = "Mi IPTV " + Update.installedName(c) + " · Android " + Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + ") · "
+                + Build.MANUFACTURER + " " + Build.MODEL + "\n"
+                + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date()) + " · hilo " + thread.getName() + "\n\n"
+                + clean(Log.getStackTraceString(error));
+        if (text.length() > LONGEST) text = text.substring(0, LONGEST) + "\n…";
+        try (FileOutputStream out = new FileOutputStream(file(c))) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+            out.getFD().sync();
+        }
+    }
+
+    /** Los mensajes de error pueden llevar la dirección de la lista, con su usuario y su clave: fuera. */
+    static String clean(String text) {
+        return text.replaceAll("[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"')]+", "[dirección oculta]")
+                .replaceAll("(?i)(user(name)?|pass(word)?|token|key)=[^&\\s]+", "$1=…");
+    }
+
+    private static File file(Context c) { return new File(c.getFilesDir(), FILE); }
+
+    /** Hay un fallo guardado que aún no se ha enseñado. */
+    static boolean pending(Context c) { return file(c).exists(); }
+
+    static String read(Context c) {
+        try (InputStream in = new FileInputStream(file(c))) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[4096];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    static void forget(Context c) { file(c).delete(); }
+}

@@ -508,6 +508,19 @@ def mini_off():
     assert not viewing(), "Atrás no ha quitado el canal en pequeño"
 
 
+def crash(name):
+    """Si la app se cierra por un fallo, enseña el motivo en pantalla, sin direcciones ni claves, y deja abrirla otra vez."""
+    adb("shell", "am start -n com.javier.iptv/.MainActivity --ez fallo true")
+    find("Mi IPTV se ha cerrado por un fallo", 40)
+    text = " ".join((n.get("text") or "") for n in nodes())
+    assert "IllegalStateException" in text and "[dirección oculta]" in text and "clave" not in text and "password=p" not in text, text[:800]
+    shot(name)
+    tap("Abrir Mi IPTV de nuevo")
+    if find("Ver TV|Deportes Uno HD", 60).get("text") == "Ver TV":
+        tap("Ver TV")
+    find("Deportes Uno HD", 60)
+
+
 def players(name, first):
     """Los otros dos reproductores se eligen en Más y el canal se ve con cada uno: tienen que pintar imágenes."""
     now = first
@@ -627,6 +640,7 @@ def main():
         back()
         players("4c-reproductor", "VLC")
         mini_off()
+        crash("4d-fallo")
         update(folder)
         return
 
@@ -769,6 +783,7 @@ def main():
     back()
     players("15c-reproductor", "normal")
     mini_off()
+    crash("15d-fallo")
     update(folder)
 
 

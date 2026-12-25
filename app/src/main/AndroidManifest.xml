@@ -79,6 +79,12 @@
             android:name=".ListAlertsActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
             android:exported="false" />
+        <!-- En proceso aparte: se abre justo cuando el de la app se cierra por un fallo -->
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:process=":fallo"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <service
             android:name=".AdminJob"
             android:exported="false"

@@ -66,6 +66,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Un fallo guardado que no llegó a enseñarse (pasó con la app en segundo plano) sale al abrirla
+        if (Crash.pending(this)) startActivity(new Intent(this, CrashActivity.class));
+        // Solo para las pruebas: comprobar que un fallo se enseña en pantalla y sin direcciones
+        if (getIntent().getBooleanExtra("fallo", false)) {
+            throw new IllegalStateException("Fallo de prueba http://usuario:clave@ejemplo.test/lista?username=u&password=p");
+        }
         setContentView(R.layout.main);
         store = new Store(this);
         favorites = store.favorites();
