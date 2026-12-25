@@ -522,6 +522,33 @@ def crash(name):
     find("Deportes Uno HD", 60)
 
 
+def smoke():
+    """En un Android reciente, como el de los móviles de verdad: cada pantalla se abre y un canal se ve.
+
+    No repite el recorrido entero: es para cazar lo que cambia de un Android a otro (la 0.3.85 no abría en Android 17)."""
+    token = api("/api/login", {"password": PASSWORD})["token"]
+    lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL}, token)
+    api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
+    find("Deportes Uno HD", 90)
+    time.sleep(2)
+    shot("1-canales")
+    tap("Guía")
+    find("Ver ahora", 90)
+    shot("2-guia")
+    back()
+    find("Deportes Uno HD")
+    watch("Deportes Uno HD", "3-canal-en-pequeno")
+    time.sleep(12)
+    shot("4-reproductor")
+    back()
+    mini_off()
+    tap("Más")
+    find(r"Versión 0\.3\.\d+")
+    shot("5-mas")
+    back()
+    crash("6-fallo")
+
+
 def players(name, first):
     """Los otros dos reproductores se eligen en Más y el canal se ve con cada uno: tienen que pintar imágenes."""
     now = first
@@ -596,9 +623,15 @@ def main():
     adb("shell", "appops set com.javier.iptv REQUEST_INSTALL_PACKAGES allow")
     # El permiso de VPN lo da una ventana de Android que el emulador de tele no trae
     adb("shell", "appops set com.javier.iptv ACTIVATE_VPN allow")
+    if KIND == "arranque":  # en los Android nuevos el permiso de avisar se pide con una ventana del sistema
+        adb("shell", "pm grant com.javier.iptv android.permission.POST_NOTIFICATIONS || true")
     adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
     find("Pendiente de aprobar", 90)
     time.sleep(1)
+    if KIND == "arranque":
+        print("Android", adb("shell", "getprop", "ro.build.version.release").decode().strip(), flush=True)
+        smoke()
+        return
 
     if KIND == "tele":
         shot("1-pendiente")
