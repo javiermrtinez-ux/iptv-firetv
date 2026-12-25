@@ -221,6 +221,15 @@ class ServiceTest(unittest.TestCase):
             register(bad)
         self.assertEqual(6, len(self.call("/api/admin/state", token=admin)[1]["devices"]))
 
+    def test_admin_device_is_approved(self):
+        self.call("/api/admin/list", {"name": "Casa", "url": URL}, self.admin())
+        mine, other = self.device("Móvil"), self.device("Tele")
+        self.assertEqual(403, self.call("/api/login", {"password": "otra clave cualquiera", "device": mine})[0])
+        self.assertEqual("pending", self.call("/api/me", token=mine)[1]["status"])
+        self.call("/api/login", {"password": PASSWORD, "device": mine})
+        self.assertEqual(URL, self.call("/api/me", token=mine)[1]["url"])
+        self.assertEqual("pending", self.call("/api/me", token=other)[1]["status"])
+
     def test_bad_input(self):
         admin = self.admin()
         for url in ("ftp://a/b", "http://", "http://a b", "", 5):

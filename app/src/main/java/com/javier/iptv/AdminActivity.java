@@ -89,15 +89,28 @@ public class AdminActivity extends Activity {
     private void login() {
         EditText e = field("Contraseña", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         new AlertDialog.Builder(this).setTitle("Administrador").setView(box(e)).setCancelable(false)
-                .setPositiveButton("Entrar", (d, w) -> send("/api/login", Server.json("password", e.getText().toString()), r -> {
+                .setPositiveButton("Entrar", (d, w) -> send("/api/login", Server.json("password", e.getText().toString(), "device", store.deviceToken()), r -> {
                     store.setAdminToken(r.optString("token"));
                     AdminJob.schedule(this);
                     if (Build.VERSION.SDK_INT >= 33 && Alerts.supported(this)) {
                         requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
+                        return; // sigue al responder
                     }
-                    refresh();
+                    home();
                 }))
                 .setNegativeButton("Volver", (d, w) -> finish()).show();
+    }
+
+    /** Tras entrar, a elegir entre ver la tele y administrar. */
+    private void home() {
+        HomeActivity.watching = false;
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] p, int[] result) {
+        if (code == 1) home();
     }
 
     private void logout() {

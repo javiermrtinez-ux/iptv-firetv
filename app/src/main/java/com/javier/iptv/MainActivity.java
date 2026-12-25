@@ -129,6 +129,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (!HomeActivity.watching && !store.adminToken().isEmpty()) {
+            startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        }
         visible = true;
         Vpn.listener = this::showVpn;
         showVpn();
@@ -396,9 +399,18 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (channelList.hasFocus() && groupList.getVisibility() == View.VISIBLE) {
             groupList.requestFocus();
+        } else if (!store.adminToken().isEmpty()) {
+            HomeActivity.watching = false;
+            startActivity(new Intent(this, HomeActivity.class));
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (isFinishing()) HomeActivity.watching = false;
     }
 
     private void toast(String m) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); }

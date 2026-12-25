@@ -186,8 +186,19 @@ class App:
             sessions = {k: s for k, s in self.data["sessions"].items() if s["until"] > now}
             sessions[digest(token)] = {"until": now + SESSION_DAYS * DAY, "password": record["salt"]}
             self.data["sessions"] = sessions
+            self.trust(body.get("device"))
             self.save()
         return {"token": token}
+
+    def trust(self, device):
+        """El aparato donde entra el administrador no espera aprobación, y si solo hay una lista ya la tiene."""
+        if not isinstance(device, str) or not device:
+            return
+        for d in self.data["devices"].values():
+            if d["token"] == digest(device) and d["status"] == "pending":
+                d["status"] = "approved"
+                if not d["list"] and len(self.data["lists"]) == 1:
+                    d["list"] = next(iter(self.data["lists"]))
 
     def require_admin(self, token):
         with self.lock:

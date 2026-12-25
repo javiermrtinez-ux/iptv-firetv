@@ -129,7 +129,7 @@ def shot(name):
 
 
 def api(path, body, token=""):
-    req = urllib.request.Request("http://127.0.0.1:8787" + path, json.dumps(body).encode(), {"Authorization": "Bearer " + token})
+    req = urllib.request.Request("http://127.0.0.1:8787" + path, body and json.dumps(body).encode(), {"Authorization": "Bearer " + token})
     with urllib.request.urlopen(req) as r:
         return json.load(r)
 
@@ -225,7 +225,7 @@ def main():
     shot("01-pendiente")
     # Otros dispositivos de ejemplo para que la pantalla de administrador no salga vacía
     token = api("/api/login", {"password": PASSWORD})["token"]
-    for name in ("Tele del salón", "Fire Stick dormitorio", "Tablet antigua"):
+    for name in ("Tele del salón", "Fire Stick dormitorio", "Tablet antigua", "Tele nueva"):
         api("/api/register", {"name": name})
     ids = {d["name"]: d["id"] for d in app.state()["devices"]}
     extra = api("/api/admin/list", {"name": "Lista salón", "url": "http://ejemplo.test/get.php?username=a&password=b"}, token)
@@ -239,6 +239,9 @@ def main():
     tap("Contraseña")
     write(PASSWORD)
     tap("Entrar|ENTRAR")
+    find("Ver TV")
+    shot("02b-inicio-administrador")
+    tap("Administración")
     find("Pendiente")
     shot("03-administracion")
     tap("Listas .*")
@@ -272,7 +275,14 @@ def main():
     shot("07-asignar-lista")
     tap("Lista casa")
     find("Lista casa · .*")
+    state = api("/api/admin/state", None, token)
+    lists = {x["name"]: x["id"] for x in state["lists"]}
+    mine = next(d for d in state["devices"] if d["name"] not in ids)
+    if mine["status"] != "approved":
+        raise SystemExit("El dispositivo del administrador no ha quedado aprobado")
+    api("/api/admin/device", {"id": mine["id"], "list": lists["Lista casa"]}, token)
     back()
+    tap("Ver TV")
     find("Deportes Uno HD")
     tap("Deportes Dos HD", hold=True)
     time.sleep(4)
