@@ -20,6 +20,8 @@ public final class Engine {
         if (Build.VERSION.SDK_INT >= 26) channels(c);
         // Al pulsar "Desconectar" en su notificación, que corte sin el diálogo de la app original
         Preferences.getDefaultSharedPreferences(c).edit().putBoolean("disableconfirmation", true).apply();
+        // Los ajustes que la app original lee de las restricciones de empresa; sin ellos su servicio no arranca
+        GlobalPreferences.setInstance(false, false, false);
         status = new StatusListener();
         status.init(c);
     }

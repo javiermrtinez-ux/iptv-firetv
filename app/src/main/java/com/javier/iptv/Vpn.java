@@ -42,7 +42,7 @@ final class Vpn {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static boolean listening;
     private static VpnProfile pending;
-    private static long launched;
+    private static long launched, attempt;
 
     private Vpn() {}
 
@@ -92,6 +92,12 @@ final class Vpn {
         problem = "";
         launched = System.currentTimeMillis();
         set(CONNECTING);
+        // El motor reintenta sin fin si el servidor no contesta; aquí se corta y se dice
+        long mine = launched;
+        main.postDelayed(() -> {
+            if (state == CONNECTING && attempt == mine) fail(c, "La VPN no contesta. Inténtalo otra vez dentro de un rato");
+        }, 45000);
+        attempt = mine;
         Store store = new Store(c);
         new Thread(() -> {
             try {
