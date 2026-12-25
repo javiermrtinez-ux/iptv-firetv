@@ -99,6 +99,8 @@ public class MainActivity extends Activity {
             List<Runnable> actions = new ArrayList<>();
             options.add("Actualizar lista");
             actions.add(() -> load(store.url(), false));
+            options.add("Reproductor: " + (store.vlc() ? "VLC" : "normal"));
+            actions.add(this::choosePlayer);
             if (admin) {
                 options.add("Administración");
                 actions.add(this::openAdmin);
@@ -420,6 +422,17 @@ public class MainActivity extends Activity {
         status.setText((q.isEmpty() ? "" : "Búsqueda · ") + shown.size()
                 + (shown.size() == 1 ? " canal" : " canales")
                 + (Ui.tv(this) ? " · Favorito: mantén pulsado OK o pulsa ☰" : " · Toca la estrella para favorito"));
+    }
+
+    /** Dos reproductores: el de siempre y el de VLC, para los aparatos en los que el primero se atasca. */
+    private void choosePlayer() {
+        String[] names = {"Normal", "VLC (si la imagen se para o va a tirones)"};
+        new AlertDialog.Builder(this).setTitle("Reproductor")
+                .setSingleChoiceItems(names, store.vlc() ? 1 : 0, (d, n) -> {
+                    store.setVlc(n == 1);
+                    d.dismiss();
+                    toast(n == 1 ? "Los canales se verán con VLC" : "Los canales se verán con el reproductor normal");
+                }).show();
     }
 
     /** Lo pone o lo quita de favoritos, sin mover la lista de donde está. */

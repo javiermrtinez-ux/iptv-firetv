@@ -52,4 +52,6 @@ dependencies {
     implementation "androidx.media3:media3-ui:$media3"
     implementation files(motor)
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.5.0' // lo usa el motor
+    // Segundo reproductor, para los aparatos en los que ExoPlayer se atasca con algunas emisiones (LGPL 2.1)
+    implementation 'org.videolan.android:libvlc-all:3.6.5'
 }

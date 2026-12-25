@@ -1,0 +1,138 @@
+package com.javier.iptv;
+
+import android.content.Context;
+import android.view.ViewGroup;
+import androidx.annotation.OptIn;
+import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DecoderCounters;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
+import androidx.media3.ui.PlayerView;
+
+/** El reproductor de siempre: ExoPlayer, con los descodificadores del aparato. */
+@OptIn(markerClass = UnstableApi.class)
+final class ExoPlayback implements Playback, Player.Listener {
+    private final ExoPlayer player;
+    private final PlayerView view;
+    private final ViewGroup into;
+    private final Listener listener;
+    private volatile long frames;
+    private String decoder = "";
+    private boolean ready;
+
+    ExoPlayback(Context context, ViewGroup into, Listener listener) {
+        this.into = into;
+        this.listener = listener;
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setUserAgent(Store.USER_AGENT)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(15000)
+                .setReadTimeoutMs(15000);
+        DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
+                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
+                        | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS);
+        // Arranca pronto, pero tras un corte espera a tener 10 s guardados para no ir a trompicones
+        DefaultLoadControl load = new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(30000, 60000, 3000, 10000)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build();
+        player = new ExoPlayer.Builder(context)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(http, extractors))
+                .setLoadControl(load)
+                // Si el descodificador del aparato falla con un canal, prueba con el siguiente
+                .setRenderersFactory(new DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+                .build();
+        player.setVideoFrameMetadataListener((shownUs, releaseNs, format, media) -> frames++);
+        player.addListener(this);
+        player.addAnalyticsListener(new AnalyticsListener() {
+            @Override
+            public void onVideoDecoderInitialized(EventTime time, String name, long at, long took) {
+                decoder = name;
+            }
+        });
+        view = new PlayerView(context);
+        view.setUseController(false);
+        view.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
+        view.setFocusable(false);
+        into.addView(view, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        view.setPlayer(player);
+    }
+
+    @Override
+    public void open(String url) {
+        ready = false;
+        player.stop();
+        player.setMediaItem(MediaItem.fromUri(url));
+        player.prepare();
+        player.play();
+    }
+
+    @Override public void pause() { player.pause(); }
+
+    @Override public boolean playing() { return player.isPlaying(); }
+
+    @Override public boolean video() { return player.getVideoFormat() != null; }
+
+    @Override public long frames() { return frames; }
+
+    @Override
+    public String tech() {
+        Format video = player.getVideoFormat(), audio = player.getAudioFormat();
+        StringBuilder b = new StringBuilder("Reproductor normal · ");
+        if (video == null) b.append("sin imagen");
+        else {
+            b.append(kind(video.sampleMimeType)).append(' ').append(video.width).append('×').append(video.height);
+            if (video.frameRate > 0) b.append(' ').append(Math.round(video.frameRate)).append(" fps");
+        }
+        if (audio != null) b.append(" · ").append(kind(audio.sampleMimeType));
+        if (!decoder.isEmpty()) b.append('\n').append(decoder);
+        DecoderCounters c = player.getVideoDecoderCounters();
+        if (c != null) {
+            c.ensureUpdated();
+            int lost = c.droppedBufferCount + c.skippedOutputBufferCount;
+            b.append("\nImágenes perdidas ").append(lost).append(" de ").append(lost + c.renderedOutputBufferCount);
+        }
+        return b.toString();
+    }
+
+    private static String kind(String mime) {
+        if (mime == null) return "?";
+        String[][] names = {{"video/avc", "H.264"}, {"video/hevc", "H.265"}, {"video/mpeg2", "MPEG-2"}, {"audio/mp4a-latm", "AAC"},
+                {"audio/mpeg-L2", "MP2"}, {"audio/mpeg", "MP3"}, {"audio/ac3", "AC-3"}, {"audio/eac3", "E-AC-3"}};
+        for (String[] n : names) if (n[0].equals(mime)) return n[1];
+        return mime.substring(mime.indexOf('/') + 1);
+    }
+
+    @Override
+    public void release() {
+        view.setPlayer(null);
+        player.release();
+        into.removeView(view);
+    }
+
+    @Override
+    public void onPlaybackStateChanged(int state) {
+        if (state == Player.STATE_ENDED) listener.onEnded();
+        else if (state == Player.STATE_READY) {
+            ready = true;
+            listener.onReady();
+        } else if (state == Player.STATE_BUFFERING && ready) {
+            ready = false;
+            listener.onWaiting();
+        }
+    }
+
+    @Override public void onIsPlayingChanged(boolean playing) { listener.onPlaying(playing); }
+
+    @Override public void onPlayerError(PlaybackException e) { listener.onError(e.getErrorCodeName()); }
+}

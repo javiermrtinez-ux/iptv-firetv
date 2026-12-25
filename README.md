@@ -15,5 +15,8 @@ Reproductor de listas M3U para Fire TV con Fire OS y móviles Android. No incluy
 - **VPN:** el administrador sube un archivo `.ovpn` en Administración, VPN. Cada dispositivo la conecta con el botón de arriba, y solo
   pasa por ella esta app. Hace falta Android 7 o posterior. Usa el motor de [OpenVPN para Android](https://github.com/schwabe/ics-openvpn)
   (GPLv2, ver `licencias/OpenVPN.txt`).
+- **Reproductor:** en Más se elige entre el normal (ExoPlayer) y el de VLC, para los aparatos en los que el primero se atasca con
+  algunas emisiones. Con OK o un toque sobre el canal salen arriba sus datos técnicos: formato, imágenes perdidas, esperas y
+  reconexiones. El de VLC es [LibVLC para Android](https://code.videolan.org/videolan/libvlcjni) (LGPL 2.1, ver `licencias/VLC.txt`).
 - **Servidor:** ver `servidor/README.md`.
 - **Datos:** las listas se guardan cifradas en el servidor y en el almacenamiento privado de cada dispositivo. No la subas nunca a este repositorio.

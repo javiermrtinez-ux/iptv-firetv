@@ -417,11 +417,25 @@ def notified(text):
     time.sleep(1)
 
 
-def tech(name):
-    """Con OK salen arriba los datos técnicos del canal: formato, descodificador y tropiezos."""
+def tech(name, player="normal"):
+    """Con OK salen arriba los datos técnicos del canal: reproductor, formato, imágenes pintadas y tropiezos."""
     adb("shell", "input keyevent 23")
-    find(r"(?s)(H\.26[45]|MPEG-2|Sin imagen).*Esperas \d+ · reconexiones \d+ · imagen parada \d+")
+    find(r"(?s)Reproductor %s · .*Imágenes perdidas \d+ de [1-9]\d*\n.*Esperas \d+ · reconexiones \d+ · imagen parada \d+" % player)
     shot(name)
+
+
+def vlc(name):
+    """Se elige el reproductor de VLC en Más y el canal se ve con él: tiene que pintar imágenes."""
+    tap("Más")
+    tap("Reproductor: normal")
+    tap("VLC.*")
+    tap("Más")
+    find("Reproductor: VLC")
+    back()
+    tap("Deportes Uno HD")
+    time.sleep(12)
+    tech(name, "VLC")
+    back()
 
 
 def pause(name):
@@ -504,6 +518,7 @@ def main():
         tech("4b-reproductor-datos")
         pause("4-reproductor-pausa")
         back()
+        vlc("4c-reproductor-vlc")
         update(folder)
         return
 
@@ -633,6 +648,7 @@ def main():
     tech("15b-reproductor-datos")
     pause("15-reproductor-pausa")
     back()
+    vlc("15c-reproductor-vlc")
     update(folder)
 
 

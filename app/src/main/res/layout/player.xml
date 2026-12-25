@@ -1,17 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000"
     android:keepScreenOn="true">
-    <androidx.media3.ui.PlayerView
+    <!-- Aquí pone su imagen el reproductor elegido -->
+    <FrameLayout
         android:id="@+id/player"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:focusable="false"
-        app:show_buffering="always"
-        app:use_controller="false" />
+        android:focusable="false" />
     <TextView
         android:id="@+id/tech"
         android:layout_width="wrap_content"

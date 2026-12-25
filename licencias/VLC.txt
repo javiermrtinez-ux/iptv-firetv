@@ -1,0 +1,10 @@
+LibVLC para Android (org.videolan.android:libvlc-all 3.6.5)
+Copyright (C) VideoLAN y los autores de VLC
+
+Mi IPTV usa LibVLC sin modificarlo, tal como se publica en Maven Central, como segundo reproductor.
+Código fuente: https://code.videolan.org/videolan/libvlcjni y https://code.videolan.org/videolan/vlc
+
+LibVLC se distribuye bajo la GNU Lesser General Public License, versión 2.1 o posterior:
+https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+Algunos de los módulos que incluye se distribuyen bajo la GNU General Public License, versión 2 o posterior:
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.html

@@ -1,0 +1,38 @@
+package com.javier.iptv;
+
+/** Un reproductor de canales: el de siempre (ExoPlayer) o el de VLC, que aguanta mejor algunas emisiones. */
+interface Playback {
+    /** Lo que el reproductor cuenta a la pantalla, siempre en el hilo principal. */
+    interface Listener {
+        /** El canal ya está en marcha. */
+        void onReady();
+
+        /** Se ha quedado sin datos con el canal ya en marcha. */
+        void onWaiting();
+
+        void onEnded();
+
+        void onError(String reason);
+
+        void onPlaying(boolean playing);
+    }
+
+    /** Corta lo que hubiera y conecta de nuevo. */
+    void open(String url);
+
+    void pause();
+
+    boolean playing();
+
+    /** Si la emisión lleva imagen. */
+    boolean video();
+
+    /** Imágenes pintadas, para notar si la imagen se queda parada con el sonido en marcha. */
+    long frames();
+
+    /** Formato, descodificador e imágenes perdidas, en una o varias líneas. */
+    String tech();
+
+    /** Al salir se cierra la conexión: muchos proveedores solo permiten una a la vez. */
+    void release();
+}

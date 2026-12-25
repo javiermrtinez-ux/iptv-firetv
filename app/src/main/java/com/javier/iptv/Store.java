@@ -106,6 +106,11 @@ final class Store {
 
     void setFavorites(Set<String> f) { prefs.edit().putStringSet("fav", new HashSet<>(f)).apply(); }
 
+    /** Si los canales se ven con el reproductor de VLC en vez de con el de siempre. Se elige en cada aparato. */
+    boolean vlc() { return prefs.getBoolean("vlc", false); }
+
+    void setVlc(boolean on) { prefs.edit().putBoolean("vlc", on).apply(); }
+
     List<Channel> cached() throws IOException {
         // Si la lista asignada ha cambiado, la copia ya no vale
         if (!cache.exists() || !url().equals(prefs.getString("cacheUrl", ""))) return new ArrayList<>();
