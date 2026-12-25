@@ -1,5 +1,6 @@
 package com.javier.iptv;
 
+import java.util.Arrays;
 import android.content.Context;
 import android.view.ViewGroup;
 import androidx.annotation.OptIn;
@@ -27,6 +28,11 @@ final class ExoPlayback implements Playback, Player.Listener {
     private final ViewGroup into;
     private final Listener listener;
     private volatile long frames;
+    /** En directo casi nunca viene dicho a cuántas imágenes por segundo va el canal: se mide con lo que se pinta. */
+    private final long[] gaps = new long[31];
+    private int gap;
+    private long lastUs;
+    private volatile float measured;
     private String decoder = "";
     private boolean ready;
 
@@ -52,7 +58,7 @@ final class ExoPlayback implements Playback, Player.Listener {
                 // Si el descodificador del aparato falla con un canal, prueba con el siguiente
                 .setRenderersFactory(new DefaultRenderersFactory(context).setEnableDecoderFallback(true))
                 .build();
-        player.setVideoFrameMetadataListener((shownUs, releaseNs, format, media) -> frames++);
+        player.setVideoFrameMetadataListener((shownUs, releaseNs, format, media) -> frame(shownUs));
         player.addListener(this);
         player.addAnalyticsListener(new AnalyticsListener() {
             @Override
@@ -71,6 +77,7 @@ final class ExoPlayback implements Playback, Player.Listener {
     @Override
     public void open(String url) {
         ready = false;
+        measured = 0;
         player.stop();
         player.setMediaItem(MediaItem.fromUri(url));
         player.prepare();
@@ -85,6 +92,26 @@ final class ExoPlayback implements Playback, Player.Listener {
 
     @Override public long frames() { return frames; }
 
+    /** Con el tiempo entre una imagen y la siguiente; la mediana, para que no cuenten las que se pierden. */
+    private void frame(long shownUs) {
+        frames++;
+        long d = shownUs - lastUs;
+        lastUs = shownUs;
+        if (d <= 0 || d > 200_000) return;
+        gaps[gap++] = d;
+        if (gap < gaps.length) return;
+        gap = 0;
+        long[] sorted = gaps.clone();
+        Arrays.sort(sorted);
+        measured = 1_000_000f / sorted[sorted.length / 2];
+    }
+
+    @Override
+    public float fps() {
+        Format video = player.getVideoFormat();
+        return video != null && video.frameRate > 0 ? video.frameRate : measured;
+    }
+
     @Override
     public String tech() {
         Format video = player.getVideoFormat(), audio = player.getAudioFormat();
@@ -92,7 +119,7 @@ final class ExoPlayback implements Playback, Player.Listener {
         if (video == null) b.append("sin imagen");
         else {
             b.append(kind(video.sampleMimeType)).append(' ').append(video.width).append('×').append(video.height);
-            if (video.frameRate > 0) b.append(' ').append(Math.round(video.frameRate)).append(" fps");
+            if (fps() > 0) b.append(' ').append(Math.round(fps())).append(" fps");
         }
         if (audio != null) b.append(" · ").append(kind(audio.sampleMimeType));
         if (!decoder.isEmpty()) b.append('\n').append(decoder);

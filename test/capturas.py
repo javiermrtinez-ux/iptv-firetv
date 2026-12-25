@@ -419,7 +419,7 @@ def notified(text):
 
 def tech(name, player="normal"):
     """Con OK salen arriba los datos técnicos del canal: reproductor, formato, imágenes pintadas y tropiezos."""
-    text = r"(?s)Reproductor %s · .*Imágenes perdidas \d+ de [1-9]\d*\n.*Esperas \d+ · reconexiones \d+ · imagen parada \d+" % player
+    text = r"(?s)Reproductor %s · .*Imágenes perdidas \d+ de [1-9]\d*\nPantalla a \d+ Hz\n.*Esperas \d+ · reconexiones \d+ · imagen parada \d+" % player
     adb("shell", "input keyevent 23")
     time.sleep(2)
     if not any(re.fullmatch(text, n.get("text") or "") for n in nodes()):

@@ -236,11 +236,28 @@ public class ParserTest {
         guide();
         openGuide();
         times();
+        screen();
         StringBuilder big = new StringBuilder("#EXTM3U\n");
         for (int i = 0; i < 200000; i++) big.append("#EXTINF:-1 group-title=\"G").append(i % 90).append("\",C").append(i)
             .append("\nhttp://h/").append(i % 10 == 0 ? "" : "movie/").append("u/p/").append(i).append('\n');
         long t = System.nanoTime();
         eq(M3uParser.parse(new StringReader(big.toString())).size(), 20000);
         System.out.println("OK, lista de 200.000 entradas en " + (System.nanoTime() - t) / 1000000 + " ms");
+    }
+
+    /** La pantalla de la tele al ritmo del canal: 50 Hz para los de 25 y 50 imágenes, y nada si ya casa. */
+    static void screen() {
+        float[] fire = {60f, 59.94f, 50f, 24f, 23.976f}, only60 = {60f};
+        eq(Screen.pick(60f, fire, 25f), 50f);
+        eq(Screen.pick(60f, fire, 50f), 50f);
+        eq(Screen.pick(59.94f, fire, 25.01f), 50f);
+        eq(Screen.pick(60f, fire, 30f), 0f);
+        eq(Screen.pick(60f, fire, 29.97f), 0f);
+        eq(Screen.pick(50f, fire, 25f), 0f);
+        eq(Screen.pick(50f, fire, 30f), 60f);
+        eq(Screen.pick(60f, fire, 24f), 24f);
+        eq(Screen.pick(60f, only60, 25f), 0f);
+        eq(Screen.pick(60f, fire, 0f), 0f);
+        eq(Screen.pick(60f, new float[] {120f, 100f, 60f, 50f, 0f}, 25f), 50f);
     }
 }

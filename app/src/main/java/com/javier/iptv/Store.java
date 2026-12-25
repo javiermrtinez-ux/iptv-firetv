@@ -116,6 +116,11 @@ final class Store {
 
     void setVlc(boolean on) { prefs.edit().putBoolean("vlc", on).apply(); }
 
+    /** En la tele, si la pantalla se pone al ritmo del canal (50 Hz para los de aquí). */
+    boolean matchScreen() { return prefs.getBoolean("matchScreen", true); }
+
+    void setMatchScreen(boolean on) { prefs.edit().putBoolean("matchScreen", on).apply(); }
+
     List<Channel> cached() throws IOException {
         // Si la lista asignada ha cambiado, la copia ya no vale
         if (!cache.exists() || !url().equals(prefs.getString("cacheUrl", ""))) return new ArrayList<>();

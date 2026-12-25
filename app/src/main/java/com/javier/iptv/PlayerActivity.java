@@ -3,14 +3,17 @@ package com.javier.iptv;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Display;
 import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.TextView;
@@ -27,7 +30,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     /** Cuántas imágenes iban pintadas y cuándo se pintó la última, y cuántas veces seguidas se ha quedado parada. */
     private long frames, lastFrame, lastFreeze;
     private int freezes;
-    private boolean moved;
+    private boolean moved, matchScreen;
     /** Para los datos técnicos: tropiezos desde que se puso el canal. */
     private int waits, reconnections, stalls;
     /** Hay un canal en pantalla: los trabajos pesados de fondo esperan, que en un Fire TV se notan en la imagen. */
@@ -101,6 +104,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         } catch (RuntimeException | LinkageError e) {
             player = new ExoPlayback(this, view, this);
         }
+        matchScreen = Ui.tv(this) && new Store(this).matchScreen();
         showing = true;
         tune(0);
     }
@@ -197,6 +201,8 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         long now = SystemClock.elapsedRealtime(), painted = player == null ? 0 : player.frames();
         boolean still = painted == frames;
         frames = painted;
+        // En la tele, la pantalla al ritmo del canal; mientras cambia no se pinta y no cuenta como imagen parada
+        if (matchScreen && moved && !still && matchScreen(player.fps())) moved = false;
         // Parado o cargando no cuenta, ni un reproductor que no dice cuántas imágenes lleva
         if (player == null || paused || !player.playing() || !player.video() || !still || !moved) {
             moved |= !still;
@@ -211,6 +217,32 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         if (freezes++ >= 3) return;
         showInfo(Store.playing.get(index).name + "\nRecuperando la imagen…", true);
         play();
+    }
+
+    /**
+     * Pide a la tele el ritmo que le va al canal, si no lo tiene ya. Devuelve si lo ha pedido: la pantalla se queda
+     * en negro un par de segundos. Al salir del reproductor el aparato vuelve solo a su ritmo de siempre.
+     */
+    private boolean matchScreen(float fps) {
+        if (Build.VERSION.SDK_INT < 23) return false;
+        Display display = getWindowManager().getDefaultDisplay();
+        Display.Mode now = display.getMode();
+        Display.Mode[] all = display.getSupportedModes();
+        float[] rates = new float[all.length];
+        for (int i = 0; i < all.length; i++) {
+            boolean sameSize = all[i].getPhysicalWidth() == now.getPhysicalWidth() && all[i].getPhysicalHeight() == now.getPhysicalHeight();
+            rates[i] = sameSize ? all[i].getRefreshRate() : 0;
+        }
+        float want = Screen.pick(now.getRefreshRate(), rates, fps);
+        WindowManager.LayoutParams p = getWindow().getAttributes();
+        for (int i = 0; want > 0 && i < all.length; i++) {
+            if (rates[i] != want) continue;
+            if (p.preferredDisplayModeId == all[i].getModeId()) return false; // ya pedido: el aparato no ha querido o está en ello
+            p.preferredDisplayModeId = all[i].getModeId();
+            getWindow().setAttributes(p);
+            return true;
+        }
+        return false;
     }
 
     private void retry(String reason) {
@@ -253,7 +285,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
      * sirven para saber qué falla en cada aparato sin tenerlo delante.
      */
     private void showTech() {
-        tech.setText(player.tech() + "\nEsperas " + waits + " · reconexiones " + reconnections + " · imagen parada " + stalls);
+        tech.setText(player.tech() + "\nPantalla a " + Math.round(getWindowManager().getDefaultDisplay().getRefreshRate()) + " Hz\nEsperas " + waits + " · reconexiones " + reconnections + " · imagen parada " + stalls);
         tech.setVisibility(View.VISIBLE);
         handler.removeCallbacks(hideTech);
         handler.postDelayed(hideTech, 15000);

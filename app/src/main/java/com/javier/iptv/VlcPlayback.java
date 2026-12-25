@@ -85,13 +85,19 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
     }
 
     @Override
+    public float fps() {
+        IMedia.VideoTrack t = player.getCurrentVideoTrack();
+        return t != null && t.frameRateNum > 0 && t.frameRateDen > 0 ? t.frameRateNum / (float) t.frameRateDen : 0;
+    }
+
+    @Override
     public String tech() {
         StringBuilder b = new StringBuilder("Reproductor VLC · ");
         IMedia.VideoTrack t = player.getCurrentVideoTrack();
         if (t == null) b.append("sin imagen");
         else {
             b.append(t.codec).append(' ').append(t.width).append('×').append(t.height);
-            if (t.frameRateNum > 0 && t.frameRateDen > 0) b.append(' ').append(Math.round(t.frameRateNum / (float) t.frameRateDen)).append(" fps");
+            if (fps() > 0) b.append(' ').append(Math.round(fps())).append(" fps");
         }
         frames();
         return b.append("\nImágenes perdidas ").append(lost).append(" de ").append(lost + shown).toString();

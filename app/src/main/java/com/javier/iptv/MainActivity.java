@@ -101,6 +101,13 @@ public class MainActivity extends Activity {
             actions.add(() -> load(store.url(), false));
             options.add("Reproductor: " + (store.vlc() ? "VLC" : "normal"));
             actions.add(this::choosePlayer);
+            if (Ui.tv(this)) {
+                options.add("Pantalla: " + (store.matchScreen() ? "al ritmo del canal" : "fija"));
+                actions.add(() -> {
+                    store.setMatchScreen(!store.matchScreen());
+                    toast(store.matchScreen() ? "La pantalla se pondrá al ritmo de cada canal (50 Hz en los de aquí)" : "La pantalla no cambiará de ritmo");
+                });
+            }
             if (admin) {
                 options.add("Administración");
                 actions.add(this::openAdmin);

@@ -31,7 +31,7 @@ jobs:
       - name: Probar el lector de listas
         run: |
           mkdir -p /tmp/t
-          javac -encoding UTF-8 -d /tmp/t app/src/main/java/com/javier/iptv/{Channel,Texts,M3uParser,Follow,Match,Guide,Teams,Programme,Times,Finder,Fixtures}.java test/ParserTest.java
+          javac -encoding UTF-8 -d /tmp/t app/src/main/java/com/javier/iptv/{Channel,Texts,M3uParser,Follow,Match,Guide,Teams,Programme,Times,Finder,Fixtures,Screen}.java test/ParserTest.java
           java -cp /tmp/t ParserTest
       - name: Probar el servicio
         run: |

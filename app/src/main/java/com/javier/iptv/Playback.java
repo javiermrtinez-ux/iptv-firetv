@@ -30,6 +30,9 @@ interface Playback {
     /** Imágenes pintadas, para notar si la imagen se queda parada con el sonido en marcha. */
     long frames();
 
+    /** Imágenes por segundo de la emisión, o 0 si aún no se sabe. */
+    float fps();
+
     /** Formato, descodificador e imágenes perdidas, en una o varias líneas. */
     String tech();
 
