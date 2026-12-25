@@ -55,8 +55,25 @@ final class Crash {
         String text = "Mi IPTV " + Update.installedName(c) + " · Android " + Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + ") · "
                 + Build.MANUFACTURER + " " + Build.MODEL + " · " + c.getFilesDir().getUsableSpace() / 1048576 + " MB libres\n"
                 + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date()) + " · hilo " + thread.getName() + "\n\n"
+                + "CAUSA: " + clean(cause(error)) + "\n\n"
                 + clean(Log.getStackTraceString(error));
         return text.length() > LONGEST ? text.substring(0, LONGEST) + "\n…" : text;
+    }
+
+    /** El fallo de fondo y por dónde pasó en la app: es lo que hace falta ver y en la traza entera queda al final. */
+    private static String cause(Throwable error) {
+        Throwable root = error;
+        for (int i = 0; i < 20 && root.getCause() != null && root.getCause() != root; i++) root = root.getCause();
+        StringBuilder out = new StringBuilder(String.valueOf(root));
+        int shown = 0;
+        for (StackTraceElement e : root.getStackTrace()) {
+            if (shown == 8) break;
+            if (shown < 3 || e.getClassName().startsWith("com.javier.iptv")) {
+                out.append("\n  ").append(e);
+                shown++;
+            }
+        }
+        return out.toString();
     }
 
     private static void save(Context c, String text) throws IOException {

@@ -1,6 +1,5 @@
 package com.javier.iptv;
 
-import android.app.UiModeManager;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -20,10 +19,13 @@ import android.widget.TextView;
 final class Ui {
     private Ui() {}
 
+    /**
+     * Si el aparato es una tele. Se mira en la configuración y no en UiModeManager: se pregunta también desde
+     * attachBaseContext, cuando la pantalla aún no tiene contexto, y ahí UiModeManager revienta en Android 17.
+     */
     static boolean tv(Context c) {
-        UiModeManager ui = (UiModeManager) c.getSystemService(Context.UI_MODE_SERVICE);
-        return ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION
-                || c.getPackageManager().hasSystemFeature("amazon.hardware.fire_tv");
+        int type = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
+        return type == Configuration.UI_MODE_TYPE_TELEVISION || c.getPackageManager().hasSystemFeature("amazon.hardware.fire_tv");
     }
 
     static int dp(Context c, float n) { return Math.round(n * c.getResources().getDisplayMetrics().density); }
