@@ -12,16 +12,17 @@ port=8787
 site=/etc/nginx/sites-available/mi-iptv
 link=/etc/nginx/sites-enabled/mi-iptv
 
-for tool in nginx systemctl certbot curl; do
+for tool in nginx systemctl certbot curl ss python3; do
   command -v "$tool" >/dev/null || { echo "Falta $tool en el servidor. No he cambiado nada."; exit 1; }
 done
 [[ -d /etc/nginx/sites-enabled ]] || { echo "nginx no usa sites-enabled aquí. No he cambiado nada."; exit 1; }
 nginx -t 2>/dev/null || { echo "La configuración actual de nginx ya tiene errores. No he cambiado nada."; exit 1; }
 if [[ ! -e $site ]]; then
-  if nginx -T 2>/dev/null | grep -E '^\s*server_name\s' | grep -qwF -- "$domain"; then
+  names="$(nginx -T 2>/dev/null | grep -oE 'server_name[[:space:]][^;]*' || true)"
+  if grep -qwF -- "$domain" <<<"$names"; then
     echo "Otro proyecto ya usa $domain. No he cambiado nada."; exit 1
   fi
-  if ss -ltnH "sport = :$port" | grep -q .; then
+  if [[ -n "$(ss -ltnH "sport = :$port")" ]]; then
     echo "El puerto $port está ocupado. No he cambiado nada."; exit 1
   fi
 fi
