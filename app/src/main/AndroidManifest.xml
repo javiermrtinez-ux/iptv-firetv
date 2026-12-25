@@ -29,7 +29,8 @@
             android:name=".PlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
             android:exported="false"
-            android:screenOrientation="sensorLandscape" />
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/PlayerTheme" />
         <activity
             android:name=".MatchesActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"

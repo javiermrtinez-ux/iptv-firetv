@@ -216,7 +216,7 @@ def main():
     back()
     back()
     tap("Deportes Uno HD")
-    time.sleep(4)
+    time.sleep(12)
     shot("15-reproductor")
 
 

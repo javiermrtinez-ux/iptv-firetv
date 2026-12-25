@@ -13,6 +13,9 @@
     <color name="warn_bg">#35270B</color>
     <color name="bad">#FF8A8E</color>
     <color name="bad_bg">#3B1517</color>
-    <style name="BaseTheme" parent="android:Theme.Material.NoActionBar.Fullscreen" />
+    <style name="BaseTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
     <style name="BaseDialog" parent="android:Theme.Material.Dialog.Alert" />
 </resources>

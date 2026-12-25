@@ -10,6 +10,9 @@
         <item name="android:buttonStyle">@style/Btn</item>
         <item name="android:alertDialogTheme">@style/Dialog</item>
     </style>
+    <style name="PlayerTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:fontFamily">@font/geist</item>
+    </style>
     <style name="Dialog" parent="BaseDialog">
         <item name="android:windowBackground">@drawable/dialog</item>
         <item name="android:colorAccent">@color/fg</item>
