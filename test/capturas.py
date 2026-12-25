@@ -419,8 +419,12 @@ def notified(text):
 
 def tech(name, player="normal"):
     """Con OK salen arriba los datos técnicos del canal: reproductor, formato, imágenes pintadas y tropiezos."""
+    text = r"(?s)Reproductor %s · .*Imágenes perdidas \d+ de [1-9]\d*\n.*Esperas \d+ · reconexiones \d+ · imagen parada \d+" % player
     adb("shell", "input keyevent 23")
-    find(r"(?s)Reproductor %s · .*Imágenes perdidas \d+ de [1-9]\d*\n.*Esperas \d+ · reconexiones \d+ · imagen parada \d+" % player)
+    time.sleep(2)
+    if not any(re.fullmatch(text, n.get("text") or "") for n in nodes()):
+        adb("shell", "input tap 900 300")  # en el móvil, un toque: la primera tecla solo saca la pantalla del modo táctil
+    find(text)
     shot(name)
 
 
