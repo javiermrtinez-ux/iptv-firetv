@@ -1,0 +1,12 @@
+name: Conservar la firma
+# GitHub borra lo que pasa 7 días sin usarse; sin esta firma no se puede actualizar la app instalada
+on:
+  schedule: [{ cron: '17 5 */3 * *' }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  firma:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.android/debug.keystore, key: firma-debug-v1, fail-on-cache-miss: true }

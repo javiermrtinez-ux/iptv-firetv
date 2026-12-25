@@ -14,7 +14,13 @@ jobs:
         with: { gradle-version: '8.7' }
       # Misma firma entre compilaciones, para poder actualizar sin desinstalar
       - uses: actions/cache@v4
+        id: firma
         with: { path: ~/.android/debug.keystore, key: firma-debug-v1 }
+      - name: Comprobar la firma
+        if: github.ref == 'refs/heads/main' && steps.firma.outputs.cache-hit != 'true'
+        run: |
+          echo "Falta la firma de siempre: una APK con otra firma no se podría instalar encima de las anteriores."
+          exit 1
       - name: Probar el lector de listas
         run: |
           mkdir -p /tmp/t

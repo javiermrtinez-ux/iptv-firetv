@@ -108,7 +108,7 @@ fi
 systemctl daemon-reload
 systemctl enable mi-iptv
 systemctl restart mi-iptv
-curl -fsS --noproxy '*' --retry 10 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/api/health" >/dev/null
+curl -fs --noproxy '*' --retry 10 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/api/health" >/dev/null
 
 if [[ ! -e $site ]]; then
   cat >"$site" <<NGINX
