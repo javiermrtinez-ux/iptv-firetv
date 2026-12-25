@@ -114,13 +114,10 @@ final class Store {
     static final String[] PLAYERS = {"normal", "VLC", "VLC por software"};
 
     /**
-     * Con qué reproductor se ven los canales, de PLAYERS. Se elige en cada aparato; mientras no se elija, el normal en
-     * el móvil, VLC en la tele y VLC por software en los Fire TV, que con el descodificador del aparato van a tirones.
+     * Con qué reproductor se ven los canales, de PLAYERS. Se elige en cada aparato; mientras no se elija, VLC en la
+     * tele (en un Fire TV el normal va a tirones) y el normal en el móvil.
      */
-    int player() {
-        int usual = !Ui.tv(context) ? 0 : "Amazon".equalsIgnoreCase(android.os.Build.MANUFACTURER) ? 2 : 1;
-        return Math.min(PLAYERS.length - 1, prefs.getInt("player", usual));
-    }
+    int player() { return Math.min(PLAYERS.length - 1, prefs.getInt("player", Ui.tv(context) ? 1 : 0)); }
 
     void setPlayer(int which) { prefs.edit().putInt("player", which).apply(); }
 
