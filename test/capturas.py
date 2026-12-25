@@ -307,7 +307,7 @@ def guide_tv():
     keys("KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_UP", "KEYCODE_DPAD_UP")
     find("Deportes Uno, .*Real Madrid - Bayern")
     keys("KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_CENTER")
-    find("Quitar aviso")
+    find("Quitar aviso|Ver canal") # si empieza en menos de 15 minutos, el aviso sale al momento y tapa el botón
     shot("3c-guia-avisame")
     find("Ver canal", 60)
     shot("3d-aviso-en-pantalla")
