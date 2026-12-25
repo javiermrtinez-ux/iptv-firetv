@@ -557,6 +557,18 @@ def smoke():
     find(r"Versión 0\.3\.\d+")
     shot("5-mas")
     back()
+    # El aspecto oscuro, elegido en el menú y también cuando es el móvil el que está en oscuro
+    look("7-oscuro", "Oscuro", r"Automático \(como el móvil\)")
+    assert light(), "en automático, con el móvil en claro, la app no está clara"
+    adb("shell", "cmd uimode night yes")
+    time.sleep(4)
+    find("Deportes Uno HD")
+    dark = not light()
+    shot("8-oscuro-del-movil")
+    adb("shell", "cmd uimode night no")
+    assert dark, "con el móvil en oscuro la app sigue clara"
+    time.sleep(4)
+    find("Deportes Uno HD")
     crash("6-fallo")
 
 
