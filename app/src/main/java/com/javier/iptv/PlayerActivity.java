@@ -14,14 +14,17 @@ import android.view.View;
 import android.widget.ImageButton;
 import android.widget.TextView;
 import androidx.annotation.OptIn;
+import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
@@ -34,17 +37,22 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable hideInfo = () -> this.bar.setVisibility(View.GONE);
+    private final Runnable hideTech = () -> this.tech.setVisibility(View.GONE);
     private final Runnable reconnect = this::play;
     private final Runnable watch = this::watchPicture;
     /** Cuándo se pintó la última imagen, y cuántas veces seguidas se ha quedado parada. */
     private volatile long lastFrame;
     private long lastFreeze;
     private int freezes;
+    /** Para los datos técnicos: descodificador en uso y tropiezos desde que se puso el canal. */
+    private String decoder = "";
+    private int waits, reconnections, stalls;
+    private boolean ready;
     /** Hay un canal en pantalla: los trabajos pesados de fondo esperan, que en un Fire TV se notan en la imagen. */
     static volatile boolean showing;
     private ExoPlayer player;
     private PlayerView view;
-    private TextView info;
+    private TextView info, tech;
     private View bar;
     private ImageButton playPause;
     private boolean paused, touchingBar;
@@ -71,6 +79,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         setContentView(R.layout.player);
         view = findViewById(R.id.player);
         info = findViewById(R.id.info);
+        tech = findViewById(R.id.tech);
         bar = findViewById(R.id.bar);
         playPause = findViewById(R.id.playPause);
         playPause.setOnClickListener(v -> toggle());
@@ -126,6 +135,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
         showing = true;
         player.setVideoFrameMetadataListener((shownUs, releaseNs, format, media) -> lastFrame = SystemClock.elapsedRealtime());
         player.addListener(this);
+        player.addAnalyticsListener(new AnalyticsListener() {
+            @Override
+            public void onVideoDecoderInitialized(EventTime time, String name, long at, long took) {
+                decoder = name;
+            }
+        });
         view.setPlayer(player);
         tune(0);
     }
@@ -169,8 +184,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void confirm() {
         if (player == null) return;
         if (failed()) tune(0);
-        else if (bar.getVisibility() == View.VISIBLE && !paused) hideInfo.run();
-        else showInfo(Store.playing.get(index).name, true);
+        else if (bar.getVisibility() == View.VISIBLE && !paused) {
+            hideInfo.run();
+            hideTech.run();
+        } else {
+            showInfo(Store.playing.get(index).name, true);
+            showTech();
+        }
     }
 
     /** En directo, seguir después de una pausa es volver a conectar. */
@@ -181,6 +201,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             return;
         }
         paused = true;
+        hideTech.run();
         handler.removeCallbacks(reconnect);
         player.pause();
         showInfo(Store.playing.get(index).name + "\nEn pausa", false);
@@ -191,6 +212,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         index = ((index + step) % n + n) % n;
         retries = 0;
         freezes = 0;
+        waits = reconnections = stalls = 0;
+        hideTech.run();
         paused = false;
         showInfo(Store.playing.get(index).name, true);
         play();
@@ -199,6 +222,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void play() {
         handler.removeCallbacks(reconnect);
         if (player == null) return;
+        ready = false;
         player.stop();
         player.setMediaItem(MediaItem.fromUri(Store.playing.get(index).url));
         player.prepare();
@@ -222,6 +246,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (now - lastFreeze > 60000) freezes = 0;
         lastFreeze = now;
         lastFrame = now;
+        stalls++;
         if (freezes++ >= 3) return;
         showInfo(Store.playing.get(index).name + "\nRecuperando la imagen…", true);
         play();
@@ -230,6 +255,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void retry(String reason) {
         if (paused) return; // al seguir se conecta de nuevo
         String name = Store.playing.get(index).name;
+        reconnections++;
         if (retries++ < MAX_RETRIES) {
             showInfo(name + "\nReconectando…", false);
             handler.postDelayed(reconnect, 2000);
@@ -242,8 +268,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
     public void onPlaybackStateChanged(int state) {
         if (state == Player.STATE_ENDED) {
             retry("emisión cortada");
-        } else if (state == Player.STATE_READY && !paused) {
-            showInfo(Store.playing.get(index).name, true);
+        } else if (state == Player.STATE_READY) {
+            ready = true;
+            if (!paused) showInfo(Store.playing.get(index).name, true);
+        } else if (state == Player.STATE_BUFFERING && ready) {
+            ready = false; // se ha quedado sin datos con el canal ya en marcha
+            waits++;
         }
     }
 
@@ -259,6 +289,41 @@ public class PlayerActivity extends Activity implements Player.Listener {
     @Override
     public void onPlayerError(PlaybackException e) {
         retry(e.getErrorCodeName());
+    }
+
+    /**
+     * Formato, descodificador y tropiezos del canal. Con OK o un toque se ven 15 s arriba a la izquierda:
+     * sirven para saber qué falla en cada aparato sin tenerlo delante.
+     */
+    private void showTech() {
+        Format video = player.getVideoFormat(), audio = player.getAudioFormat();
+        StringBuilder b = new StringBuilder();
+        if (video == null) b.append("Sin imagen");
+        else {
+            b.append(kind(video.sampleMimeType)).append(' ').append(video.width).append('×').append(video.height);
+            if (video.frameRate > 0) b.append(' ').append(Math.round(video.frameRate)).append(" fps");
+        }
+        if (audio != null) b.append(" · ").append(kind(audio.sampleMimeType));
+        if (!decoder.isEmpty()) b.append('\n').append(decoder);
+        DecoderCounters c = player.getVideoDecoderCounters();
+        if (c != null) {
+            c.ensureUpdated();
+            int lost = c.droppedBufferCount + c.skippedOutputBufferCount;
+            b.append("\nImágenes perdidas ").append(lost).append(" de ").append(lost + c.renderedOutputBufferCount);
+        }
+        b.append("\nEsperas ").append(waits).append(" · reconexiones ").append(reconnections).append(" · imagen parada ").append(stalls);
+        tech.setText(b);
+        tech.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(hideTech);
+        handler.postDelayed(hideTech, 15000);
+    }
+
+    private static String kind(String mime) {
+        if (mime == null) return "?";
+        String[][] names = {{"video/avc", "H.264"}, {"video/hevc", "H.265"}, {"video/mpeg2", "MPEG-2"}, {"audio/mp4a-latm", "AAC"},
+                {"audio/mpeg-L2", "MP2"}, {"audio/mpeg", "MP3"}, {"audio/ac3", "AC-3"}, {"audio/eac3", "E-AC-3"}};
+        for (String[] n : names) if (n[0].equals(mime)) return n[1];
+        return mime.substring(mime.indexOf('/') + 1);
     }
 
     private void showInfo(String text, boolean autoHide) {

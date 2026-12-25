@@ -26,6 +26,8 @@ public final class Finder {
     static final class Name {
         final Set<String> words = new TreeSet<>();
         final List<String> numbers = new ArrayList<>();
+        /** Palabras con cifras, que distinguen un canal de otro: "7TV Andalucía" no es "Andalucía TV". */
+        final Set<String> coded = new TreeSet<>();
         int letters;
 
         Name(String raw) {
@@ -34,6 +36,7 @@ public final class Finder {
                     if (!w.equals("1")) numbers.add(w); // "DAZN 1" y "DAZN"
                 } else if (!WEAK.contains(" " + w + " ") && words.add(w)) {
                     letters += w.length();
+                    if (w.matches(".*[0-9].*")) coded.add(w);
                 }
             }
             Collections.sort(numbers);
@@ -48,7 +51,7 @@ public final class Finder {
 
         /** De 0 a 1: iguales, o uno dentro del otro con poco de más. */
         double like(Name o) {
-            if (!numbers.equals(o.numbers) || words.isEmpty() || o.words.isEmpty()) return 0;
+            if (!numbers.equals(o.numbers) || !coded.equals(o.coded) || words.isEmpty() || o.words.isEmpty()) return 0;
             if (words.equals(o.words)) return 1;
             Name small = letters <= o.letters ? this : o, big = small == this ? o : this;
             if (!big.words.containsAll(small.words)) return 0;

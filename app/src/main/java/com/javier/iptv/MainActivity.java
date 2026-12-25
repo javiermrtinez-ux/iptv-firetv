@@ -75,7 +75,13 @@ public class MainActivity extends Activity {
             r.tile = Rows.initials(c.name);
             r.title = c.name;
             r.detail = c.group;
-            if (favorites.contains(c.key())) r.badge = "★";
+            boolean fav = favorites.contains(c.key());
+            r.badge = fav ? "★" : "☆";
+            if (fav) {
+                r.badgeText = R.color.warn;
+                r.badgeBack = R.color.warn_bg;
+            }
+            r.badgeClick = () -> favorite(c);
         });
         arrange(getResources().getConfiguration());
         groupList.setAdapter(groupRows);
@@ -122,12 +128,7 @@ public class MainActivity extends Activity {
             startActivity(new Intent(this, PlayerActivity.class).putExtra("index", i));
         });
         channelList.setOnItemLongClickListener((p, v, i, id) -> {
-            String key = shown.get(i).key();
-            boolean added = favorites.add(key);
-            if (!added) favorites.remove(key);
-            store.setFavorites(favorites);
-            refresh();
-            toast(added ? "Añadido a favoritos" : "Quitado de favoritos");
+            favorite(shown.get(i));
             return true;
         });
         search.addTextChangedListener(new TextWatcher() {
@@ -417,7 +418,34 @@ public class MainActivity extends Activity {
         groupRows.notifyDataSetChanged();
         for (int i = 0; i < chips.getChildCount(); i++) chips.getChildAt(i).setActivated(groups.get(i).equals(group));
         status.setText((q.isEmpty() ? "" : "Búsqueda · ") + shown.size()
-                + (shown.size() == 1 ? " canal" : " canales") + " · Mantén pulsado para favorito");
+                + (shown.size() == 1 ? " canal" : " canales")
+                + (Ui.tv(this) ? " · Favorito: mantén pulsado OK o pulsa ☰" : " · Toca la estrella para favorito"));
+    }
+
+    /** Lo pone o lo quita de favoritos, sin mover la lista de donde está. */
+    private void favorite(Channel c) {
+        String key = c.key();
+        boolean added = favorites.add(key);
+        if (!added) favorites.remove(key);
+        store.setFavorites(favorites);
+        int first = channelList.getFirstVisiblePosition(), selected = channelList.getSelectedItemPosition();
+        View top = channelList.getChildAt(0);
+        int offset = top == null ? 0 : top.getTop() - channelList.getPaddingTop();
+        refresh();
+        if (selected >= 0 && selected < shown.size()) channelList.setSelection(selected); // con el mando
+        else channelList.setSelectionFromTop(first, offset);
+        toast(added ? "Añadido a favoritos" : "Quitado de favoritos");
+    }
+
+    /** En la tele, el botón de menú del mando marca como favorito el canal señalado. */
+    @Override
+    public boolean onKeyDown(int code, android.view.KeyEvent e) {
+        int i = channelList == null ? -1 : channelList.getSelectedItemPosition();
+        if (code == android.view.KeyEvent.KEYCODE_MENU && i >= 0 && i < shown.size() && channelList.hasFocus()) {
+            favorite(shown.get(i));
+            return true;
+        }
+        return super.onKeyDown(code, e);
     }
 
     @Override

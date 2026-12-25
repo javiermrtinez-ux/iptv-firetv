@@ -417,6 +417,13 @@ def notified(text):
     time.sleep(1)
 
 
+def tech(name):
+    """Con OK salen arriba los datos técnicos del canal: formato, descodificador y tropiezos."""
+    adb("shell", "input keyevent 23")
+    find(r"(?s)(H\.26[45]|MPEG-2|Sin imagen).*Esperas \d+ · reconexiones \d+ · imagen parada \d+")
+    shot(name)
+
+
 def pause(name):
     adb("shell", "input keyevent 85")
     find("Reproducir")
@@ -494,6 +501,7 @@ def main():
         tap("Deportes Uno HD")
         time.sleep(12)
         shot("4-reproductor")
+        tech("4b-reproductor-datos")
         pause("4-reproductor-pausa")
         back()
         update(folder)
@@ -596,8 +604,12 @@ def main():
     back()
     tap("Ver TV")
     find("Deportes Uno HD")
+    # La estrella de cada fila lo pone en favoritos; mantener pulsado sigue valiendo
+    tap("☆")
+    find("★")
     tap("Deportes Dos HD", hold=True)
     time.sleep(4)
+    assert sum(1 for n in nodes() if n.get("text") == "★") == 2, "favoritos"
     shot("08-canales")
     vpn("08b-vpn-conectada")
     tap("España")
@@ -618,6 +630,7 @@ def main():
     tap("Deportes Uno HD")
     time.sleep(12)
     shot("15-reproductor")
+    tech("15b-reproductor-datos")
     pause("15-reproductor-pausa")
     back()
     update(folder)

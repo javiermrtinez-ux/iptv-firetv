@@ -112,10 +112,17 @@ public class ParserTest {
             {"ES: DAZN LALIGA EA SPORTS 1", "DAZN LaLiga"}, {"ES: M+ L. CAMPEONES 2 HD", "M+ Liga de Campeones 2"}, {"ES: LIGA DE CAMPEONES 4", "M+ Liga de Campeones 4"},
             {"ES: #VAMOS HD", "M+ Vamos"}, {"|ES| LA 1 TVE ᴴᴰ", "La 1"}, {"ES: TELE 5", "Telecinco"}, {"ES: SEXTA HD", "La Sexta"}, {"ES: CANAL 24 HORAS", "24 Horas"},
             {"ES: 13 TV", "TRECE"}, {"ES: HOLLYWOOD HD", "Canal Hollywood"}, {"ES: NATIONAL GEOGRAPHIC HD", "Nat Geo"}, {"ES: DISNEY CHANNEL", "Disney"},
-            {"ES: EUROSPORT", "Eurosport 1"}, {"ES ▎M+ LALIGA 1", "M+ LaLiga"}, {"ES: LALIGA HYPERMOTION 2", "LaLiga TV Hypermotion 2"}};
+            {"ES: EUROSPORT", "Eurosport 1"}, {"ES ▎M+ LALIGA 1", "M+ LaLiga"}, {"ES: LALIGA HYPERMOTION 2", "LaLiga TV Hypermotion 2"},
+            // Sacados de una lista de verdad: letras de adorno, de qué operador viene la señal, erratas
+            {"ES - ᴏʀᴀɴɢᴇ | M+ LALIGA ʰᵈ", "M+ LaLiga"}, {"ES - DAZN  LALIGA ᴏʀᴀɴɢᴇ", "DAZN LaLiga"}, {"M+ | DAZN BALONCESTO 2ᶠʰᵈ", "DAZN Baloncesto 2"},
+            {"ᴹ⁺ | DAZN MOTO GP", "DAZN MotoGP"}, {"ES - M+ LALIGA ᶠʰᵈ | SAT", "M+ LaLiga"}, {"ES - TELEDEPORTES FHD", "Teledeporte"},
+            {"ES - LALIGA  HYPERMOTION M2 ᶠʰᵈ", "LaLiga TV Hypermotion 2"}, {"ES - BAR LALIGA TV BAR 3", "LaLiga TV BAR 3"},
+            {"ES - FAN-playTV 4 FHD", "FANPLAY TV Primera Federación 4"}, {"ES - NAT  WILD  ᶠʰᵈ", "Nat Geo Wild"}, {"ES - M+ DOCU ʰᵈ", "M+ Documentales"},
+            {"ES - M+ LIGA DE CAMPEONES ˢᵈ  ( LOW)", "M+ Liga de Campeones"}};
         for (String[] k : same) eq(Texts.channelKey(k[0]), Texts.channelKey(k[1]));
         String[][] other = {{"DSPORTS", "DSPORTS+"}, {"Sport TV +", "Sport TV 1"}, {"STAR Channel", "Star TVE"}, {"DAZN F1", "DAZN"}, {"La 1", "La"},
-            {"LaLiga TV BAR", "M+ LaLiga"}, {"DAZN LaLiga", "M+ LaLiga"}, {"Canal Cocina", "Canal Sur"}, {"M+ Deportes", "M+ Deportes 2"}};
+            {"LaLiga TV BAR", "M+ LaLiga"}, {"DAZN LaLiga", "M+ LaLiga"}, {"Canal Cocina", "Canal Sur"}, {"M+ Deportes", "M+ Deportes 2"},
+            {"Comedia (Rakuten TV)", "ES - COMEDIA HD"}, {"Canal Extremadura SAT", "Canal Extremadura"}, {"ES - FAN-playTV FHD | LINEAL", "ES - FAN-playTV 1 FHD"}};
         for (String[] k : other) if (Texts.channelKey(k[0]).equals(Texts.channelKey(k[1]))) throw new AssertionError(k[0] + " = " + k[1]);
 
         List<Channel> list = M3uParser.parse(new StringReader("#EXTINF:-1 group-title=\"ES | X\",ES: LALIGA TV M+ 2\nhttp://h/1\n"
@@ -131,6 +138,12 @@ public class ParserTest {
         // Las dos calidades con las dos entradas de la guía; DAZN a secas no es DAZN F1; el de Portugal no es el de España
         eq(got.toString().trim(), "a=2http://h/1 a2=2http://h/1 b=1http://h/3");
         eq(Finder.loose(guide, new ArrayList<Channel>()).size(), 0);
+        // Una palabra con cifras distingue: "7TV Andalucía" no es "Andalucía TV"; "Extremadura" sí es "Canal Extremadura"
+        List<Channel> local = M3uParser.parse(new StringReader("#EXTINF:-1 group-title=\"ES| AUTONOMICOS\",ES - 7TV ANDALUCIA\nhttp://h/1\n"
+            + "#EXTINF:-1 group-title=\"ES| AUTONOMICOS\",ES - EXTREMADURA\nhttp://h/2\n"));
+        guide.clear(); guide.put("a", "ES: Andalucía TV"); guide.put("b", "ES: Canal Extremadura");
+        found = Finder.loose(guide, local);
+        eq(found.containsKey("a"), false); eq(found.get("b").get(0).url, "http://h/2");
 
         List<Channel> near = Finder.suggest("DAZN LaLiga 2", M3uParser.parse(new StringReader("#EXTINF:-1,ES: LA 1\nhttp://h/1\n"
             + "#EXTINF:-1,ES: DAZN LIGA 2 HD\nhttp://h/2\n#EXTINF:-1,ES: DAZN LIGA 2 FHD\nhttp://h/3\n#EXTINF:-1,ES: DAZN LIGA 1\nhttp://h/4\n"
@@ -213,7 +226,9 @@ public class ParserTest {
         eq(M3uParser.problem("https://h/lista.m3u") == null, true);
         eq(M3uParser.guideUrl("http://h:1/get.php?username=u&password=p&type=m3u_plus&output=mpegts"), "http://h:1/xmltv.php?username=u&password=p");
         String[][] c = {{"ES | Deportes", "España"}, {"|ES| CINE", "España"}, {"[ES] TDT", "España"}, {"ES: La 1", "España"}, {"ES▎DAZN", "España"},
-            {"SPAIN SPORTS", "España"}, {"UK | SKY", "Reino Unido"}, {"FR - TF1", "Francia"}, {"US| ESPN", "Estados Unidos"}, {"LAT | Cine", "Latinoamérica"}, {"HBO | Cine", "Otros"}, {"Cine", "Otros"}, {"ES DEPORTES", "España"}, {"DE TODO", "Otros"}, {"NO DISPONIBLE", "Otros"}};
+            {"SPAIN SPORTS", "España"}, {"UK | SKY", "Reino Unido"}, {"FR - TF1", "Francia"}, {"US| ESPN", "Estados Unidos"}, {"LAT | Cine", "Latinoamérica"}, {"HBO | Cine", "Otros"}, {"Cine", "Otros"}, {"ES DEPORTES", "España"}, {"DE TODO", "Otros"}, {"NO DISPONIBLE", "Otros"},
+            {"EU| SPAIN NOTICIAS", "España"}, {"AL| ALBANIA", "Albania"}, {"EU| HUNGARY", "Hungría"}, {"ASIA| IRAN", "Irán"}, {"LA| BRAZIL", "Brasil"},
+            {"AR| EGYPT", "Árabe"}, {"AF| SENEGAL", "África"}, {"EU| EX-YU FULL CHANNELS", "Balcanes"}};
         for (String[] k : c) {
             String got = M3uParser.parse(new StringReader("#EXTINF:-1 group-title=\"" + k[0] + "\",X\nhttp://h/1")).get(0).country;
             if (!got.equals(k[1])) System.out.println("PAIS " + k[0] + " -> " + got);

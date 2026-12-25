@@ -19,6 +19,8 @@ final class Rows<T> extends BaseAdapter {
         int icon;
         int badgeText = R.color.muted, badgeBack = R.color.hover;
         boolean active, child, header;
+        /** Con esto la etiqueta es un botón: la estrella de favorito. */
+        Runnable badgeClick;
     }
 
     interface Maker<T> { void fill(T item, Row row); }
@@ -72,6 +74,14 @@ final class Rows<T> extends BaseAdapter {
         badge.getBackground().mutate().setTint(context.getResources().getColor(r.badgeBack));
         v.setActivated(r.active);
         float dp = context.getResources().getDisplayMetrics().density;
+        // Sin foco propio, para que la fila se siga pudiendo pulsar entera y con el mando
+        badge.setOnClickListener(r.badgeClick == null ? null : b -> r.badgeClick.run());
+        badge.setClickable(r.badgeClick != null);
+        badge.setFocusable(false);
+        badge.setTextSize(r.badgeClick != null ? 20 : 12);
+        badge.setMinWidth(r.badgeClick != null ? (int) (44 * dp) : 0);
+        badge.setMinHeight(r.badgeClick != null ? (int) (40 * dp) : 0);
+        badge.setGravity(android.view.Gravity.CENTER);
         v.setPadding((int) ((r.child ? 34 : 12) * dp), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom());
         TextView title = v.findViewById(R.id.title);
         if (title.getTag() == null) title.setTag(title.getTypeface());
