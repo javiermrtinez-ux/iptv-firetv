@@ -17,12 +17,17 @@ import java.util.regex.Pattern;
 /**
  * Calendario de las ligas, para enseñar las jornadas que la guía de la tele todavía no trae.
  * Sale de football.json (openfootball, dominio público): fecha de cada partido y, cuando ya está puesta, la hora.
+ * La Champions, que ahí no está, sale de un archivo propio con el mismo formato.
  */
 public final class Fixtures {
-    /** Archivo, nombre con el que se sigue y zona horaria de sus horas. */
+    /**
+     * Archivo, nombre con el que se sigue y zona horaria de sus horas. Con un cuarto dato, el archivo no es de
+     * openfootball, que no trae esa competición, sino de la carpeta "calendario" de este proyecto.
+     */
     public static final String[][] LEAGUES = {
             {"es.1", "LaLiga", "Europe/Madrid"}, {"en.1", "Premier League", "Europe/London"}, {"de.1", "Bundesliga", "Europe/Berlin"},
             {"it.1", "Serie A", "Europe/Rome"}, {"fr.1", "Ligue 1", "Europe/Paris"},
+            {"uefa.cl", "Champions League", "Europe/Madrid", "propio"},
     };
     /** Cuántos partidos se enseñan de cada equipo, y cuántas jornadas de cada liga. */
     private static final int GAMES = 5, ROUNDS = 2;
@@ -133,7 +138,13 @@ public final class Fixtures {
             Match first = games.get(0);
             Match round = new Match(first.start, games.get(games.size() - 1).stop, league + " · " + e.getKey(), league);
             round.note = games.size() + " partidos";
-            round.rough = true;
+            StringBuilder lines = new StringBuilder();
+            for (Match game : games) {
+                round.rough |= game.rough; // con que falte una hora, la jornada aún puede moverse
+                lines.append(game.rough ? "" : Times.date(game.start) + ", " + Times.hour(game.start) + " · ")
+                        .append(game.title.substring(league.length() + 2)).append('\n');
+            }
+            round.games = lines.toString().trim();
             out.add(round);
         }
         Collections.sort(out, (a, b) -> Long.compare(a.start, b.start));

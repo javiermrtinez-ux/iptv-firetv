@@ -14,6 +14,7 @@ android {
         resValue 'string', 'open_guide', project.findProperty('guia') ?: 'https://raw.githubusercontent.com/davidmuma/EPG_dobleM/master/guiatv_sincolor.xml.gz'
         // Calendario de las ligas (openfootball, dominio público), para las jornadas que la guía aún no trae
         resValue 'string', 'calendar', project.findProperty('calendario') ?: 'https://raw.githubusercontent.com/openfootball/football.json/master/'
+        resValue 'string', 'own_calendar', project.findProperty('calendarioPropio') ?: 'https://raw.githubusercontent.com/javiermrtinez-ux/iptv-firetv/main/calendario/'
         // Se activa cuando el motor de la VPN esté integrado; las capturas lo simulan
         resValue 'bool', 'vpn_demo', project.findProperty('vpnDemo') ?: 'false'
     }

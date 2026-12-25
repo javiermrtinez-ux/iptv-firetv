@@ -32,7 +32,7 @@ final class Store {
     static List<Channel> playing = new ArrayList<>();
 
     private final SharedPreferences prefs;
-    private final String openGuide, calendar;
+    private final String openGuide, calendar, ownCalendar;
     private final Context context;
     private static final Object DOWNLOAD = new Object();
     static final String ALL_COUNTRIES = "Todos los países";
@@ -43,6 +43,7 @@ final class Store {
         context = c.getApplicationContext();
         openGuide = c.getString(R.string.open_guide);
         calendar = c.getString(R.string.calendar);
+        ownCalendar = c.getString(R.string.own_calendar);
         prefs = c.getSharedPreferences("iptv", Context.MODE_PRIVATE);
         cache = new File(c.getFilesDir(), "canales2.m3u"); // v2: con país y guía
         new File(c.getFilesDir(), "canales.m3u").delete();
@@ -254,10 +255,12 @@ final class Store {
         boolean football = false;
         for (Follow f : Follow.selected(allFollows())) football |= f.sport.startsWith("Fútbol") || f.sport.equals(Follow.CUSTOM);
         long now = System.currentTimeMillis();
-        if (!football || calendar.isEmpty() || now - prefs.getLong("calendarTime", 0) < 24 * Times.HOUR) return;
+        // "calendarTime2": al añadir la Champions, para que se baje sin esperar al día siguiente
+        if (!football || calendar.isEmpty() || now - prefs.getLong("calendarTime2", 0) < 24 * Times.HOUR) return;
         for (String[] league : Fixtures.LEAGUES) {
             File tmp = new File(context.getFilesDir(), "calendario.tmp");
-            try (Remote r = open(calendar + Fixtures.season(now) + "/" + league[0] + ".json"); FileOutputStream out = new FileOutputStream(tmp)) {
+            String from = league.length > 3 ? ownCalendar : calendar;
+            try (Remote r = open(from + Fixtures.season(now) + "/" + league[0] + ".json"); FileOutputStream out = new FileOutputStream(tmp)) {
                 byte[] buffer = new byte[16384];
                 int n, total = 0;
                 while ((n = r.in.read(buffer)) > 0 && (total += n) < 3000000) out.write(buffer, 0, n);
@@ -266,7 +269,7 @@ final class Store {
             }
             if (!tmp.renameTo(calendarFile(league[0]))) tmp.delete();
         }
-        prefs.edit().putLong("calendarTime", now).apply();
+        prefs.edit().putLong("calendarTime2", now).apply();
     }
 
     /** Próximas jornadas de lo que se sigue que la guía todavía no trae. */
@@ -279,6 +282,7 @@ final class Store {
                 Match m = new Match(o.getLong("start"), o.getLong("stop"), o.getString("title"), o.getString("follow"));
                 m.note = o.getString("note");
                 m.rough = o.getBoolean("rough");
+                m.games = o.optString("games");
                 if (m.stop > System.currentTimeMillis()) out.add(m);
             }
         } catch (JSONException e) {
@@ -302,7 +306,7 @@ final class Store {
         try {
             for (Match m : Fixtures.upcoming(files, follows, known, System.currentTimeMillis())) {
                 a.put(new JSONObject().put("start", m.start).put("stop", m.stop).put("title", m.title).put("follow", m.follow)
-                        .put("note", m.note).put("rough", m.rough));
+                        .put("note", m.note).put("rough", m.rough).put("games", m.games));
             }
         } catch (JSONException e) {
             throw new IOException("JSON");

@@ -14,6 +14,8 @@ public final class Match {
     public String note = "";
     /** Solo se sabe el día, y puede moverse. */
     public boolean rough;
+    /** Si es una jornada entera, sus partidos, uno por línea. */
+    public String games = "";
     public final List<Channel> channels = new ArrayList<>();
 
     public Match(long start, long stop, String title, String follow) {

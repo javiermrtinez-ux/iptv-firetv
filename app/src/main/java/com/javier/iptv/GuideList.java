@@ -302,7 +302,8 @@ final class GuideList extends BaseAdapter implements GuideActivity.Screen {
         boolean live = m.start <= now && !m.planned();
         String[] teams = Teams.split(m.title);
         String cup = teams == null ? "" : teams[0];
-        if (m.planned()) Ui.text(v, R.id.where, Ui.line(a, m.note, (cup.isEmpty() ? "" : cup + " · ") + "canal por confirmar"));
+        if (!m.games.isEmpty()) Ui.text(v, R.id.where, Ui.line(a, m.note, "toca para verlos"));
+        else if (m.planned()) Ui.text(v, R.id.where, Ui.line(a, m.note, (cup.isEmpty() ? "" : cup + " · ") + "canal por confirmar"));
         else Ui.text(v, R.id.where, Ui.line(a, m.channels.isEmpty() ? m.where + " · toca para buscarlo en tu lista" : m.place(),
                 Times.span(m.start, m.stop) + (cup.isEmpty() ? "" : " · " + cup)));
         teams(a, v, m, teams);

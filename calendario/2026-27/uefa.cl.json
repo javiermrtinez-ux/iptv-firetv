@@ -1,0 +1,259 @@
+{
+ "name": "UEFA Champions League 2026/27",
+ "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2174c9e9019d-f909a77bd77a-1000--champions-league-all-the-league-phase-fixtures/",
+ "note": "Horas de Madrid. Mismo formato que football.json de openfootball. Se actualiza a mano con cada ronda.",
+ "matches": [
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "18:45",
+   "team1": "Bodø/Glimt",
+   "team2": "Atlético de Madrid"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "18:45",
+   "team1": "Galatasaray",
+   "team2": "Feyenoord"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "21:00",
+   "team1": "AEK Athens",
+   "team2": "Roma"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "21:00",
+   "team1": "Aston Villa",
+   "team2": "Borussia Dortmund"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "21:00",
+   "team1": "Inter",
+   "team2": "Liverpool"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "21:00",
+   "team1": "Porto",
+   "team2": "Slavia Praha"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "21:00",
+   "team1": "Lille",
+   "team2": "Slovan Bratislava"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "21:00",
+   "team1": "Real Madrid",
+   "team2": "LASK"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "21:00",
+   "team1": "Stuttgart",
+   "team2": "Club Brugge"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "18:45",
+   "team1": "Fenerbahçe",
+   "team2": "Villarreal"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "18:45",
+   "team1": "Sabah",
+   "team2": "Napoli"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "21:00",
+   "team1": "Como",
+   "team2": "Paris Saint-Germain"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "21:00",
+   "team1": "Manchester United",
+   "team2": "Bayern München"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "21:00",
+   "team1": "Leipzig",
+   "team2": "Shakhtar Donetsk"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "21:00",
+   "team1": "Lens",
+   "team2": "Manchester City"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "21:00",
+   "team1": "Real Betis",
+   "team2": "Arsenal"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "21:00",
+   "team1": "Sporting CP",
+   "team2": "Barcelona"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "21:00",
+   "team1": "Viking",
+   "team2": "PSV Eindhoven"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Arsenal",
+   "team2": "Sabah"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Roma",
+   "team2": "Lille"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Atlético de Madrid",
+   "team2": "Fenerbahçe"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Borussia Dortmund",
+   "team2": "AEK Athens"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Club Brugge",
+   "team2": "Bodø/Glimt"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Bayern München",
+   "team2": "Real Betis"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Barcelona",
+   "team2": "Como"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Shakhtar Donetsk",
+   "team2": "Real Madrid"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Feyenoord",
+   "team2": "Leipzig"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "LASK",
+   "team2": "Porto"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Liverpool",
+   "team2": "Lens"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Manchester City",
+   "team2": "Sporting CP"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Paris Saint-Germain",
+   "team2": "Galatasaray"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "PSV Eindhoven",
+   "team2": "Stuttgart"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Slavia Praha",
+   "team2": "Aston Villa"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Napoli",
+   "team2": "Viking"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Villarreal",
+   "team2": "Manchester United"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Slovan Bratislava",
+   "team2": "Inter"
+  }
+ ]
+}

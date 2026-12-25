@@ -415,7 +415,9 @@ public class GuideActivity extends Activity {
     }
 
     void openMatch(Match m) {
-        if (m.planned()) toast(m.rough ? "Falta que la liga ponga día y hora. Cuando la guía lo anuncie saldrá aquí con su canal"
+        if (m.planned() && !m.games.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle(m.title).setMessage(m.games).setPositiveButton("Cerrar", null).show();
+        } else if (m.planned()) toast(m.rough ? "Falta que la liga ponga día y hora. Cuando la guía lo anuncie saldrá aquí con su canal"
                 : "Cuando la guía lo anuncie saldrá aquí con su canal, y te avisaré");
         else if (m.start <= System.currentTimeMillis() || m.channels.isEmpty()) watch(m);
         else choose(m.title, m.channels, m);

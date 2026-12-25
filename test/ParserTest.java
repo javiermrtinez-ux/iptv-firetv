@@ -169,6 +169,22 @@ public class ParserTest {
         eq(got.toString(), "0401 12:00~LaLiga: Valencia - Osasuna (Jornada 18, Osasuna)\n"
             + "0901 21:00~LaLiga · Jornada 19 (4 partidos, LaLiga)\n0901 21:00 LaLiga: Athletic Club - Villarreal (Jornada 19, Athletic Club)\n"
             + "1001 12:00~LaLiga: Barcelona - Real Madrid (Jornada 19, FC Barcelona)\n1701 12:00~LaLiga: Getafe - Athletic Club (Jornada 20, Athletic Club)\n");
+
+        // El calendario propio de la Champions, que se escribe a mano: que se lea entero y reconozca a los equipos
+        java.io.File own = new java.io.File("calendario/2026-27/uefa.cl.json");
+        if (own.exists()) {
+            files.clear();
+            files.put("uefa.cl", new String(java.nio.file.Files.readAllBytes(own.toPath()), "UTF-8"));
+            got.setLength(0);
+            for (Match m : Fixtures.upcoming(files, Follow.selected(Arrays.asList("Fútbol · Torneos/Champions League", "Fútbol · Equipos/Real Madrid")),
+                    new ArrayList<Match>(), now)) {
+                got.append(day.format(new java.util.Date(m.start))).append(m.rough ? "~" : " ").append(m.title).append(" (").append(m.note).append(", ").append(m.follow).append(")\n");
+            }
+            eq(got.toString(), "1901 18:45 Champions League · Jornada 7 (18 partidos, Champions League)\n"
+                + "1901 21:00 Champions League: Real Madrid - LASK (Jornada 7, Real Madrid)\n"
+                + "2701 21:00 Champions League · Jornada 8 (18 partidos, Champions League)\n"
+                + "2701 21:00 Champions League: Shakhtar Donetsk - Real Madrid (Jornada 8, Real Madrid)\n");
+        }
     }
 
     public static void main(String[] x) throws Exception {

@@ -170,7 +170,7 @@ final class GuideTv extends BaseAdapter implements GuideActivity.Screen {
         hour.setSpan(new android.text.style.ForegroundColorSpan(Ui.color(a, R.color.muted)), big.length(), hour.length(), 0);
         Ui.text(v, R.id.hour, hour);
         GuideList.teams(a, v, m, teams);
-        Ui.text(v, R.id.where, m.planned() ? "Canal por confirmar" : Alerts.channels(m));
+        Ui.text(v, R.id.where, !m.games.isEmpty() ? "Pulsa para ver los partidos" : m.planned() ? "Canal por confirmar" : Alerts.channels(m));
         Ui.text(v, R.id.cup, teams == null || teams[0].isEmpty() ? m.follow : teams[0]);
         return v;
     }
