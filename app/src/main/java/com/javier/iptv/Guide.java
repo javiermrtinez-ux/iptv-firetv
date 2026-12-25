@@ -25,6 +25,12 @@ public final class Guide {
 
     public static List<Match> find(InputStream raw, List<Channel> channels, List<Follow> follows,
             long from, long to) throws IOException {
+        return find(raw, channels, follows, from, to, new int[1]);
+    }
+
+    /** Deja en seen[0] cuántos programas trae la guía para esos canales, sean o no partidos. */
+    static List<Match> find(InputStream raw, List<Channel> channels, List<Follow> follows,
+            long from, long to, int[] seen) throws IOException {
         Map<String, List<Channel>> byId = new HashMap<>();
         for (Channel c : channels) {
             if (c.guideId.isEmpty()) continue;
@@ -53,6 +59,7 @@ public final class Guide {
                 stop = time(a.getValue("stop"));
                 if (stop < start) stop = start + 7200000;
                 if (start > to || stop < from) on = null;
+                else seen[0]++;
             }
 
             @Override

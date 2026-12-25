@@ -23,10 +23,10 @@ import java.util.Set;
 /** Próximos partidos de lo que se sigue, y selector de torneos y equipos. */
 public class MatchesActivity extends Activity {
     private Store store;
-    private Rows<Match> adapter;
+    private Rows<Object> adapter; // partidos y, después, lo que se sigue y no tiene ninguno
     private TextView message;
     private View progress;
-    private List<Match> matches = new ArrayList<>();
+    private List<Object> rows = new ArrayList<>();
     private boolean loading, again;
 
     @Override
@@ -36,7 +36,16 @@ public class MatchesActivity extends Activity {
         store = new Store(this);
         message = findViewById(R.id.message);
         progress = findViewById(R.id.progress);
-        adapter = new Rows<>(this, R.layout.row_match, (m, r) -> {
+        adapter = new Rows<>(this, R.layout.row_match, (item, r) -> {
+            if (item instanceof Follow) {
+                String name = ((Follow) item).name;
+                r.title = name;
+                r.logo = Logos.follow(this, name);
+                if (r.logo == null) r.icon = Logos.sport(((Follow) item).sport);
+                r.detail = loading ? "Buscando partidos…" : "Sin partidos en la guía por ahora";
+                return;
+            }
+            Match m = (Match) item;
             long now = System.currentTimeMillis();
             boolean live = m.start <= now;
             r.tile = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(m.start));
@@ -60,7 +69,11 @@ public class MatchesActivity extends Activity {
         });
         ListView list = findViewById(R.id.matches);
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, i, id) -> openMatch(matches.get(i)));
+        list.setOnItemClickListener((p, v, i, id) -> {
+            Object item = rows.get(i);
+            if (item instanceof Match) openMatch((Match) item);
+            else chooseItems(((Follow) item).sport);
+        });
         findViewById(R.id.follow).setOnClickListener(v -> chooseSport());
         findViewById(R.id.refresh).setOnClickListener(v -> refresh());
         View alerts = findViewById(R.id.alerts);
@@ -181,6 +194,7 @@ public class MatchesActivity extends Activity {
         loading = true;
         again = false;
         progress.setVisibility(View.VISIBLE);
+        show(null);
         new Thread(() -> {
             String error = null;
             try {
@@ -205,14 +219,25 @@ public class MatchesActivity extends Activity {
     }
 
     private void show(String error) {
-        matches = new ArrayList<>();
+        rows = new ArrayList<>();
+        List<Follow> quiet = Follow.selected(store.follows());
         long now = System.currentTimeMillis();
-        for (Match m : store.matches()) if (m.stop >= now) matches.add(m);
-        adapter.set(matches);
+        for (Match m : store.matches()) {
+            if (m.stop < now) continue;
+            rows.add(m);
+            // Un partido puede contar para varios: el torneo y los dos equipos
+            for (Follow f : new ArrayList<>(quiet)) {
+                if (f.name.equals(m.follow) || f.matches(m.title, "")) quiet.remove(f);
+            }
+        }
+        boolean none = rows.isEmpty();
+        rows.addAll(quiet);
+        adapter.set(rows);
         message.setText(error != null ? error
                 : store.follows().isEmpty() ? "Pulsa Seguir y elige torneos o equipos"
-                : matches.isEmpty() ? "La guía no trae partidos de lo que sigues en las próximas 48 horas"
-                : "Según la guía de tu proveedor, próximas 48 horas · " + store.country());
+                : loading ? "Buscando en la guía de tu proveedor…"
+                : none ? "La guía de tu proveedor no trae partidos de lo que sigues en los próximos 7 días"
+                : "Según la guía de tu proveedor, próximos 7 días · " + store.country());
     }
 
     private void alertHelp() {

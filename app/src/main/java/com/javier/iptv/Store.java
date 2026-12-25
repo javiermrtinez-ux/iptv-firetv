@@ -158,9 +158,11 @@ final class Store {
             }
             if (!linked) throw new UserError("Tu proveedor no enlaza los canales con la guía");
             long now = System.currentTimeMillis();
+            int[] seen = new int[1];
             try (Remote r = open(guide)) {
-                found = Guide.find(r.in, mine, Follow.selected(ids), now, now + 48 * 3600000L);
+                found = Guide.find(r.in, mine, Follow.selected(ids), now, now + 7 * 24 * 3600000L, seen);
             }
+            if (seen[0] == 0) throw new UserError("La guía de tu proveedor llega sin programación para tus canales");
         }
         JSONArray a = new JSONArray();
         try {

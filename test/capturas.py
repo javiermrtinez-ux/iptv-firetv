@@ -141,6 +141,7 @@ def matches():
         shot("11-seguir-deportes")
     tap("Fútbol · Torneos")
     tap("Champions League")
+    tap("Copa del Rey")
     find("✓ Siguiendo")
     if KIND == "movil":
         shot("12-seguir-torneos")
