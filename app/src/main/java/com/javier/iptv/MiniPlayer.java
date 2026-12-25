@@ -134,10 +134,15 @@ final class MiniPlayer implements Playback.Listener {
     }
 
     private void paint(Channel c, List<Programme> found) {
-        Programme first = found.isEmpty() ? null : found.get(0), second = found.size() > 1 ? found.get(1) : null;
-        if (first != null && first.start > System.currentTimeMillis()) {
-            second = first;
-            first = null;
+        // Algunas guías solapan programas: "después" es lo primero que aún no ha empezado
+        Programme first = null, second = null;
+        long time = System.currentTimeMillis();
+        for (Programme p : found) {
+            if (p.start <= time) {
+                if (first == null) first = p;
+            } else if (second == null) {
+                second = p;
+            }
         }
         now.setText(first == null ? c.group : "Ahora · " + first.title + " · hasta las " + Times.hour(first.stop));
         next.setText(second == null ? "" : "Después · " + Times.hour(second.start) + " · " + second.title);
