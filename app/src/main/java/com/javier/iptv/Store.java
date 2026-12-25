@@ -89,7 +89,7 @@ final class Store {
     /** Al bloquear o quitar el dispositivo no queda nada de la lista en él. */
     void forgetList() {
         prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("vpn").remove("matches").remove("matchesTime")
-                .remove("listWhen").remove("listFollow").remove("ownWhen").remove("sharedWhen").remove("chosen").remove("bells").remove("guideKey").remove("otherKey").commit();
+                .remove("listWhen").remove("listFollow").remove("ownWhen").remove("chosen").remove("bells").remove("guideKey").remove("otherKey").commit();
         cache.delete();
         GuideDb.get(context).clear();
         GuideDb.other(context).clear();
@@ -151,8 +151,7 @@ final class Store {
     /** Avisos de este dispositivo: los suyos o, si no ha elegido, los que pone el administrador para toda la lista. */
     void setAlerts(JSONObject alerts) {
         String when = alerts.optString("when"), follow = alerts.optString("follow");
-        SharedPreferences.Editor e = prefs.edit().putBoolean("ownWhen", alerts.optBoolean("own"))
-                .putString("sharedWhen", alerts.optString("list", when));
+        SharedPreferences.Editor e = prefs.edit().putBoolean("ownWhen", alerts.optBoolean("own"));
         if (!when.equals(alertTimes()) || !follow.equals(prefs.getString("listFollow", ""))) {
             e.putString("listWhen", when).putString("listFollow", follow).remove("matchesTime");
         }
@@ -161,9 +160,6 @@ final class Store {
 
     /** Si este dispositivo ha elegido cuándo le avisan. */
     boolean ownAlerts() { return prefs.getBoolean("ownWhen", false); }
-
-    /** Lo que tiene puesto la lista, para enseñarlo al volver a ella. */
-    String sharedAlertTimes() { return prefs.getString("sharedWhen", alertTimes()); }
 
     /** Minutos antes u hora del mismo día, separados por comas. */
     String alertTimes() { return prefs.getString("listWhen", "1440,10:00,15"); }
@@ -177,18 +173,30 @@ final class Store {
 
     /** Programas sueltos de los que avisar, marcados con la campana. */
     List<Programme> bells() {
-        List<Programme> out = new ArrayList<>();
+        return saved("bells", o -> {
+            Programme p = new Programme();
+            p.channel = o.getString("channel");
+            p.where = o.getString("where");
+            p.title = o.getString("title");
+            p.start = o.getLong("start");
+            p.stop = o.getLong("stop");
+            return p.stop > System.currentTimeMillis() ? p : null;
+        });
+    }
+
+    private interface Item<T> {
+        /** null si ya no vale. */
+        T read(JSONObject o) throws JSONException;
+    }
+
+    /** Una lista guardada como texto. Si algo no se entiende, vacía. */
+    private <T> List<T> saved(String name, Item<T> reader) {
+        List<T> out = new ArrayList<>();
         try {
-            JSONArray a = new JSONArray(prefs.getString("bells", "[]"));
+            JSONArray a = new JSONArray(prefs.getString(name, "[]"));
             for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                Programme p = new Programme();
-                p.channel = o.getString("channel");
-                p.where = o.getString("where");
-                p.title = o.getString("title");
-                p.start = o.getLong("start");
-                p.stop = o.getLong("stop");
-                if (p.stop > System.currentTimeMillis()) out.add(p);
+                T item = reader.read(a.getJSONObject(i));
+                if (item != null) out.add(item);
             }
         } catch (JSONException e) {
             out.clear();
@@ -217,25 +225,17 @@ final class Store {
     }
 
     List<Match> matches() {
-        List<Match> out = new ArrayList<>();
-        try {
-            JSONArray a = new JSONArray(prefs.getString("matches", "[]"));
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                Match m = new Match(o.getLong("start"), o.getLong("stop"), o.getString("title"), o.getString("follow"));
-                m.where = o.optString("where");
-                m.more = o.optInt("more");
-                JSONArray cs = o.getJSONArray("channels");
-                for (int k = 0; k < cs.length(); k++) {
-                    JSONArray c = cs.getJSONArray(k);
-                    m.channels.add(new Channel(c.getString(0), c.getString(1), c.getString(2), "", ""));
-                }
-                out.add(m);
+        return saved("matches", o -> {
+            Match m = new Match(o.getLong("start"), o.getLong("stop"), o.getString("title"), o.getString("follow"));
+            m.where = o.optString("where");
+            m.more = o.optInt("more");
+            JSONArray cs = o.getJSONArray("channels");
+            for (int k = 0; k < cs.length(); k++) {
+                JSONArray c = cs.getJSONArray(k);
+                m.channels.add(new Channel(c.getString(0), c.getString(1), c.getString(2), "", ""));
             }
-        } catch (JSONException e) {
-            out.clear();
-        }
-        return out;
+            return m;
+        });
     }
 
     /** País y lista para los que vale la programación guardada. */
@@ -309,21 +309,13 @@ final class Store {
 
     /** Próximas jornadas de lo que se sigue que la guía todavía no trae. */
     List<Match> fixtures() {
-        List<Match> out = new ArrayList<>();
-        try {
-            JSONArray a = new JSONArray(prefs.getString("fixtures", "[]"));
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                Match m = new Match(o.getLong("start"), o.getLong("stop"), o.getString("title"), o.getString("follow"));
-                m.note = o.getString("note");
-                m.rough = o.getBoolean("rough");
-                m.games = o.optString("games");
-                if (m.stop > System.currentTimeMillis()) out.add(m);
-            }
-        } catch (JSONException e) {
-            out.clear();
-        }
-        return out;
+        return saved("fixtures", o -> {
+            Match m = new Match(o.getLong("start"), o.getLong("stop"), o.getString("title"), o.getString("follow"));
+            m.note = o.getString("note");
+            m.rough = o.getBoolean("rough");
+            m.games = o.optString("games");
+            return m.stop > System.currentTimeMillis() ? m : null;
+        });
     }
 
     private void saveFixtures(List<Follow> follows, List<Match> known) throws IOException {
