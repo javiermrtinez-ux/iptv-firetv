@@ -17,7 +17,9 @@ public class UpdateReceiver extends BroadcastReceiver {
             return;
         }
         Update.close(); // ya no hay nada instalándose
-        if (status == PackageInstaller.STATUS_SUCCESS || status == PackageInstaller.STATUS_FAILURE_ABORTED) return;
+        if (status == PackageInstaller.STATUS_SUCCESS) return;
+        new Store(c).setUpdatingTo(0);
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return;
         // El motivo, dicho claro: sin él no hay forma de saber qué arreglar
         String why;
         if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) {

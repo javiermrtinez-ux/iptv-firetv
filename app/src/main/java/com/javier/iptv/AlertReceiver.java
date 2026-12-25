@@ -8,6 +8,7 @@ import android.content.Intent;
 public class AlertReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) Update.replaced(c);
         Alerts.schedule(c);
         AdminJob.schedule(c);
     }

@@ -80,6 +80,11 @@ final class Store {
 
     void setNotifiedCode(int code) { prefs.edit().putInt("appNotified", code).apply(); }
 
+    /** La versión que se está instalando desde la app, para decir al volver que ya está; 0 si ninguna. */
+    int updatingTo() { return prefs.getInt("appUpdating", 0); }
+
+    void setUpdatingTo(int code) { prefs.edit().putInt("appUpdating", code).commit(); }
+
     long updateLater() { return prefs.getLong("appLater", 0); }
 
     void setUpdateLater(long time) { prefs.edit().putLong("appLater", time).apply(); }

@@ -60,6 +60,30 @@ final class Update {
         store.setNotifiedCode(store.latestCode());
     }
 
+    /** Android acaba de cambiar la app por la versión nueva: se abre sola donde el sistema deja y, si no, se avisa. */
+    static void replaced(Context c) {
+        if (new Store(c).updatingTo() == 0) return; // instalada a mano: Android ya enseña su botón de abrir
+        try {
+            c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException e) {
+            // Desde Android 10 una app no se puede abrir sola: queda el aviso
+        }
+        if (!opensAlone() && Alerts.supported(c)) Alerts.updated(c, installedName(c));
+    }
+
+    /** Hasta Android 9 la app puede abrirse sola al terminar. */
+    private static boolean opensAlone() { return Build.VERSION.SDK_INT < 29; }
+
+    /** Al abrir la app recién actualizada se dice, para que quede claro que ha terminado. */
+    static void welcome(Activity a) {
+        Store store = new Store(a);
+        int to = store.updatingTo();
+        if (to == 0 || installed(a) < to) return; // nada pendiente, o todavía instalándose
+        store.setUpdatingTo(0);
+        Alerts.clearUpdated(a);
+        Toast.makeText(a, "Mi IPTV actualizada a la versión " + installedName(a), Toast.LENGTH_LONG).show();
+    }
+
     /** Ventana al abrir la app. "Luego" la aplaza un día; en Más sigue estando el botón. */
     static void offer(Activity a) {
         Store store = new Store(a);
@@ -125,9 +149,13 @@ final class Update {
                     if (!message.isEmpty()) Toast.makeText(c, message, Toast.LENGTH_LONG).show();
                 } else if (window.isShowing()) {
                     // Descargada y comprobada: ahora Android pide confirmar y la instala
+                    // y la barra sigue moviéndose: la instalación tarda y no dice por dónde va
                     step.setText("Instalando la versión " + version);
-                    bar.setProgress(bar.getMax());
-                    detail.setText("Confírmalo en la ventana de Android. Al terminar, abre Mi IPTV de nuevo.");
+                    bar.setIndeterminate(true);
+                    detail.setText("Confírmalo en la ventana de Android. Después tarda hasta un minuto: Mi IPTV se cerrará sola y "
+                            + (opensAlone() ? "se abrirá con la versión nueva."
+                            : Alerts.supported(c) ? "te avisará con una notificación cuando esté lista."
+                            : "hay que abrirla de nuevo."));
                     window.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
                 }
             });
@@ -183,13 +211,17 @@ final class Update {
             if (!hex.toString().equals(new Store(c).latestSum())) {
                 throw new Store.UserError("La descarga no está completa. Inténtalo en unos minutos");
             }
+            new Store(c).setUpdatingTo(new Store(c).latestCode());
             // Android escribe el resultado en el intent, por eso tiene que ser modificable
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             session.commit(PendingIntent.getBroadcast(c, id, new Intent(c, UpdateReceiver.class), flags).getIntentSender());
             sent = true;
         } finally {
             http.disconnect();
-            if (!sent) installer.abandonSession(id);
+            if (!sent) {
+                installer.abandonSession(id);
+                new Store(c).setUpdatingTo(0);
+            }
         }
     }
 }

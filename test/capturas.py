@@ -530,7 +530,7 @@ def crash(name):
     find("Deportes Uno HD", 60)
 
 
-def smoke():
+def smoke(folder):
     """En un Android reciente, como el de los móviles de verdad: cada pantalla se abre y un canal se ve.
 
     No repite el recorrido entero: es para cazar lo que cambia de un Android a otro (la 0.3.85 no abría en Android 17)."""
@@ -570,6 +570,7 @@ def smoke():
     time.sleep(4)
     find("Deportes Uno HD")
     crash("6-fallo")
+    update(folder)
 
 
 def players(name, first):
@@ -609,22 +610,41 @@ def update(folder):
         f.write(data)
     with open(os.path.join(folder, "version.json"), "w") as f:
         json.dump({"code": 2, "name": "0.3.2", "sha256": hashlib.sha256(data).hexdigest()}, f)
+    names = {"movil": ("16-version-nueva", "16b-descargando", "17-confirmar-version", "17b-aviso-actualizada"),
+             "tele": ("5-version-nueva", "5b-descargando", "6-confirmar-version", ""),
+             "arranque": ("9-version-nueva", "9b-descargando", "9c-confirmar-version", "9d-aviso-actualizada")}[KIND]
     find("Hay una versión nueva", 60)
-    shot("16-version-nueva" if KIND == "movil" else "5-version-nueva")
+    shot(names[0])
     tap("Actualizar")
     # Mientras baja se ve por dónde va
     find(r"\d+ de \d+ MB", 45)
-    shot("16b-descargando" if KIND == "movil" else "5b-descargando")
+    shot(names[1])
     find("(?i)actualizar|update|instalar|install", 90)
-    shot("17-confirmar-version" if KIND == "movil" else "6-confirmar-version")
+    shot(names[2])
     tap("(?i)actualizar|update|instalar|install")
-    end = time.time() + 60
+    end = time.time() + 90
     while "versionCode=2 " not in adb("shell", "dumpsys package com.javier.iptv").decode():
         if time.time() > end:
             shot("error")
             raise SystemExit("La app no se ha actualizado")
         time.sleep(2)
     print("actualizada a la versión 2", flush=True)
+    if KIND == "tele":
+        return
+    # Android cierra la app al cambiarla y no dice nada: la app avisa de que ya está, y al abrirla el aviso se quita
+    told = lambda: "Mi IPTV actualizada" in adb("shell", "dumpsys notification --noredact").decode(errors="replace")
+    end = time.time() + 30
+    while not told() and time.time() < end:
+        time.sleep(2)
+    adb("shell", "cmd statusbar expand-notifications")
+    time.sleep(2)
+    shot(names[3])
+    adb("shell", "cmd statusbar collapse")
+    assert told(), "al terminar de actualizarse la app no avisa"
+    adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
+    find("Ver TV|Deportes Uno HD", 60)
+    time.sleep(2)
+    assert not told(), "el aviso de actualizada sigue ahí con la app abierta"
 
 
 def main():
@@ -655,7 +675,7 @@ def main():
     time.sleep(1)
     if KIND == "arranque":
         print("Android", adb("shell", "getprop", "ro.build.version.release").decode().strip(), flush=True)
-        smoke()
+        smoke(folder)
         return
 
     if KIND == "tele":
