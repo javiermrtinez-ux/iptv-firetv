@@ -2,39 +2,55 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="16dp">
+    android:padding="@dimen/edge">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Mis partidos"
-            android:textSize="24sp" />
+            style="@style/Title"
+            android:text="Mis partidos" />
+        <TextView
+            android:id="@+id/message"
+            style="@style/Muted"
+            android:layout_marginTop="4dp" />
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp">
-            <Button android:id="@+id/follow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Seguir" />
-            <Button android:id="@+id/refresh" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Actualizar" />
-            <Button android:id="@+id/alerts" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Avisos" />
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="14dp">
+            <Button
+                android:id="@+id/follow" style="@style/Btn.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="0dp"
+                android:text="Seguir" />
+            <Button
+                android:id="@+id/refresh"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:text="Actualizar" />
+            <Button
+                android:id="@+id/alerts"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:text="Avisos" />
         </LinearLayout>
-        <TextView
-            android:id="@+id/message"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="8dp"
-            android:textColor="@color/muted"
-            android:textSize="16sp" />
         <ListView
-            android:id="@+id/matches"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:divider="@null"
-            android:listSelector="@drawable/row" />
+                android:id="@+id/matches"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="@drawable/card"
+                android:clipToPadding="false"
+                android:divider="@color/line"
+                android:dividerHeight="1px"
+                android:drawSelectorOnTop="true"
+                android:listSelector="@drawable/row"
+                android:padding="6dp"
+                android:scrollbarStyle="outsideOverlay" />
     </LinearLayout>
     <ProgressBar
         android:id="@+id/progress"

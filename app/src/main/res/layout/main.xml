@@ -1,39 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
     android:id="@+id/root"
+    android:layout_width="match_parent"
     android:layout_height="match_parent">
 
     <LinearLayout
         android:id="@+id/setup"
-        android:layout_width="600dp"
+        android:layout_width="420dp"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:background="@drawable/card"
         android:orientation="vertical"
+        android:padding="24dp"
         android:visibility="gone">
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/icon" />
         <TextView
             android:id="@+id/setupTitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="24sp" />
+            style="@style/Title"
+            android:layout_marginTop="18dp" />
         <TextView
             android:id="@+id/setupText"
+            style="@style/Muted"
+            android:layout_marginTop="6dp"
+            android:textSize="16sp" />
+        <TextView
+            android:id="@+id/setupCode"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:textColor="@color/muted"
-            android:textSize="16sp" />
-        <Button
-            android:id="@+id/retry"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Reintentar" />
-        <Button
-            android:id="@+id/admin"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Soy el administrador" />
+            android:layout_marginTop="18dp"
+            android:background="@drawable/tile"
+            android:gravity="center"
+            android:letterSpacing="0.25"
+            android:padding="14dp"
+            android:textColor="@color/fg"
+            android:textSize="38sp"
+            android:textStyle="bold" />
+            <Button
+                android:id="@+id/retry" style="@style/Btn.Primary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="Reintentar" />
+            <Button
+                android:id="@+id/admin"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Soy el administrador" />
     </LinearLayout>
 
     <LinearLayout
@@ -43,70 +60,100 @@
         android:orientation="vertical"
         android:visibility="gone">
         <LinearLayout
-            android:id="@+id/header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
-            <EditText
-                android:id="@+id/search"
+            android:gravity="center_vertical">
+            <TextView
+                style="@style/Title"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:hint="Buscar canal"
-                android:imeOptions="actionDone|flagNoExtractUi"
-                android:inputType="text|textNoSuggestions"
-                android:maxLines="1" />
-            <LinearLayout
+                android:maxLines="1"
+                android:text="@string/app_name" />
+            <Button
+                android:id="@+id/country"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content">
-                <Button
-                    android:id="@+id/country"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="País" />
-                <Button
-                    android:id="@+id/matchesButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Partidos" />
-                <Button
-                    android:id="@+id/more"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Más" />
-            </LinearLayout>
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:text="País" />
+            <Button
+                android:id="@+id/matchesButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:text="Partidos" />
+            <Button
+                android:id="@+id/more"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:text="Más" />
         </LinearLayout>
+        <EditText
+            android:id="@+id/search"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/field"
+            android:hint="Buscar canal"
+            android:imeOptions="actionDone|flagNoExtractUi"
+            android:inputType="text|textNoSuggestions"
+            android:maxLines="1"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:textColor="@color/fg"
+            android:textColorHint="@color/muted"
+            android:textSize="16sp" />
+        <HorizontalScrollView
+            android:id="@+id/chipScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:scrollbars="none">
+            <LinearLayout
+                android:id="@+id/chips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </HorizontalScrollView>
+        <TextView
+            android:id="@+id/status"
+            style="@style/Muted"
+            android:layout_marginTop="12dp"
+            android:ellipsize="end"
+            android:maxLines="1" />
         <LinearLayout
-            android:id="@+id/lists"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginTop="8dp"
             android:layout_weight="1"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
+            android:baselineAligned="false">
             <ListView
                 android:id="@+id/groups"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginRight="20dp"
+                android:layout_marginRight="16dp"
                 android:layout_weight="2"
-                android:divider="@null"
-                android:listSelector="@drawable/row" />
+                android:background="@drawable/card"
+                android:clipToPadding="false"
+                android:divider="@color/line"
+                android:dividerHeight="1px"
+                android:drawSelectorOnTop="true"
+                android:listSelector="@drawable/row"
+                android:padding="6dp"
+                android:scrollbarStyle="outsideOverlay" />
             <ListView
                 android:id="@+id/channels"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="3"
-                android:divider="@null"
-                android:listSelector="@drawable/row" />
+                android:background="@drawable/card"
+                android:clipToPadding="false"
+                android:divider="@color/line"
+                android:dividerHeight="1px"
+                android:drawSelectorOnTop="true"
+                android:listSelector="@drawable/row"
+                android:padding="6dp"
+                android:scrollbarStyle="outsideOverlay" />
         </LinearLayout>
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:textColor="@color/muted"
-            android:textSize="14sp" />
     </LinearLayout>
 
     <ProgressBar

@@ -8,7 +8,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -24,7 +23,7 @@ import java.util.Set;
 /** Próximos partidos de lo que se sigue, y selector de torneos y equipos. */
 public class MatchesActivity extends Activity {
     private Store store;
-    private ArrayAdapter<String> adapter;
+    private Rows<Match> adapter;
     private TextView message;
     private View progress;
     private List<Match> matches = new ArrayList<>();
@@ -37,7 +36,19 @@ public class MatchesActivity extends Activity {
         store = new Store(this);
         message = findViewById(R.id.message);
         progress = findViewById(R.id.progress);
-        adapter = new ArrayAdapter<>(this, R.layout.match, new ArrayList<String>());
+        adapter = new Rows<>(this, (m, r) -> {
+            long now = System.currentTimeMillis();
+            boolean live = m.start <= now;
+            r.tile = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(m.start));
+            r.title = m.title;
+            r.detail = Alerts.channels(m);
+            r.badge = live ? "Ahora" : Alerts.sameDay(m.start, now) ? "Hoy"
+                    : new SimpleDateFormat("EEE d", new Locale("es")).format(new Date(m.start));
+            if (live) {
+                r.badgeText = R.color.ok;
+                r.badgeBack = R.color.ok_bg;
+            }
+        });
         ListView list = findViewById(R.id.matches);
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> openMatch(matches.get(i)));
@@ -173,19 +184,11 @@ public class MatchesActivity extends Activity {
     private void show(String error) {
         matches = new ArrayList<>();
         long now = System.currentTimeMillis();
-        SimpleDateFormat day = new SimpleDateFormat("EEE d", new Locale("es"));
-        List<String> rows = new ArrayList<>();
-        for (Match m : store.matches()) {
-            if (m.stop < now) continue;
-            matches.add(m);
-            String when = m.start <= now ? "Ahora" : Alerts.sameDay(m.start, now) ? "Hoy" : day.format(new Date(m.start));
-            rows.add(when + " " + Alerts.line(m));
-        }
-        adapter.clear();
-        adapter.addAll(rows);
+        for (Match m : store.matches()) if (m.stop >= now) matches.add(m);
+        adapter.set(matches);
         message.setText(error != null ? error
                 : store.follows().isEmpty() ? "Pulsa Seguir y elige torneos o equipos"
-                : rows.isEmpty() ? "La guía no trae partidos de lo que sigues en las próximas 48 horas"
+                : matches.isEmpty() ? "La guía no trae partidos de lo que sigues en las próximas 48 horas"
                 : "Según la guía de tu proveedor, próximas 48 horas · " + store.country());
     }
 

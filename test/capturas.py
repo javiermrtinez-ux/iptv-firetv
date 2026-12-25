@@ -1,0 +1,223 @@
+"""Recorre la app en un emulador y guarda una captura de cada pantalla. Todo son datos de ejemplo."""
+import http.server
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "servidor"))
+import mi_iptv
+from cryptography.fernet import Fernet
+
+KIND, OUT = sys.argv[1], sys.argv[2]
+PASSWORD = "ejemplo" + secrets.token_hex(6)
+LIST_URL = "http://10.0.2.2:9000/get.php?username=demo&password=demo"
+CHANNELS = [
+    ("ES | Deportes", ["Deportes Uno HD", "Deportes Dos HD", "Motor Total", "Fútbol 24h"]),
+    ("ES | Generales", ["Canal Uno", "Canal Dos", "Canal Tres HD", "Canal Cuatro"]),
+    ("ES | Cine", ["Cine Estreno", "Cine Clásico", "Series Plus"]),
+    ("ES | Noticias", ["Noticias 24h", "Info Directo"]),
+    ("ES | Infantil", ["Peques TV", "Dibujos HD"]),
+    ("UK | Sports", ["Sports One", "Sports Two"]),
+]
+os.makedirs(OUT, exist_ok=True)
+
+
+class Provider(http.server.BaseHTTPRequestHandler):
+    """Proveedor inventado: lista, guía y una emisión de prueba."""
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path == "/get.php":
+            data = "#EXTM3U\n" + "".join(
+                '#EXTINF:-1 tvg-id="%s" group-title="%s",%s\nhttp://10.0.2.2:9000/live/%d.ts\n' % (n, g, n, i)
+                for g, names in CHANNELS for i, n in enumerate(names))
+        elif path == "/xmltv.php":
+            stamp = lambda h: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(time.time() + h * 3600))
+            games = [(-0.5, "Deportes Uno HD", "Equipo Norte - Equipo Sur"), (3, "Deportes Dos HD", "Atlético Ejemplo - Real Muestra"),
+                     (26, "Fútbol 24h", "Unión Prueba - Deportivo Demo")]
+            data = "<tv>" + "".join(
+                '<programme channel="%s" start="%s" stop="%s"><title>Champions League: %s</title></programme>'
+                % (c, stamp(h), stamp(h + 2), t) for h, c, t in games) + "</tv>"
+        else:
+            with open("/tmp/emision.ts", "rb") as f:
+                data = f.read()
+        data = data if isinstance(data, bytes) else data.encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except OSError:
+            pass
+
+
+def adb(*args):
+    return subprocess.run(["adb", *args], check=True, capture_output=True, timeout=60).stdout
+
+
+def nodes():
+    try:
+        adb("shell", "uiautomator", "dump", "/sdcard/v.xml")
+        return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/v.xml")).iter("node"))
+    except (subprocess.SubprocessError, ET.ParseError):
+        return []
+
+
+def find(text, seconds=40):
+    end = time.time() + seconds
+    while time.time() < end:
+        for n in nodes():
+            if re.fullmatch(text, n.get("text", "")):
+                return n
+        time.sleep(1)
+    shot("error")
+    raise SystemExit("No aparece: " + text)
+
+
+def tap(text, hold=False):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", find(text).get("bounds")))
+    x, y = str((x1 + x2) // 2), str((y1 + y2) // 2)
+    adb("shell", "input", *(("swipe", x, y, x, y, "900") if hold else ("tap", x, y)))
+    time.sleep(1.5)
+
+
+def write(text):
+    adb("shell", "input text '%s'" % text.replace(" ", "%s"))
+    time.sleep(0.5)
+
+
+def back():
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(1.5)
+
+
+def shot(name):
+    with open(os.path.join(OUT, name + ".png"), "wb") as f:
+        f.write(adb("exec-out", "screencap", "-p"))
+    print("captura", name, flush=True)
+
+
+def api(path, body, token=""):
+    req = urllib.request.Request("http://127.0.0.1:8787" + path, json.dumps(body).encode(), {"Authorization": "Bearer " + token})
+    with urllib.request.urlopen(req) as r:
+        return json.load(r)
+
+
+def matches():
+    tap("Partidos")
+    find("¿Qué quieres seguir\\?")
+    if KIND == "movil":
+        shot("11-seguir-deportes")
+    tap("Fútbol · Torneos")
+    tap("Champions League")
+    if KIND == "movil":
+        shot("12-seguir-torneos")
+    tap("Guardar|GUARDAR")
+    tap("Listo|LISTO")
+    find("Ahora")
+    shot("13-partidos" if KIND == "movil" else "3-partidos")
+
+
+def main():
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25",
+                    "-f", "lavfi", "-i", "sine=frequency=300", "-t", "60", "-c:v", "libx264", "-profile:v", "main",
+                    "-pix_fmt", "yuv420p", "-g", "25", "-c:a", "aac", "-f", "mpegts", "/tmp/emision.ts"], check=True)
+    folder = tempfile.mkdtemp()
+    mi_iptv.set_password(folder, PASSWORD)
+    app = mi_iptv.App(folder, Fernet.generate_key())
+    for port, h in ((8787, mi_iptv.handler(app)), (9000, Provider)):
+        threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", port), h).serve_forever, daemon=True).start()
+
+    adb("shell", "settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
+    adb("shell", "settings put secure show_ime_with_hard_keyboard 0")
+    adb("install", "-r", os.path.join(ROOT, "app/build/outputs/apk/debug/app-debug.apk"))
+    adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
+    find("Pendiente de aprobar", 90)
+    time.sleep(1)
+
+    if KIND == "tele":
+        shot("1-pendiente")
+        token = api("/api/login", {"password": PASSWORD})["token"]
+        lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL}, token)
+        api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
+        find("Deportes Uno HD")
+        shot("2-canales")
+        matches()
+        back()
+        tap("Deportes Uno HD")
+        time.sleep(4)
+        shot("4-reproductor")
+        return
+
+    shot("01-pendiente")
+    # Otros dispositivos de ejemplo para que la pantalla de administrador no salga vacía
+    token = api("/api/login", {"password": PASSWORD})["token"]
+    for name in ("Tele del salón", "Fire Stick dormitorio", "Tablet antigua"):
+        api("/api/register", {"name": name})
+    ids = {d["name"]: d["id"] for d in app.state()["devices"]}
+    extra = api("/api/admin/list", {"name": "Lista salón", "url": "http://ejemplo.test/get.php?username=a&password=b"}, token)
+    for name in ("Tele del salón", "Fire Stick dormitorio"):
+        api("/api/admin/device", {"id": ids[name], "status": "approved", "list": extra["lists"][0]["id"]}, token)
+    api("/api/admin/device", {"id": ids["Tablet antigua"], "status": "blocked"}, token)
+
+    tap("Soy el administrador")
+    find("Contraseña")
+    shot("02-entrar-administrador")
+    tap("Contraseña")
+    write(PASSWORD)
+    tap("Entrar|ENTRAR")
+    find("Pendiente")
+    shot("03-administracion")
+    tap("Listas")
+    tap("\\+ Añadir lista")
+    tap("Nombre")
+    write("Lista casa")
+    tap("http://…")
+    write(LIST_URL)
+    shot("04-lista-nueva")
+    tap("Guardar|GUARDAR")
+    find("Listas")
+    tap("Listas")
+    find("Lista casa.*")
+    shot("05-listas")
+    back()
+    tap("Pendiente")
+    shot("06-opciones-dispositivo")
+    tap("Aprobar y asignar lista")
+    shot("07-asignar-lista")
+    tap("Lista casa")
+    find("Lista casa · .*")
+    back()
+    find("Deportes Uno HD")
+    tap("Deportes Dos HD", hold=True)
+    time.sleep(4)
+    shot("08-canales")
+    tap("España")
+    shot("09-pais")
+    back()
+    tap("Más")
+    shot("10-mas")
+    back()
+    matches()
+    tap("Avisos")
+    shot("14-avisos")
+    back()
+    back()
+    tap("Deportes Uno HD")
+    time.sleep(4)
+    shot("15-reproductor")
+
+
+main()

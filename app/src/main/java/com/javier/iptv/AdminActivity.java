@@ -9,7 +9,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -26,7 +25,7 @@ public class AdminActivity extends Activity {
     private interface Done { void run(JSONObject result); }
 
     private Store store;
-    private ArrayAdapter<String> adapter;
+    private Rows<JSONObject> adapter;
     private TextView message;
     private View progress;
     private JSONArray devices = new JSONArray(), lists = new JSONArray();
@@ -42,7 +41,7 @@ public class AdminActivity extends Activity {
         store = new Store(this);
         message = findViewById(R.id.message);
         progress = findViewById(R.id.progress);
-        adapter = new ArrayAdapter<>(this, R.layout.match, new ArrayList<String>());
+        adapter = new Rows<>(this, this::fill);
         ListView list = findViewById(R.id.devices);
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> {
@@ -163,28 +162,37 @@ public class AdminActivity extends Activity {
         if (devices == null) devices = new JSONArray();
         if (lists == null) lists = new JSONArray();
         AdminJob.remember(store, state); // ya los está viendo: no hace falta avisar
-        List<String> rows = new ArrayList<>();
+        List<JSONObject> rows = new ArrayList<>();
         int pending = 0;
         for (int i = 0; i < devices.length(); i++) {
-            JSONObject d = devices.optJSONObject(i);
-            String status = d.optString("status"), detail;
-            if (status.equals("pending")) {
-                pending++;
-                detail = "PENDIENTE · código " + d.optString("code");
-            } else if (status.equals("blocked")) {
-                detail = "Bloqueado";
-            } else {
-                String name = listName(d.optString("list"));
-                detail = name.isEmpty() ? "Sin lista" : "Lista: " + name;
-            }
-            rows.add(d.optString("name") + "\n" + detail + " · visto " + ago(d.optLong("seen")));
+            rows.add(devices.optJSONObject(i));
+            if (rows.get(i).optString("status").equals("pending")) pending++;
         }
-        adapter.setNotifyOnChange(false);
-        adapter.clear();
-        adapter.addAll(rows);
-        adapter.notifyDataSetChanged();
+        adapter.set(rows);
         message.setText(rows.isEmpty() ? "Todavía no hay dispositivos"
                 : pending == 0 ? "Pulsa un dispositivo para cambiarlo" : "Pendientes de aprobar: " + pending);
+    }
+
+    private void fill(JSONObject d, Rows.Row r) {
+        String status = d.optString("status"), list = listName(d.optString("list")), seen = " · visto " + ago(d.optLong("seen"));
+        r.tile = Rows.initials(d.optString("name"));
+        r.title = d.optString("name");
+        if (status.equals("pending")) {
+            r.detail = "Código " + d.optString("code") + seen;
+            r.badge = "Pendiente";
+            r.badgeText = R.color.warn;
+            r.badgeBack = R.color.warn_bg;
+        } else if (status.equals("blocked")) {
+            r.detail = "Sin acceso" + seen;
+            r.badge = "Bloqueado";
+            r.badgeText = R.color.bad;
+            r.badgeBack = R.color.bad_bg;
+        } else {
+            r.detail = (list.isEmpty() ? "Sin lista" : list) + seen;
+            r.badge = "Activo";
+            r.badgeText = R.color.ok;
+            r.badgeBack = R.color.ok_bg;
+        }
     }
 
     private String listName(String id) {

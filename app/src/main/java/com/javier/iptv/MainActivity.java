@@ -10,7 +10,6 @@ import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -33,9 +32,13 @@ public class MainActivity extends Activity {
     private View setup, browser, progress;
     private EditText search;
     private Button countryButton;
-    private TextView status, setupTitle, setupText;
+    private TextView status, setupTitle, setupText, setupCode;
     private ListView groupList, channelList;
-    private ArrayAdapter<String> groupAdapter, channelAdapter;
+    private LinearLayout chips;
+    private Rows<String> groupRows;
+    private Rows<Channel> channelRows;
+    private List<String> groups = new ArrayList<>();
+    private java.util.Map<String, Integer> sizes = new java.util.HashMap<>();
 
     private List<Channel> everything = new ArrayList<>(); // toda la lista
     private List<Channel> all = new ArrayList<>(); // los del país elegido
@@ -57,15 +60,27 @@ public class MainActivity extends Activity {
         progress = findViewById(R.id.progress);
         setupTitle = findViewById(R.id.setupTitle);
         setupText = findViewById(R.id.setupText);
+        setupCode = findViewById(R.id.setupCode);
         search = findViewById(R.id.search);
         status = findViewById(R.id.status);
         groupList = findViewById(R.id.groups);
         channelList = findViewById(R.id.channels);
-        groupAdapter = new ArrayAdapter<>(this, R.layout.row, new ArrayList<String>());
-        channelAdapter = new ArrayAdapter<>(this, R.layout.row, new ArrayList<String>());
+        chips = findViewById(R.id.chips);
+        groupRows = new Rows<>(this, (name, r) -> {
+            r.title = name;
+            r.active = name.equals(group);
+            Integer n = sizes.get(name);
+            if (n != null) r.badge = String.valueOf(n);
+        });
+        channelRows = new Rows<>(this, (c, r) -> {
+            r.tile = Rows.initials(c.name);
+            r.title = c.name;
+            r.detail = c.group;
+            if (favorites.contains(c.key())) r.badge = "★";
+        });
         arrange(getResources().getConfiguration());
-        groupList.setAdapter(groupAdapter);
-        channelList.setAdapter(channelAdapter);
+        groupList.setAdapter(groupRows);
+        channelList.setAdapter(channelRows);
 
         findViewById(R.id.retry).setOnClickListener(v -> sync());
         findViewById(R.id.admin).setOnClickListener(v -> openAdmin());
@@ -78,10 +93,7 @@ public class MainActivity extends Activity {
                     else openAdmin();
                 }).show());
         groupList.setOnItemClickListener((p, v, i, id) -> {
-            group = groupAdapter.getItem(i);
-            search.setText("");
-            refresh();
-            channelList.setSelection(0);
+            chooseGroup(groups.get(i));
             channelList.requestFocus();
         });
         channelList.setOnItemClickListener((p, v, i, id) -> {
@@ -166,8 +178,7 @@ public class MainActivity extends Activity {
         } else if (d.status.equals("blocked")) {
             showSetup("Dispositivo bloqueado", "Habla con el administrador.");
         } else {
-            showSetup("Pendiente de aprobar", "Código de este dispositivo: " + d.code
-                    + "\nCuando el administrador lo apruebe, los canales aparecerán solos.");
+            showSetup("Pendiente de aprobar", "Dale este código al administrador. Cuando lo apruebe, los canales aparecerán solos.", d.code);
         }
     }
 
@@ -177,32 +188,52 @@ public class MainActivity extends Activity {
         arrange(c);
     }
 
-    /** Tele y móvil apaisado: grupos y canales en columnas. Móvil vertical: uno encima del otro. */
+    /** Tele y móvil apaisado: grupos en una columna. Móvil vertical: grupos en una fila de botones. */
     private void arrange(Configuration c) {
         boolean tall = c.orientation == Configuration.ORIENTATION_PORTRAIT;
-        int orientation = tall ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL;
-        int full = LinearLayout.LayoutParams.MATCH_PARENT, wrap = LinearLayout.LayoutParams.WRAP_CONTENT;
         float dp = getResources().getDisplayMetrics().density;
         boolean phone = c.smallestScreenWidthDp < 500;
-        int side = (int) ((phone ? 12 : 40) * dp), edge = (int) ((phone ? 12 : 24) * dp);
+        int side = (int) ((phone ? 16 : 40) * dp), edge = (int) ((phone ? 16 : 24) * dp);
         findViewById(R.id.root).setPadding(side, edge, side, edge);
-        setup.getLayoutParams().width = tall ? full : (int) (600 * dp);
+        setup.getLayoutParams().width = tall ? LinearLayout.LayoutParams.MATCH_PARENT : (int) (420 * dp);
         setup.requestLayout();
-
-        ((LinearLayout) findViewById(R.id.header)).setOrientation(orientation);
-        search.setLayoutParams(tall ? new LinearLayout.LayoutParams(full, wrap)
-                : new LinearLayout.LayoutParams(0, wrap, 1));
-        ((LinearLayout) findViewById(R.id.lists)).setOrientation(orientation);
-        LinearLayout.LayoutParams g = tall ? new LinearLayout.LayoutParams(full, 0, 2)
-                : new LinearLayout.LayoutParams(0, full, 2);
-        if (tall) g.bottomMargin = (int) (12 * dp);
-        else g.rightMargin = (int) (20 * dp);
-        groupList.setLayoutParams(g);
-        channelList.setLayoutParams(tall ? new LinearLayout.LayoutParams(full, 0, 3)
-                : new LinearLayout.LayoutParams(0, full, 3));
+        groupList.setVisibility(tall ? View.GONE : View.VISIBLE);
+        findViewById(R.id.chipScroll).setVisibility(tall ? View.VISIBLE : View.GONE);
     }
 
-    private void showSetup(String title, String text) {
+    private void chooseGroup(String name) {
+        group = name;
+        search.setText(""); // también actualiza la lista
+        channelList.setSelection(0);
+    }
+
+    private void showGroups(java.util.Collection<String> names) {
+        groups = new ArrayList<>(names);
+        groupRows.set(groups);
+        chips.removeAllViews();
+        float dp = getResources().getDisplayMetrics().density;
+        for (String name : groups) {
+            TextView t = new TextView(this);
+            t.setText(name);
+            t.setTextSize(14);
+            t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+            t.setTextColor(getResources().getColorStateList(R.color.chip_text));
+            t.setBackgroundResource(R.drawable.chip);
+            t.setGravity(android.view.Gravity.CENTER);
+            t.setPadding((int) (14 * dp), 0, (int) (14 * dp), 0);
+            t.setFocusable(true);
+            t.setOnClickListener(v -> chooseGroup(name));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (40 * dp));
+            p.rightMargin = (int) (8 * dp);
+            chips.addView(t, p);
+        }
+    }
+
+    private void showSetup(String title, String text) { showSetup(title, text, ""); }
+
+    private void showSetup(String title, String text, String code) {
+        setupCode.setText(code);
+        setupCode.setVisibility(code.isEmpty() ? View.GONE : View.VISIBLE);
         setupTitle.setText(title);
         setupText.setText(text);
         browser.setVisibility(View.GONE);
@@ -303,40 +334,40 @@ public class MainActivity extends Activity {
         names.add(ALL);
         names.addAll(sorted);
         if (!names.contains(group)) group = ALL;
-        groupAdapter.clear();
-        groupAdapter.addAll(names);
+        sizes = new java.util.HashMap<>();
+        for (Channel c : all) {
+            Integer n = sizes.get(c.group);
+            sizes.put(c.group, n == null ? 1 : n + 1);
+        }
+        sizes.put(ALL, all.size());
+        showGroups(names);
         setup.setVisibility(View.GONE);
         browser.setVisibility(View.VISIBLE);
         refresh();
         groupList.requestFocus();
-        groupList.setSelection(groupAdapter.getPosition(group));
+        groupList.setSelection(groups.indexOf(group));
     }
 
     private void refresh() {
         String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         shown = new ArrayList<>();
-        List<String> names = new ArrayList<>();
         for (Channel c : all) {
             boolean fav = favorites.contains(c.key());
             // Al buscar se mira en todos los grupos
             boolean match = !q.isEmpty() ? c.name.toLowerCase(Locale.ROOT).contains(q)
                     : group.equals(ALL) || (group.equals(FAV) ? fav : c.group.equals(group));
-            if (match) {
-                shown.add(c);
-                names.add(fav ? "★ " + c.name : c.name);
-            }
+            if (match) shown.add(c);
         }
-        channelAdapter.setNotifyOnChange(false);
-        channelAdapter.clear();
-        channelAdapter.addAll(names);
-        channelAdapter.notifyDataSetChanged();
+        channelRows.set(shown);
+        groupRows.notifyDataSetChanged();
+        for (int i = 0; i < chips.getChildCount(); i++) chips.getChildAt(i).setActivated(groups.get(i).equals(group));
         status.setText((q.isEmpty() ? group : "Búsqueda") + " · " + shown.size()
-                + " canales · Mantén pulsado un canal para marcarlo como favorito");
+                + (shown.size() == 1 ? " canal" : " canales") + " · Mantén pulsado para favorito");
     }
 
     @Override
     public void onBackPressed() {
-        if (channelList.hasFocus()) {
+        if (channelList.hasFocus() && groupList.getVisibility() == View.VISIBLE) {
             groupList.requestFocus();
         } else {
             super.onBackPressed();
