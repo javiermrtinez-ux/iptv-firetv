@@ -242,7 +242,10 @@ public class MatchesActivity extends Activity {
         message.setText(error != null ? error
                 : store.follows().isEmpty() ? "Pulsa Seguir y elige torneos o equipos"
                 : loading ? "Buscando en la guía de tu proveedor…"
-                : none ? "La guía de tu proveedor no trae partidos de lo que sigues en los próximos 7 días"
+                : none && store.guideCount() > 0 ? "Ningún partido de lo que sigues entre los " + store.guideCount()
+                        + " programas de tu guía, que llega hasta el "
+                        + new SimpleDateFormat("EEEE d", new Locale("es")).format(new Date(store.guideEnd()))
+                : none ? "Pulsa Actualizar para buscar en la guía de tu proveedor"
                 : "Según la guía de tu proveedor, próximos 7 días · " + store.country());
     }
 

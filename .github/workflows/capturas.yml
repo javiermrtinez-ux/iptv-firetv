@@ -4,6 +4,7 @@ on:
   push: { branches: ["v*"] }
   workflow_dispatch:
 permissions: { contents: write }
+concurrency: { group: "capturas-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   capturas:
     runs-on: ubuntu-latest

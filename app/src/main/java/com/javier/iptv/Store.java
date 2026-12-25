@@ -121,6 +121,11 @@ final class Store {
         prefs.edit().putStringSet("sent", keep).apply();
     }
 
+    /** Programas revisados en la última guía, y hasta cuándo llegaba. */
+    long guideCount() { return prefs.getLong("guideCount", 0); }
+
+    long guideEnd() { return prefs.getLong("guideEnd", 0); }
+
     long matchesTime() { return prefs.getLong("matchesTime", 0); }
 
     List<Match> matches() {
@@ -147,6 +152,7 @@ final class Store {
     void refreshMatches() throws IOException {
         Set<String> ids = follows();
         List<Match> found = Collections.emptyList();
+        long[] seen = new long[2];
         if (!ids.isEmpty()) {
             String guide = M3uParser.guideUrl(url());
             if (guide.isEmpty()) throw new UserError("No sé dónde está la guía de esta lista");
@@ -158,7 +164,6 @@ final class Store {
             }
             if (!linked) throw new UserError("Tu proveedor no enlaza los canales con la guía");
             long now = System.currentTimeMillis();
-            int[] seen = new int[1];
             try (Remote r = open(guide)) {
                 found = Guide.find(r.in, mine, Follow.selected(ids), now, now + 7 * 24 * 3600000L, seen);
             }
@@ -177,7 +182,8 @@ final class Store {
         } catch (JSONException e) {
             throw new IOException("JSON");
         }
-        prefs.edit().putString("matches", a.toString()).putLong("matchesTime", System.currentTimeMillis()).apply();
+        prefs.edit().putString("matches", a.toString()).putLong("matchesTime", System.currentTimeMillis())
+                .putLong("guideCount", seen[0]).putLong("guideEnd", seen[1]).apply();
     }
 
     /** Respuesta abierta; al cerrarla se corta la conexión. */
