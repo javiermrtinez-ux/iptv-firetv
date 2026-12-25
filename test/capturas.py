@@ -539,7 +539,7 @@ def smoke():
     find("Deportes Uno HD")
     watch("Deportes Uno HD", "3-canal-en-pequeno")
     time.sleep(12)
-    shot("4-reproductor")
+    tech("4-reproductor")  # a pantalla completa pinta imágenes
     back()
     mini_off()
     tap("Más")
@@ -625,6 +625,8 @@ def main():
     adb("shell", "appops set com.javier.iptv ACTIVATE_VPN allow")
     if KIND == "arranque":  # en los Android nuevos el permiso de avisar se pide con una ventana del sistema
         adb("shell", "pm grant com.javier.iptv android.permission.POST_NOTIFICATIONS || true")
+        # La primera vez que una app se pone a pantalla completa, Android lo explica en una ventana que se queda con Atrás
+        adb("shell", "settings put secure immersive_mode_confirmations confirmed")
     adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
     find("Pendiente de aprobar", 90)
     time.sleep(1)
