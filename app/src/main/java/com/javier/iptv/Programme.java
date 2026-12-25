@@ -20,4 +20,20 @@ public final class Programme {
     String place() { return where + (others.isEmpty() ? "" : " y " + others.size() + " más"); }
 
     String key() { return start + "|" + channel; }
+
+    /**
+     * De lo que queda por acabar en un canal, lo de ahora y lo siguiente. Algunas guías solapan programas:
+     * "después" es lo primero que aún no ha empezado.
+     */
+    static Programme[] nowNext(List<Programme> found, long time) {
+        Programme[] out = new Programme[2];
+        for (Programme p : found) {
+            if (p.start <= time) {
+                if (out[0] == null) out[0] = p;
+            } else if (out[1] == null) {
+                out[1] = p;
+            }
+        }
+        return out;
+    }
 }

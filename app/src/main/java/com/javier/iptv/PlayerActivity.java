@@ -9,6 +9,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.style.RelativeSizeSpan;
 import android.view.Display;
 import android.view.GestureDetector;
 import android.view.KeyEvent;
@@ -46,9 +48,12 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     private View bar;
     private ImageButton playPause;
     private boolean paused, touchingBar;
-    /** El idioma y los subtítulos elegidos para el canal que se está viendo: tras una reconexión se ponen otra vez. */
-    private String wantAudio, wantSubs;
     private AlertDialog choosing;
+    private Store store;
+    /** Lo que echan ahora y después en el canal, para la barra; vacío si la guía no lo tiene. */
+    private String guide = "";
+    /** Si la barra enseña solo el nombre del canal, sin un aviso debajo. */
+    private boolean plain;
     private GestureDetector gestures;
     private int index, retries;
 
@@ -73,6 +78,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
             return;
         }
         setContentView(R.layout.player);
+        store = new Store(this);
         view = findViewById(R.id.player);
         info = findViewById(R.id.info);
         tech = findViewById(R.id.tech);
@@ -198,7 +204,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     private void tune(int step) {
         int n = Store.playing.size();
         index = ((index + step) % n + n) % n;
-        if (step != 0) wantAudio = wantSubs = null; // otro canal, con sus idiomas
+        if (step != 0) guide = "";
         retries = 0;
         freezes = 0;
         waits = reconnections = stalls = 0;
@@ -206,6 +212,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         paused = false;
         last = Store.playing.get(index);
         showInfo(last.name, true);
+        loadGuide();
         play();
     }
 
@@ -225,7 +232,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
      */
     private void watchPicture() {
         handler.postDelayed(watch, 2000);
-        keepTracks();
+        if (player != null) Tracks.keep(player, store);
         long now = SystemClock.elapsedRealtime(), painted = player == null ? 0 : player.frames();
         boolean still = painted == frames;
         frames = painted;
@@ -273,30 +280,27 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         return false;
     }
 
-    /** Las pistas, con nombres que no se repiten: dos en español salen como "Español" y "Español 2". */
-    private List<Playback.Track> tracks(boolean subtitles) {
-        List<Playback.Track> out = new ArrayList<>();
-        if (player == null) return out;
-        for (Playback.Track t : player.tracks(subtitles)) {
-            String name = t.name;
-            for (int n = 2; named(out, name) != null; n++) name = t.name + " " + n;
-            out.add(new Playback.Track(t.id, name, t.on));
-        }
-        return out;
+    /** Lo que echan ahora y después, si la guía tiene el canal: sale en la barra, debajo del nombre. */
+    private void loadGuide() {
+        Channel c = last;
+        new Thread(() -> {
+            Programme[] p = Programme.nowNext(store.around(c.url), System.currentTimeMillis());
+            String now = p[0] == null ? "" : "Ahora · " + p[0].title + " · hasta las " + Times.hour(p[0].stop);
+            String next = p[1] == null ? "" : "Después · " + Times.hour(p[1].start) + " · " + p[1].title;
+            handler.post(() -> {
+                if (player == null || c != last) return;
+                guide = now.isEmpty() || next.isEmpty() ? now + next : now + "\n" + next;
+                if (plain && bar.getVisibility() == View.VISIBLE) info.setText(named(c.name));
+            });
+        }).start();
     }
 
-    private static Playback.Track named(List<Playback.Track> all, String name) {
-        for (Playback.Track t : all) if (t.name.equals(name)) return t;
-        return null;
-    }
-
-    /** Tras una reconexión el canal vuelve con su idioma de siempre: se le pone otra vez el elegido. */
-    private void keepTracks() {
-        for (int kind = 0; kind < 2; kind++) {
-            String want = kind == 0 ? wantAudio : wantSubs;
-            Playback.Track t = want == null ? null : named(tracks(kind == 1), want);
-            if (t != null && !t.on) player.choose(kind == 1, t.id);
-        }
+    /** El nombre del canal y, debajo y más pequeño, lo que echan. */
+    private CharSequence named(String name) {
+        if (guide.isEmpty()) return name;
+        SpannableString s = new SpannableString(name + "\n" + guide);
+        s.setSpan(new RelativeSizeSpan(0.72f), name.length(), s.length(), 0);
+        return s;
     }
 
     /** Idioma del sonido y subtítulos del canal que se ve: con el botón de la barra o, en el mando, con el de menú. */
@@ -304,25 +308,25 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         if (player == null) return;
         List<String> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
-        for (Playback.Track t : tracks(false)) {
+        for (Playback.Track t : Tracks.of(player, false)) {
             labels.add("Sonido: " + t.name + (t.on ? "  ✓" : ""));
             actions.add(() -> {
-                wantAudio = t.name;
+                store.setAudio(t.name);
                 player.choose(false, t.id);
             });
         }
-        List<Playback.Track> subtitles = tracks(true);
+        List<Playback.Track> subtitles = Tracks.of(player, true);
         boolean reading = false;
         for (Playback.Track t : subtitles) reading |= t.on;
         labels.add(subtitles.isEmpty() ? "Subtítulos: este canal no trae" : "Subtítulos: no" + (reading ? "" : "  ✓"));
         actions.add(() -> {
-            wantSubs = null;
+            store.setSubtitles("");
             player.choose(true, -1);
         });
         for (Playback.Track t : subtitles) {
             labels.add("Subtítulos: " + t.name + (t.on ? "  ✓" : ""));
             actions.add(() -> {
-                wantSubs = t.name;
+                store.setSubtitles(t.name);
                 player.choose(true, t.id);
             });
         }
@@ -330,7 +334,9 @@ public class PlayerActivity extends Activity implements Playback.Listener {
                 .setItems(labels.toArray(new String[0]), (d, n) -> {
                     if (player == null) return;
                     actions.get(n).run();
-                    showInfo(Store.playing.get(index).name + "\n" + labels.get(n).replace("  ✓", ""), true);
+                    // Se recuerda: los demás canales que traigan ese idioma o esos subtítulos salen igual
+                    showInfo(Store.playing.get(index).name + "\n" + labels.get(n).replace("  ✓", "")
+                            + (subtitles.isEmpty() && n == labels.size() - 1 ? "" : "\nTambién en los demás canales"), true);
                 }).show();
     }
 
@@ -381,13 +387,14 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     }
 
     private void showInfo(String text, boolean autoHide) {
-        info.setText(text);
+        plain = text.indexOf('\n') < 0;
+        info.setText(plain ? named(text) : text);
         bar.setVisibility(View.VISIBLE);
         boolean stopped = paused || failed();
         playPause.setImageResource(stopped ? R.drawable.ic_play : R.drawable.ic_pause);
         playPause.setContentDescription(stopped ? "Reproducir" : "Pausar");
         handler.removeCallbacks(hideInfo);
-        if (autoHide) handler.postDelayed(hideInfo, 4000);
+        if (autoHide) handler.postDelayed(hideInfo, plain && !guide.isEmpty() ? 7000 : 4000); // con más que leer, más rato
     }
 
     @Override

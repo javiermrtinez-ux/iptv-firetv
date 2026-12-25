@@ -35,6 +35,8 @@ final class Store {
     private final String openGuide, calendar, ownCalendar;
     private final Context context;
     private static final Object DOWNLOAD = new Object();
+    /** La búsqueda de partidos va de una en una: si dos se cruzan, la que empezó antes no pisa a la que ya ve lo recién seguido. */
+    private static final Object MATCHES = new Object();
     static final String ALL_COUNTRIES = "Todos los países";
     /** El país cuya guía se guarda sola una vez al día; la de los demás se descarga cuando se pide. */
     static final String HOME = "España";
@@ -91,6 +93,16 @@ final class Store {
     void setUpdateAsked(long time) { prefs.edit().putLong("appAsked", time).commit(); }
 
     long updateLater() { return prefs.getLong("appLater", 0); }
+
+    /** El idioma del sonido elegido en el reproductor ("Inglés"), para los canales que lo traigan; vacío si ninguno. */
+    String audio() { return prefs.getString("audio", ""); }
+
+    void setAudio(String name) { prefs.edit().putString("audio", name).apply(); }
+
+    /** Los subtítulos elegidos, igual; vacío si no se quieren. */
+    String subtitles() { return prefs.getString("subtitles", ""); }
+
+    void setSubtitles(String name) { prefs.edit().putString("subtitles", name).apply(); }
 
     void setUpdateLater(long time) { prefs.edit().putLong("appLater", time).apply(); }
 
@@ -389,14 +401,16 @@ final class Store {
     }
 
     private void findMatches() throws IOException {
-        List<Match> found = Collections.emptyList();
-        List<Follow> follows = Follow.selected(allFollows());
-        if (!follows.isEmpty()) {
-            GuideDb db = ready(true) ? GuideDb.get(context) : guide();
-            found = Guide.matches(db.live(), db.links(), follows, System.currentTimeMillis());
+        synchronized (MATCHES) {
+            List<Match> found = Collections.emptyList();
+            List<Follow> follows = Follow.selected(allFollows());
+            if (!follows.isEmpty()) {
+                GuideDb db = ready(true) ? GuideDb.get(context) : guide();
+                found = Guide.matches(db.live(), db.links(), follows, System.currentTimeMillis());
+            }
+            saveFixtures(follows, found);
+            saveMatches(found);
         }
-        saveFixtures(follows, found);
-        saveMatches(found);
     }
 
     /** Canales de la guía enlazados a mano con uno de la lista, los dos por su nombre reducido. */

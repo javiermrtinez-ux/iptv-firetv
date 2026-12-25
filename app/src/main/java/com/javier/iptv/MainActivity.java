@@ -117,13 +117,12 @@ public class MainActivity extends Activity {
         countryButton = findViewById(R.id.country);
         countryButton.setOnClickListener(v -> chooseCountry());
         findViewById(R.id.guideButton).setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
+        findViewById(R.id.searchButton).setOnClickListener(v -> toggleSearch());
         findViewById(R.id.more).setOnClickListener(v -> {
             // Administración y lo suyo solo le salen a quien ya ha entrado como administrador en este dispositivo
             boolean admin = !store.adminToken().isEmpty();
             List<String> options = new ArrayList<>();
             List<Runnable> actions = new ArrayList<>();
-            options.add(search.getVisibility() == View.VISIBLE ? "Cerrar la búsqueda" : "Buscar canal");
-            actions.add(this::toggleSearch);
             options.add("Actualizar lista");
             actions.add(() -> load(store.url(), false));
             options.add("Reproductor: " + Store.PLAYERS[store.player()]);

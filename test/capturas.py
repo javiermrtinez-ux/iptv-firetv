@@ -577,7 +577,7 @@ def smoke(folder):
     update(folder)
 
 
-def players(name, first):
+def players(name, first, language):
     """Los otros dos reproductores se eligen en Más y el canal se ve con cada uno: tienen que pintar imágenes."""
     now = first
     for label, option in (("normal", "Normal"), ("VLC", r"VLC \(si la imagen.*"), ("VLC por software", "VLC por software.*")):
@@ -593,17 +593,37 @@ def players(name, first):
         watch("Deportes Uno HD")
         time.sleep(12)
         tech(name + "-" + label.lower().replace(" ", "-"), label)
-        tracks(name + "-" + label.lower().replace(" ", "-") + "-idiomas")
+        language = tracks(name + "-" + label.lower().replace(" ", "-") + "-idiomas", language)
         back()
         now = label
 
 
-def tracks(name):
-    """En el reproductor, el botón de menú enseña los idiomas del canal y sus subtítulos, y se cambia de uno a otro."""
+def now_next(name):
+    """A pantalla completa, la barra del canal dice también qué echan ahora y después."""
+    line = r"(?s)Deportes Uno HD\nAhora · .+ · hasta las \d{1,2}:\d{2}.*"
+    for attempt in range(3):
+        # En la tele, OK enseña la barra; en el móvil, un toque (la primera tecla solo saca la pantalla del modo táctil)
+        adb("shell", "input keyevent 23" if KIND == "tele" else "input tap 900 300")
+        end = time.time() + 6
+        while time.time() < end:
+            if any(re.fullmatch(line, n.get("text") or "") for n in nodes()):
+                shot(name)
+                time.sleep(8)  # hasta que la barra se quita: con ella a la vista, otro OK sería una pausa
+                return
+        time.sleep(3)
+    shot("error")
+    raise SystemExit("La barra del canal no dice qué echan")
+
+
+def tracks(name, expected=None):
+    """En el reproductor, el botón de menú enseña los idiomas del canal y sus subtítulos, y se cambia de uno a otro.
+
+    Lo elegido se recuerda: expected es lo que se eligió la vez anterior, con otro reproductor. Devuelve lo elegido ahora."""
     on = r"Sonido: (Español|Inglés)  ✓"
     adb("shell", "input keyevent 82")
     find("Sonido y subtítulos")
     now = find(on).get("text")
+    assert expected is None or now == expected + "  ✓", "no ha recordado el idioma: " + now
     find("Subtítulos: este canal no trae")
     shot(name)
     other = "Sonido: Inglés" if "Español" in now else "Sonido: Español"
@@ -618,6 +638,7 @@ def tracks(name):
         assert time.time() < end, "el canal no ha cambiado de idioma"
         back()
     back()
+    return other
 
 
 def pause(name):
@@ -771,11 +792,12 @@ def main():
         watch("Deportes Uno HD", "3b-mini")
         time.sleep(12)
         shot("4-reproductor")
+        now_next("4a-reproductor-ahora")
         tech("4b-reproductor-datos", "VLC")  # en la tele, de entrada, VLC
-        tracks("4b-reproductor-idiomas")
+        language = tracks("4b-reproductor-idiomas")
         pause("4-reproductor-pausa")
         back()
-        players("4c-reproductor", "VLC")
+        players("4c-reproductor", "VLC", language)
         mini_off()
         crash("4d-fallo")
         update(folder)
@@ -888,15 +910,13 @@ def main():
     assert sum(1 for n in nodes() if n.get("text") == "★") == 2, "favoritos"
     logos()
     shot("08-canales")
-    # El buscador se abre desde el menú y, al cerrarlo desde ahí, se vacía
-    tap("Más")
+    # La lupa abre el buscador y, al pulsarla otra vez, lo cierra y lo vacía
     tap("Buscar canal")
     time.sleep(1)
     write("motor")
     find(r"Búsqueda · 1 canal.*")
     shot("08c-buscar")
-    tap("Más")
-    tap("Cerrar la búsqueda")
+    tap("Buscar canal")
     find(r"16 canales.*")
     vpn("08b-vpn-conectada")
     tap("España")
@@ -918,11 +938,12 @@ def main():
     watch("Deportes Uno HD", "14b-mini")
     time.sleep(12)
     shot("15-reproductor")
+    now_next("15a-reproductor-ahora")
     tech("15b-reproductor-datos")
-    tracks("15b-reproductor-idiomas")
+    language = tracks("15b-reproductor-idiomas")
     pause("15-reproductor-pausa")
     back()
-    players("15c-reproductor", "normal")
+    players("15c-reproductor", "normal", language)
     mini_off()
     crash("15d-fallo")
     update(folder)

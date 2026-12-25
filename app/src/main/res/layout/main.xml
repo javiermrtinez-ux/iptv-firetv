@@ -82,6 +82,16 @@
                 android:layout_width="0dp"
                 android:layout_height="1dp"
                 android:layout_weight="1" />
+            <!-- La lupa despliega el buscador de canales y, al pulsarla otra vez, lo cierra y lo vacía -->
+            <ImageButton
+                android:id="@+id/searchButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginRight="6dp"
+                android:background="@drawable/btn"
+                android:contentDescription="Buscar canal"
+                android:src="@drawable/ic_search"
+                android:tint="@color/fg" />
             <Button
                 android:id="@+id/country"
                 android:layout_width="wrap_content"
@@ -97,7 +107,7 @@
                 android:paddingLeft="@dimen/header_button"
                 android:paddingRight="@dimen/header_button"
                 android:text="Guía" />
-            <!-- El menú: buscar canal, actualizar la lista, reproductor, aspecto y lo del administrador -->
+            <!-- El menú: actualizar la lista, reproductor, aspecto y lo del administrador -->
             <ImageButton
                 android:id="@+id/more"
                 android:layout_width="44dp"

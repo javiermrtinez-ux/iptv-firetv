@@ -134,16 +134,8 @@ final class MiniPlayer implements Playback.Listener {
     }
 
     private void paint(Channel c, List<Programme> found) {
-        // Algunas guías solapan programas: "después" es lo primero que aún no ha empezado
-        Programme first = null, second = null;
-        long time = System.currentTimeMillis();
-        for (Programme p : found) {
-            if (p.start <= time) {
-                if (first == null) first = p;
-            } else if (second == null) {
-                second = p;
-            }
-        }
+        Programme[] both = Programme.nowNext(found, System.currentTimeMillis());
+        Programme first = both[0], second = both[1];
         now.setText(first == null ? c.group : "Ahora · " + first.title + " · hasta las " + Times.hour(first.stop));
         next.setText(second == null ? "" : "Después · " + Times.hour(second.start) + " · " + second.title);
         next.setVisibility(second == null ? View.GONE : View.VISIBLE);
@@ -161,6 +153,15 @@ final class MiniPlayer implements Playback.Listener {
     public void onReady() {
         retries = 0;
         state.setText("En directo");
+        // El idioma elegido en el reproductor vale también aquí; las pistas pueden tardar un momento en saberse
+        tracks.run();
+        handler.postDelayed(tracks, 3000);
+    }
+
+    private final Runnable tracks = this::keepTracks;
+
+    private void keepTracks() {
+        if (player != null) Tracks.keep(player, store);
     }
 
     @Override public void onWaiting() {}
