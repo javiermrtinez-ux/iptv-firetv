@@ -97,10 +97,10 @@ final class Update {
         Store store = new Store(a);
         long asked = store.updateAsked();
         if (asked != 0) {
-            // Se fue a los ajustes a dar el permiso de instalar: si lo ha dado, no hay que pulsar Actualizar otra vez
-            boolean allowed = Build.VERSION.SDK_INT < 26 || a.getPackageManager().canRequestPackageInstalls();
-            if (allowed || System.currentTimeMillis() - asked > ASKED) store.setUpdateAsked(0);
-            if (allowed && System.currentTimeMillis() - asked <= ASKED && available(a)) start(a);
+            // Vuelve de los ajustes, de dar el permiso de instalar: sigue sola, sin pulsar Actualizar otra vez. Si no lo
+            // ha dado, se sigue igual y es Android quien lo pide al instalar (desde Android 17 pregunta cada vez).
+            store.setUpdateAsked(0);
+            if (System.currentTimeMillis() - asked <= ASKED && available(a)) start(a, true);
         } else if (pending != null) {
             Intent ask = pending;
             pending = null;
@@ -178,11 +178,15 @@ final class Update {
                 .show();
     }
 
-    static void start(Activity a) {
+    static void start(Activity a) { start(a, false); }
+
+    /** asked: ya se le ha mandado a los ajustes a dar el permiso de instalar; no se le manda otra vez. */
+    private static void start(Activity a, boolean asked) {
         if (busy) return;
-        if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
+        if (!asked && Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(a).setTitle("Permiso para actualizar")
-                    .setMessage("Solo hace falta una vez: activa Mi IPTV en la pantalla siguiente y vuelve atrás.")
+                    .setMessage("En la pantalla siguiente, permite a Mi IPTV instalar aplicaciones y vuelve atrás: "
+                            + "la descarga empezará sola.")
                     .setPositiveButton("Continuar", (d, i) -> askPermission(a))
                     .setNegativeButton("Cancelar", null).show();
             return;

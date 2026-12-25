@@ -645,17 +645,27 @@ def update(folder):
     tap("Actualizar")
     if KIND == "arranque":
         # Recién instalada, Android pide antes el permiso de instalar: al volver de darlo la actualización sigue sola
+        # y si no lo da (en Android 17 puede dejarlo en "preguntar cada vez"), sigue igual y lo pide Android al instalar
         find("Permiso para actualizar")
         tap("(?i)continuar")
-        tap("(?i)allow from this source|permitir desde esta fuente")
+        find("(?i)always allow|allow from this source")
         shot("9a-permiso")
         back()
     # Mientras baja se ve por dónde va
     find(r"\d+ de \d+ MB", 45)
     shot(names[1])
-    find("(?i)actualizar|update|instalar|install", 90)
+    confirm = "(?i)actualizar|update|instalar|install"
+    first = find(confirm + "|only this time|settings", 90)
+    if not re.fullmatch(confirm, first.get("text") or ""):
+        # Sin el permiso dado, Android lo pide aquí mismo antes de confirmar
+        shot(names[2] + "-permiso")
+        tap("(?i)only this time|settings")
+        if (first.get("text") or "").lower() == "settings":  # hasta Android 16 manda a los ajustes
+            tap("(?i)allow from this source")
+            back()
+    find(confirm, 60)
     shot(names[2])
-    tap("(?i)actualizar|update|instalar|install")
+    tap(confirm)
     shot(names[3])  # mientras Android instala, la ventana de la app lo dice y su barra sigue moviéndose
     # y no vuelve a ofrecer la versión: pulsar ahí "Actualizar" tiraba la instalación en marcha y empezaba de cero
     assert not any(n.get("text") == "Hay una versión nueva" for n in nodes()), "ofrece la versión otra vez mientras se instala"
