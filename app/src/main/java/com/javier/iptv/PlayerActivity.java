@@ -141,10 +141,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
         return touchingBar ? super.dispatchTouchEvent(e) : gestures.onTouchEvent(e);
     }
 
+    /** Ya no lo intenta más por su cuenta. */
+    private boolean failed() { return retries > MAX_RETRIES; }
+
     /** Toque en la pantalla. */
     private void confirm() {
         if (player == null) return;
-        if (player.getPlaybackState() == Player.STATE_IDLE) tune(0);
+        if (failed()) tune(0);
         else if (bar.getVisibility() == View.VISIBLE && !paused) hideInfo.run();
         else showInfo(Store.playing.get(index).name, true);
     }
@@ -152,7 +155,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** En directo, seguir después de una pausa es volver a conectar. */
     private void toggle() {
         if (player == null) return;
-        if (paused || player.getPlaybackState() == Player.STATE_IDLE) {
+        if (paused || failed()) {
             tune(0);
             return;
         }
@@ -217,7 +220,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void showInfo(String text, boolean autoHide) {
         info.setText(text);
         bar.setVisibility(View.VISIBLE);
-        boolean stopped = paused || retries > MAX_RETRIES;
+        boolean stopped = paused || failed();
         playPause.setImageResource(stopped ? R.drawable.ic_play : R.drawable.ic_pause);
         playPause.setContentDescription(stopped ? "Reproducir" : "Pausar");
         handler.removeCallbacks(hideInfo);
