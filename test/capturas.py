@@ -161,7 +161,6 @@ def update(folder):
         json.dump({"code": 2, "name": "0.3.2", "sha256": hashlib.sha256(data).hexdigest()}, f)
     find("Hay una versión nueva", 60)
     shot("16-version-nueva" if KIND == "movil" else "5-version-nueva")
-    adb("shell", "appops set com.javier.iptv REQUEST_INSTALL_PACKAGES allow")
     tap("Actualizar")
     find("(?i)actualizar|update|instalar|install", 60)
     shot("17-confirmar-version" if KIND == "movil" else "6-confirmar-version")
@@ -188,6 +187,8 @@ def main():
     adb("shell", "settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
     adb("shell", "settings put secure show_ime_with_hard_keyboard 0")
     adb("install", "-r", "/tmp/iptv-1.apk")
+    # Cambiar este permiso cierra la app, por eso va antes de abrirla
+    adb("shell", "appops set com.javier.iptv REQUEST_INSTALL_PACKAGES allow")
     adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
     find("Pendiente de aprobar", 90)
     time.sleep(1)
