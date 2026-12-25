@@ -3,6 +3,7 @@ package com.javier.iptv;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Application;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,7 +19,22 @@ public class App extends Application implements Application.ActivityLifecycleCal
     @Override
     public void onCreate() {
         super.onCreate();
+        // El motor de la VPN corre en un proceso aparte, que también pasa por aquí
+        if (process().endsWith(":openvpn")) {
+            if (Build.VERSION.SDK_INT >= 24) de.blinkt.openvpn.core.Engine.start(this);
+            return;
+        }
         if (Ui.tv(this)) registerActivityLifecycleCallbacks(this);
+    }
+
+    private static String process() {
+        if (Build.VERSION.SDK_INT >= 28) return getProcessName();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/self/cmdline"))) {
+            String line = r.readLine();
+            return line == null ? "" : line.trim().replace("\u0000", "");
+        } catch (java.io.IOException e) {
+            return "";
+        }
     }
 
     private void tick() {

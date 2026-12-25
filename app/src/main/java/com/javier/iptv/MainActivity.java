@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable e) { refresh(); }
         });
 
-        findViewById(R.id.vpnButton).setOnClickListener(v -> Vpn.toggle());
+        findViewById(R.id.vpnButton).setOnClickListener(v -> Vpn.toggle(this));
         Alerts.schedule(this);
         AdminJob.schedule(this);
         if (store.url().isEmpty()) showSetup("Conectando…", "Un momento");
@@ -185,8 +185,14 @@ public class MainActivity extends Activity {
 
     /** Punto y texto arriba a la izquierda, y botón junto al buscador. Solo si el administrador ha puesto una VPN. */
     private void showVpn() {
-        int shown = Vpn.ready(this) && !store.vpn().isEmpty() ? View.VISIBLE : View.GONE;
+        boolean has = Vpn.ready(this) && !store.vpn().isEmpty();
+        if (has) Vpn.listen(this);
+        int shown = has ? View.VISIBLE : View.GONE;
         boolean on = Vpn.state == Vpn.ON, off = Vpn.state == Vpn.OFF;
+        if (!Vpn.problem.isEmpty()) {
+            toast(Vpn.problem);
+            Vpn.problem = "";
+        }
         View dot = findViewById(R.id.vpnDot);
         TextView text = findViewById(R.id.vpnText);
         android.widget.Button button = findViewById(R.id.vpnButton);
@@ -198,6 +204,12 @@ public class MainActivity extends Activity {
         button.setText(on ? "Desconectar" : off ? "Conectar VPN" : "Cancelar");
         button.setBackgroundResource(off ? R.drawable.btn_primary : R.drawable.btn);
         button.setTextColor(getResources().getColor(off ? R.color.on_fg : R.color.fg));
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == Vpn.CONSENT) Vpn.consent(this, result == RESULT_OK);
     }
 
     private void openAdmin() { startActivity(new Intent(this, AdminActivity.class)); }

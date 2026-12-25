@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- El motor de la VPN pide Android 7; en los anteriores la app funciona sin VPN -->
+    <uses-sdk tools:overrideLibrary="de.blinkt.openvpn" />
+    <!-- Permisos de la app original de OpenVPN que aquí no hacen falta -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" tools:node="remove" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -16,7 +23,9 @@
         android:label="@string/app_name"
         android:largeHeap="true"
         android:theme="@style/AppTheme"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="true"
+        tools:remove="android:roundIcon,android:appCategory"
+        tools:replace="android:name,android:allowBackup,android:icon,android:label,android:theme">
         <activity
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
@@ -27,6 +36,27 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- La notificación de la VPN abre la app: el motor busca esta actividad por su nombre -->
+        <activity-alias
+            android:name="com.javier.iptv.activities.MainActivity"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+        <!-- Del motor de la VPN solo se usan el servicio y su estado; lo demás era para otras apps -->
+        <activity android:name="de.blinkt.openvpn.activities.NotImplemented" tools:node="remove" />
+        <activity-alias android:name="de.blinkt.openvpn.activities.Req" tools:node="remove" />
+        <activity-alias android:name="de.blinkt.openvpn.activities.LogWindow" tools:node="remove" />
+        <meta-data android:name="android.content.APP_RESTRICTIONS" tools:node="remove" />
+        <service android:name="de.blinkt.openvpn.api.ExternalOpenVPNService" tools:node="remove" />
+        <activity android:name="de.blinkt.openvpn.api.GrantPermissionsActivity" tools:node="remove" />
+        <activity android:name="de.blinkt.openvpn.api.ConfirmDialog" tools:node="remove" />
+        <receiver android:name="de.blinkt.openvpn.OnBootReceiver" tools:node="remove" />
+        <activity android:name="de.blinkt.openvpn.LaunchVPN" tools:node="remove" />
+        <activity android:name="de.blinkt.openvpn.api.RemoteAction" tools:node="remove" />
+        <activity-alias android:name="de.blinkt.openvpn.api.SetDefaultVPN" tools:node="remove" />
+        <activity-alias android:name="de.blinkt.openvpn.api.ResumeVPN" tools:node="remove" />
+        <activity-alias android:name="de.blinkt.openvpn.api.PauseVPN" tools:node="remove" />
+        <activity-alias android:name="de.blinkt.openvpn.api.DisconnectVPN" tools:node="remove" />
+        <activity-alias android:name="de.blinkt.openvpn.api.ConnectVPN" tools:node="remove" />
         <activity
             android:name=".PlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"

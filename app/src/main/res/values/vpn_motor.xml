@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos del motor de OpenVPN que se ven en su notificación, en español. Sustituyen a los suyos por llevar el mismo nombre. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="notification_title">VPN de %s</string>
+    <string name="notification_title_notconnect">VPN desconectada</string>
+    <string name="cancel_connection">Desconectar</string>
+    <string name="reconnect">Reconectar</string>
+    <string name="pauseVPN">Pausar la VPN</string>
+    <string name="resumevpn">Reanudar la VPN</string>
+    <string name="building_configuration">Preparando la conexión…</string>
+    <string name="state_connecting">Conectando</string>
+    <string name="state_wait">Esperando al servidor</string>
+    <string name="state_auth">Comprobando usuario y contraseña</string>
+    <string name="state_get_config">Recibiendo la configuración</string>
+    <string name="state_assign_ip">Asignando dirección</string>
+    <string name="state_add_routes">Añadiendo rutas</string>
+    <string name="state_connected">Conectada</string>
+    <string name="state_disconnected">Desconectada</string>
+    <string name="state_reconnecting">Reconectando</string>
+    <string name="state_exiting">Cerrando</string>
+    <string name="state_resolve">Buscando el servidor</string>
+    <string name="state_tcp_connect">Conectando</string>
+    <string name="state_auth_pending">Esperando la comprobación</string>
+    <string name="state_nonetwork">Esperando a tener conexión</string>
+    <string name="state_screenoff">VPN en pausa con la pantalla apagada</string>
+    <string name="state_userpause">VPN en pausa</string>
+    <string name="state_noprocess">Sin conectar</string>
+    <string name="state_auth_failed">Usuario o contraseña de la VPN incorrectos</string>
+    <string name="state_waitconnectretry">Esperando %ss para volver a intentarlo</string>
+    <string name="state_user_vpn_permission">Esperando tu permiso para usar la VPN</string>
+    <string name="state_user_vpn_password">Falta la contraseña de la VPN</string>
+</resources>

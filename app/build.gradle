@@ -1,4 +1,14 @@
 plugins { id 'com.android.application' }
+
+// Motor de la VPN: ics-openvpn 0.7.69 (GPLv2) compilado en la rama motor-vpn de este repositorio
+def motor = file('libs/openvpn.aar')
+def motorSum = 'f197558bf08a2a378d9844e13d18a2e73fbf07b97ed28ccd6c1ffac2a0441e76'
+def sum = { f -> java.security.MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+if (!motor.exists() || sum(motor) != motorSum) {
+    motor.parentFile.mkdirs()
+    new URL('https://github.com/javiermrtinez-ux/iptv-firetv/releases/download/motor-vpn-0.7.69/openvpn.aar').withInputStream { i -> motor.withOutputStream { it << i } }
+    if (sum(motor) != motorSum) throw new GradleException('El motor de la VPN descargado no es el esperado')
+}
 android {
     namespace 'com.javier.iptv'
     compileSdk 34
@@ -15,8 +25,8 @@ android {
         // Calendario de las ligas (openfootball, dominio público), para las jornadas que la guía aún no trae
         resValue 'string', 'calendar', project.findProperty('calendario') ?: 'https://raw.githubusercontent.com/openfootball/football.json/master/'
         resValue 'string', 'own_calendar', project.findProperty('calendarioPropio') ?: 'https://raw.githubusercontent.com/javiermrtinez-ux/iptv-firetv/main/calendario/'
-        // Se activa cuando el motor de la VPN esté integrado; las capturas lo simulan
-        resValue 'bool', 'vpn_demo', project.findProperty('vpnDemo') ?: 'false'
+        // Móviles y Fire TV son ARM; los emuladores de las pruebas, x86
+        ndk { abiFilters(*((project.findProperty('abis') ?: 'armeabi-v7a,arm64-v8a').split(','))) }
     }
     // En GitHub Actions, la firma fija del secreto FIRMA; en local, la de depuración de cada equipo
     if (System.getenv('MI_IPTV_FIRMA')) {
@@ -28,6 +38,8 @@ android {
             keyPassword 'mi-iptv'
         }
     }
+    // El motor arranca OpenVPN como un programa, y para eso sus bibliotecas tienen que estar en disco
+    packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -38,4 +50,6 @@ dependencies {
     implementation "androidx.media3:media3-exoplayer:$media3"
     implementation "androidx.media3:media3-exoplayer-hls:$media3"
     implementation "androidx.media3:media3-ui:$media3"
+    implementation files(motor)
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.5.0' // lo usa el motor
 }

@@ -21,7 +21,7 @@ from cryptography.fernet import Fernet
 KIND, OUT = sys.argv[1], sys.argv[2]
 PASSWORD = "ejemplo" + secrets.token_hex(6)
 LIST_URL = "http://10.0.2.2:9000/get.php?username=demo&password=demo"
-VPN = "client\nremote vpn.ejemplo.test 1194\n"
+VPN = ""  # la prepara vpn_server()
 CHANNELS = [
     ("ES | Deportes", ["Deportes Uno HD", "Deportes Dos HD", "Motor Total", "Fútbol 24h", "Ajeno Sport 3"]),
     ("ES | Generales", ["Canal Uno", "Canal Dos", "Canal Tres HD", "Canal Cuatro"]),
@@ -73,6 +73,87 @@ def guide():
                     show("g%d" % i, at, end, titles[k % 4], category)
                 at, k = stop if at == start else end, k + 1
     return "<tv>" + "".join(names) + "".join(shows) + "</tv>"
+
+
+def vpn_server():
+    """Servidor OpenVPN de verdad en esta máquina, que el emulador ve como 10.0.2.2. Devuelve el .ovpn del cliente."""
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    def pem(key):
+        return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+
+    def cert(name, key, issuer, signer, usage=None):
+        now = datetime.datetime.now(datetime.timezone.utc)
+        b = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
+             .issuer_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, issuer)])).public_key(key.public_key())
+             .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
+             .not_valid_after(now + datetime.timedelta(days=30))
+             .add_extension(x509.BasicConstraints(ca=usage is None, path_length=None), critical=True))
+        if usage is None:
+            b = b.add_extension(x509.KeyUsage(True, False, False, False, False, True, True, False, False), critical=True)
+        else:
+            b = (b.add_extension(x509.KeyUsage(True, False, True, False, True, False, False, False, False), critical=True)
+                 .add_extension(x509.ExtendedKeyUsage([usage]), critical=False))
+        return b.sign(signer, hashes.SHA256()).public_bytes(serialization.Encoding.PEM).decode()
+
+    ca, server, client = (ec.generate_private_key(ec.SECP256R1()) for _ in range(3))
+    ca_pem = cert("Prueba Mi IPTV", ca, "Prueba Mi IPTV", ca)
+    folder = "/tmp/vpn"
+    os.makedirs(folder, exist_ok=True)
+    files = {"ca.crt": ca_pem, "server.crt": cert("servidor", server, "Prueba Mi IPTV", ca, ExtendedKeyUsageOID.SERVER_AUTH),
+             "server.key": pem(server),
+             "check.sh": '#!/bin/sh\n[ "$(sed -n 1p "$1")" = demo ] && [ "$(sed -n 2p "$1")" = clave-demo ]\n',
+             "server.conf": "port 1194\nproto tcp\ndev tun\ntopology subnet\nserver 10.9.0.0 255.255.255.0\nca ca.crt\ncert server.crt\n"
+                            "key server.key\ndh none\nauth-user-pass-verify /tmp/vpn/check.sh via-file\nscript-security 2\n"
+                            "keepalive 10 60\nverb 3\n"}
+    for name, text in files.items():
+        with open(os.path.join(folder, name), "w") as f:
+            f.write(text)
+    os.chmod(folder + "/check.sh", 0o755)
+    subprocess.run(["sudo", "openvpn", "--cd", folder, "--config", "server.conf", "--daemon", "--log", folder + "/server.log"], check=True)
+    return ("client\ndev tun\nproto tcp\nremote 10.0.2.2 1194\nnobind\nremote-cert-tls server\nauth-user-pass\nverb 3\n"
+            "<ca>\n%s</ca>\n<cert>\n%s</cert>\n<key>\n%s</key>\n"
+            % (ca_pem, cert("cliente", client, "Prueba Mi IPTV", ca, ExtendedKeyUsageOID.CLIENT_AUTH), pem(client)))
+
+
+def vpn_log():
+    return subprocess.run(["sudo", "cat", "/tmp/vpn/server.log"], capture_output=True, text=True).stdout
+
+
+def vpn(name):
+    """Conecta de verdad con el servidor, lo comprueba en él, y desconecta."""
+    tap("Conectar VPN")
+    try:
+        find("VPN conectada", 120)
+    except SystemExit:
+        print(vpn_log()[-4000:], flush=True)
+        log = adb("logcat", "-d").decode(errors="replace").splitlines()
+        keep = re.compile(r"OpenVPN|openvpn|ovpn|com\.javier\.iptv|AndroidRuntime: (FATAL|\s+at|Caused|Process)|F DEBUG|Vpn|tun0")
+        skip = re.compile(r"AccessibilityNodeInfoDumper|uiautomator|Finsky")
+        print("\n".join(l[:400] for l in log if keep.search(l) and not skip.search(l))[-30000:], flush=True)
+        for cmd in (["ps", "-A"], ["dumpsys", "connectivity"], ["run-as", "com.javier.iptv", "ls", "-la", "cache", "files"]):
+            try:
+                out = adb("shell", *cmd).decode(errors="replace")
+                print("$", " ".join(cmd), "\n" + "\n".join(l for l in out.splitlines() if cmd[0] == "run-as" or re.search(r"javier|ovpn|VPN|vpn", l))[:3000], flush=True)
+            except Exception as e:
+                print("$", " ".join(cmd), e, flush=True)
+        raise
+    shot(name)
+    if "Peer Connection Initiated" not in vpn_log():
+        raise SystemExit("La app dice que hay VPN, pero el servidor no ha visto la conexión")
+    tap("Desconectar")
+    find("VPN desconectada", 60)
+    end = time.time() + 60
+    while "client-instance exiting" not in vpn_log() and "Connection reset" not in vpn_log():
+        if time.time() > end:
+            print(vpn_log()[-3000:], flush=True)
+            raise SystemExit("La app dice que ha cortado la VPN, pero el servidor la sigue viendo")
+        time.sleep(2)
+    print("VPN conectada y cortada de verdad", flush=True)
 
 
 def calendar():
@@ -372,6 +453,8 @@ def main():
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25",
                     "-f", "lavfi", "-i", "sine=frequency=300", "-t", "60", "-c:v", "libx264", "-profile:v", "main",
                     "-pix_fmt", "yuv420p", "-g", "25", "-c:a", "aac", "-f", "mpegts", "/tmp/emision.ts"], check=True)
+    global VPN
+    VPN = vpn_server()
     folder = tempfile.mkdtemp()
     mi_iptv.set_password(folder, PASSWORD)
     app = mi_iptv.App(folder, Fernet.generate_key(), folder)
@@ -383,6 +466,8 @@ def main():
     adb("install", "-r", "/tmp/iptv-1.apk")
     # Cambiar este permiso cierra la app, por eso va antes de abrirla
     adb("shell", "appops set com.javier.iptv REQUEST_INSTALL_PACKAGES allow")
+    # El permiso de VPN lo da una ventana de Android que el emulador de tele no trae
+    adb("shell", "appops set com.javier.iptv ACTIVATE_VPN allow")
     adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
     find("Pendiente de aprobar", 90)
     time.sleep(1)
@@ -390,15 +475,13 @@ def main():
     if KIND == "tele":
         shot("1-pendiente")
         token = api("/api/login", {"password": PASSWORD})["token"]
-        api("/api/admin/vpn", {"name": "ejemplo.ovpn", "config": VPN, "user": "demo"}, token)
+        api("/api/admin/vpn", {"name": "ejemplo.ovpn", "config": VPN, "user": "demo", "password": "clave-demo"}, token)
         lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL}, token)
         api("/api/admin/list/alerts", {"id": lists["lists"][0]["id"], "when": "15", "follow": "Fútbol · Equipos/Arsenal"}, token)
         api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
         find("Deportes Uno HD")
         shot("2-canales")
-        tap("Conectar VPN")
-        find("VPN conectada")
-        shot("2b-vpn-conectada")
+        vpn("2b-vpn-conectada")
         # Este dispositivo no es del administrador: en Más no sale nada de administración
         tap("Más")
         find("Actualizar lista")
@@ -472,7 +555,7 @@ def main():
         raise SystemExit("Los avisos no se han guardado: %s" % saved)
     tap("VPN")
     shot("05d-vpn-sin-archivo")
-    api("/api/admin/vpn", {"name": "ejemplo.ovpn", "config": VPN}, token)
+    api("/api/admin/vpn", {"name": "ejemplo.ovpn", "config": VPN, "user": "demo", "password": "clave-demo"}, token)
     tap("ejemplo.ovpn")
     shot("05f-vpn-opciones")
     tap("Usuario y contraseña")
@@ -515,9 +598,7 @@ def main():
     tap("Deportes Dos HD", hold=True)
     time.sleep(4)
     shot("08-canales")
-    tap("Conectar VPN")
-    find("VPN conectada")
-    shot("08b-vpn-conectada")
+    vpn("08b-vpn-conectada")
     tap("España")
     shot("09-pais")
     back()
