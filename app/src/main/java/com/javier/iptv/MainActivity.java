@@ -122,6 +122,8 @@ public class MainActivity extends Activity {
             boolean admin = !store.adminToken().isEmpty();
             List<String> options = new ArrayList<>();
             List<Runnable> actions = new ArrayList<>();
+            options.add(search.getVisibility() == View.VISIBLE ? "Cerrar la búsqueda" : "Buscar canal");
+            actions.add(this::toggleSearch);
             options.add("Actualizar lista");
             actions.add(() -> load(store.url(), false));
             options.add("Reproductor: " + Store.PLAYERS[store.player()]);
@@ -171,21 +173,6 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable e) { refresh(); }
         });
 
-        // La lupa abre el buscador y lo vuelve a cerrar, vaciándolo
-        View lens = findViewById(R.id.searchButton);
-        lens.setOnClickListener(v -> {
-            boolean open = search.getVisibility() != View.VISIBLE;
-            search.setVisibility(open ? View.VISIBLE : View.GONE);
-            lens.setActivated(open);
-            InputMethodManager keys = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (open) {
-                search.requestFocus();
-                keys.showSoftInput(search, 0);
-            } else {
-                search.setText("");
-                keys.hideSoftInputFromWindow(search.getWindowToken(), 0);
-            }
-        });
         View vpn = findViewById(R.id.vpnButton);
         vpn.setOnClickListener(v -> Vpn.toggle(this));
         vpn.setOnFocusChangeListener((v, focused) -> paintVpn());
@@ -247,6 +234,23 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** Desde el menú: abre el buscador de canales, o lo cierra vaciándolo. */
+    private void toggleSearch() {
+        boolean open = search.getVisibility() != View.VISIBLE;
+        search.setVisibility(open ? View.VISIBLE : View.GONE);
+        InputMethodManager keys = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (open) {
+            // Un momento después: el teclado no sale hasta que el menú se ha cerrado del todo
+            search.postDelayed(() -> {
+                search.requestFocus();
+                keys.showSoftInput(search, 0);
+            }, 250);
+        } else {
+            search.setText("");
+            keys.hideSoftInputFromWindow(search.getWindowToken(), 0);
+        }
+    }
+
     /** Verde encendida, rojo apagada y ámbar mientras conecta; con el foco del mando, borde. */
     private void paintVpn() {
         View v = findViewById(R.id.vpnButton);
@@ -258,7 +262,7 @@ public class MainActivity extends Activity {
         v.setBackground(pill);
     }
 
-    /** El botón de la VPN, arriba a la izquierda. Solo si el administrador ha puesto una VPN. */
+    /** El botón de la VPN, arriba junto al logo: un escudo de color. Solo si el administrador ha puesto una VPN. */
     private void showVpn() {
         boolean has = Vpn.ready(this) && !store.vpn().isEmpty();
         if (has) Vpn.listen(this);
@@ -268,11 +272,10 @@ public class MainActivity extends Activity {
             toast(Vpn.problem);
             Vpn.problem = "";
         }
-        Button button = findViewById(R.id.vpnButton);
+        android.widget.ImageButton button = findViewById(R.id.vpnButton);
         button.setVisibility(shown);
-        button.setText(on ? "VPN ON" : off ? "VPN OFF" : "VPN…");
-        button.setContentDescription(on ? "VPN conectada. Pulsa para desconectar" : off ? "VPN desconectada. Pulsa para conectar"
-                : "Conectando la VPN. Pulsa para cancelar");
+        button.setImageResource(on ? R.drawable.ic_vpn_on : R.drawable.ic_vpn_off);
+        button.setContentDescription(on ? "VPN ON" : off ? "VPN OFF" : "VPN…");
         paintVpn();
         // Si no había canales, puede que la lista solo se pueda bajar con la VPN: en cuanto conecta, se pide otra vez
         if (on && !vpnOn && everything.isEmpty() && !store.url().isEmpty()) {

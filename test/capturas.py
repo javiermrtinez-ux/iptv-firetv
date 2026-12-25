@@ -798,12 +798,15 @@ def main():
     assert sum(1 for n in nodes() if n.get("text") == "★") == 2, "favoritos"
     logos()
     shot("08-canales")
-    # La lupa abre el buscador y, al pulsarla otra vez, lo cierra y lo vacía
+    # El buscador se abre desde el menú y, al cerrarlo desde ahí, se vacía
+    tap("Más")
     tap("Buscar canal")
+    time.sleep(1)
     write("motor")
     find(r"Búsqueda · 1 canal.*")
     shot("08c-buscar")
-    tap("Buscar canal")
+    tap("Más")
+    tap("Cerrar la búsqueda")
     find(r"16 canales.*")
     vpn("08b-vpn-conectada")
     tap("España")

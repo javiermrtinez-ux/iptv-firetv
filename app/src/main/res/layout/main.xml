@@ -68,34 +68,24 @@
                 android:layout_height="34dp"
                 android:contentDescription="@string/app_name"
                 android:src="@drawable/logo" />
-            <Button
+            <!-- La VPN, en pequeño: un escudo sobre verde (encendida), rojo (apagada) o ámbar (conectando) -->
+            <ImageButton
                 android:id="@+id/vpnButton"
-                android:layout_width="wrap_content"
+                android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:layout_marginLeft="8dp"
-                android:minHeight="0dp"
-                android:paddingLeft="12dp"
-                android:paddingRight="12dp"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
+                android:layout_marginLeft="10dp"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:tint="#FFFFFF"
                 android:visibility="gone" />
             <View
                 android:layout_width="0dp"
                 android:layout_height="1dp"
                 android:layout_weight="1" />
-            <ImageButton
-                android:id="@+id/searchButton"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="@drawable/btn"
-                android:contentDescription="Buscar canal"
-                android:src="@drawable/ic_search"
-                android:tint="@color/fg" />
             <Button
                 android:id="@+id/country"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
                 android:paddingLeft="@dimen/header_button"
                 android:paddingRight="@dimen/header_button"
                 android:text="País" />
@@ -107,14 +97,16 @@
                 android:paddingLeft="@dimen/header_button"
                 android:paddingRight="@dimen/header_button"
                 android:text="Guía" />
-            <Button
+            <!-- El menú: buscar canal, actualizar la lista, reproductor, aspecto y lo del administrador -->
+            <ImageButton
                 android:id="@+id/more"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:layout_marginLeft="6dp"
-                android:paddingLeft="@dimen/header_button"
-                android:paddingRight="@dimen/header_button"
-                android:text="Más" />
+                android:background="@drawable/btn"
+                android:contentDescription="Más"
+                android:src="@drawable/ic_menu"
+                android:tint="@color/fg" />
         </LinearLayout>
         <EditText
             android:id="@+id/search"
