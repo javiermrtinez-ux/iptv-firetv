@@ -141,6 +141,9 @@ public class MainActivity extends Activity {
             if (Update.available(this)) {
                 options.add("Instalar versión " + store.latestName());
                 actions.add(() -> Update.start(this));
+            } else {
+                options.add("Buscar versión nueva");
+                actions.add(() -> Update.check(this));
             }
             new AlertDialog.Builder(this).setTitle("Versión " + Update.installedName(this))
                     .setItems(options.toArray(new String[0]), (d, n) -> actions.get(n).run()).show();
@@ -188,7 +191,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
-        Update.welcome(this);
+        Update.resume(this);
         if (!HomeActivity.watching && !store.adminToken().isEmpty()) {
             startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
         }

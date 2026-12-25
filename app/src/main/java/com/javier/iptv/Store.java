@@ -85,6 +85,11 @@ final class Store {
 
     void setUpdatingTo(int code) { prefs.edit().putInt("appUpdating", code).commit(); }
 
+    /** Cuándo se mandó a los ajustes a dar el permiso de instalar, para seguir sola al volver; 0 si no. */
+    long updateAsked() { return prefs.getLong("appAsked", 0); }
+
+    void setUpdateAsked(long time) { prefs.edit().putLong("appAsked", time).commit(); }
+
     long updateLater() { return prefs.getLong("appLater", 0); }
 
     void setUpdateLater(long time) { prefs.edit().putLong("appLater", time).apply(); }

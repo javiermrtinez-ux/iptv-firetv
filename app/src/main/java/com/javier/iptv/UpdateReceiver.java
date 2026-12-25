@@ -13,7 +13,7 @@ public class UpdateReceiver extends BroadcastReceiver {
         int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            if (confirm != null) Update.confirm(c, confirm);
             return;
         }
         Update.close(); // ya no hay nada instalándose

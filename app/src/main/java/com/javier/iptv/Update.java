@@ -1,6 +1,7 @@
 package com.javier.iptv;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
@@ -33,6 +34,10 @@ final class Update {
     private static volatile boolean cancelled;
     /** La instalación que ya está en manos de Android, o -1. */
     private static volatile int committed = -1;
+    /** La ventana de confirmar de Android que no se pudo enseñar porque la app no estaba delante. */
+    private static Intent pending;
+    /** Tras dar el permiso de instalar, la actualización sigue sola si se vuelve en este tiempo. */
+    private static final long ASKED = 10 * 60000L;
 
     private interface Progress { void at(long done, long total); }
 
@@ -84,6 +89,71 @@ final class Update {
             if (store.updatingTo() != 0 && Alerts.supported(c)) Alerts.updated(c, installedName(c));
             done.run();
         }, 4000);
+    }
+
+    /** Al volver a la app, lo que se dejó a medias sigue solo. */
+    static void resume(Activity a) {
+        welcome(a);
+        Store store = new Store(a);
+        long asked = store.updateAsked();
+        if (asked != 0) {
+            // Se fue a los ajustes a dar el permiso de instalar: si lo ha dado, no hay que pulsar Actualizar otra vez
+            boolean allowed = Build.VERSION.SDK_INT < 26 || a.getPackageManager().canRequestPackageInstalls();
+            if (allowed || System.currentTimeMillis() - asked > ASKED) store.setUpdateAsked(0);
+            if (allowed && System.currentTimeMillis() - asked <= ASKED && available(a)) start(a);
+        } else if (pending != null) {
+            Intent ask = pending;
+            pending = null;
+            try {
+                a.startActivity(ask);
+            } catch (RuntimeException e) {
+                // Android ya no la tiene
+            }
+        }
+    }
+
+    /**
+     * Android pide confirmar la instalación. Con la app en segundo plano (la descarga tarda y se ha salido de ella)
+     * no deja abrir su ventana: se guarda y sale al volver.
+     */
+    static void confirm(Context c, Intent ask) {
+        ActivityManager.RunningAppProcessInfo me = new ActivityManager.RunningAppProcessInfo();
+        ActivityManager.getMyMemoryState(me);
+        ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        pending = me.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ? null : ask;
+        try {
+            c.startActivity(ask);
+        } catch (RuntimeException e) {
+            pending = ask;
+        }
+    }
+
+    /** Pregunta al servidor si hay versión nueva: la ofrece o cuenta que no la hay, para que no quede la duda. */
+    static void check(Activity a) {
+        Toast.makeText(a, "Buscando versión nueva…", Toast.LENGTH_SHORT).show();
+        Store store = new Store(a);
+        new Thread(() -> {
+            boolean reached = true;
+            try {
+                Server.sync(store);
+            } catch (Exception e) {
+                reached = false;
+            }
+            final boolean ok = reached;
+            a.runOnUiThread(() -> {
+                if (a.isDestroyed()) return;
+                if (available(a)) {
+                    store.setUpdateLater(0);
+                    offer(a);
+                } else {
+                    new AlertDialog.Builder(a).setTitle(ok ? "No hay versión nueva" : "Sin conexión con el servidor")
+                            .setMessage(ok ? "Tienes la " + installedName(a) + ", la última que hay en tu servidor. Si acaba de salir "
+                                    + "otra, el servidor tarda un rato en recogerla: prueba de nuevo en unos minutos."
+                                    : "No se ha podido preguntar. Revisa la conexión e inténtalo otra vez.")
+                            .setPositiveButton("Entendido", null).show();
+                }
+            });
+        }).start();
     }
 
     /** Al abrir la app recién actualizada se dice, para que quede claro que ha terminado. */
@@ -189,6 +259,7 @@ final class Update {
     static void close() {
         busy = false;
         committed = -1;
+        pending = null;
         try {
             if (progress != null) progress.dismiss();
         } catch (RuntimeException e) {
@@ -198,6 +269,7 @@ final class Update {
     }
 
     private static void askPermission(Activity a) {
+        new Store(a).setUpdateAsked(System.currentTimeMillis());
         try {
             a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
         } catch (ActivityNotFoundException e) {

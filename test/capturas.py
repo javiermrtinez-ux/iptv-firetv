@@ -556,7 +556,11 @@ def smoke(folder):
     tap("Más")
     find(r"Versión 0\.3\.\d+")
     shot("5-mas")
-    back()
+    # Sin versión nueva en el servidor se puede preguntar, y lo dice claro
+    tap("Buscar versión nueva")
+    find("No hay versión nueva", 30)
+    shot("5b-sin-version-nueva")
+    tap("(?i)entendido")
     # El aspecto oscuro, elegido en el menú y también cuando es el móvil el que está en oscuro
     look("7-oscuro", "Oscuro", r"Automático \(como el móvil\)")
     assert light(), "en automático, con el móvil en claro, la app no está clara"
@@ -639,6 +643,13 @@ def update(folder):
     find("Hay una versión nueva", 60)
     shot(names[0])
     tap("Actualizar")
+    if KIND == "arranque":
+        # Recién instalada, Android pide antes el permiso de instalar: al volver de darlo la actualización sigue sola
+        find("Permiso para actualizar")
+        tap("(?i)continuar")
+        tap("(?i)allow from this source|permitir desde esta fuente")
+        shot("9a-permiso")
+        back()
     # Mientras baja se ve por dónde va
     find(r"\d+ de \d+ MB", 45)
     shot(names[1])
@@ -698,7 +709,8 @@ def main():
     adb("shell", "settings put secure show_ime_with_hard_keyboard 0")
     adb("install", "-r", "/tmp/iptv-1.apk")
     # Cambiar este permiso cierra la app, por eso va antes de abrirla
-    adb("shell", "appops set com.javier.iptv REQUEST_INSTALL_PACKAGES allow")
+    if KIND != "arranque":  # en el Android reciente el permiso se da a mano, como en un móvil de verdad
+        adb("shell", "appops set com.javier.iptv REQUEST_INSTALL_PACKAGES allow")
     # El permiso de VPN lo da una ventana de Android que el emulador de tele no trae
     adb("shell", "appops set com.javier.iptv ACTIVATE_VPN allow")
     if KIND == "arranque":  # en los Android nuevos el permiso de avisar se pide con una ventana del sistema
