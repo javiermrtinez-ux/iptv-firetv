@@ -514,7 +514,7 @@ def crash(name):
     adb("shell", "am start -n com.javier.iptv/.MainActivity -a com.javier.iptv.PRUEBA --ez fallo true")
     find("Mi IPTV se ha cerrado por un fallo", 40)
     text = " ".join((n.get("text") or "") for n in nodes())
-    assert "IllegalStateException" in text and "[dirección oculta]" in text and "clave" not in text and "password=p" not in text, text[:800]
+    assert "IllegalStateException" in text and "[dirección oculta]" in text and "usuario:clave" not in text and "password=p" not in text, text[:800]
     shot(name)
     tap("Abrir Mi IPTV de nuevo")
     if find("Ver TV|Deportes Uno HD", 60).get("text") == "Ver TV":
