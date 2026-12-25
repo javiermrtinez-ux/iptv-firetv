@@ -29,6 +29,7 @@ public class CrashActivity extends Activity {
         box.addView(text("Haz una foto o una captura de esta pantalla y envíala a quien lleva la app. No lleva claves ni direcciones.", 15, false));
         Button again = new Button(this);
         again.setText("Abrir Mi IPTV de nuevo");
+        again.setAllCaps(false);
         again.setOnClickListener(v -> {
             Crash.forget(this);
             startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
