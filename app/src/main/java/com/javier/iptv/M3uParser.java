@@ -18,9 +18,9 @@ public final class M3uParser {
 
     public static List<Channel> parse(Reader in) throws IOException {
         List<Channel> out = new ArrayList<>();
-        Map<String, String> groups = new HashMap<>(); // reutiliza textos repetidos
+        Map<String, String[]> groups = new HashMap<>(); // grupo -> {nombre, país}
         BufferedReader r = new BufferedReader(in);
-        String line, name = null, group = null;
+        String line, name = null, group = null, id = "";
         while ((line = r.readLine()) != null) {
             line = line.trim();
             if (line.startsWith("\uFEFF")) line = line.substring(1);
@@ -30,14 +30,16 @@ public final class M3uParser {
                 name = comma < 0 ? "" : line.substring(comma + 1).trim();
                 if (name.isEmpty()) name = attr(line, "tvg-name");
                 group = attr(line, "group-title");
+                id = attr(line, "tvg-id");
             } else if (line.startsWith("#EXTGRP:")) {
                 if (group == null || group.isEmpty()) group = line.substring(8).trim();
             } else if (!line.startsWith("#")) {
                 if (name != null && isLive(line)) {
                     String g = group == null || group.isEmpty() ? NO_GROUP : group;
-                    String same = groups.get(g);
-                    if (same == null) groups.put(g, same = g);
-                    out.add(new Channel(name.isEmpty() ? "Canal sin nombre" : name, same, line));
+                    String[] same = groups.get(g);
+                    if (same == null) groups.put(g, same = new String[] {g, Texts.country(g)});
+                    String country = same[1].equals(Texts.OTHER) ? Texts.country(name) : same[1];
+                    out.add(new Channel(name.isEmpty() ? "Canal sin nombre" : name, same[0], line, id, country));
                 }
                 name = group = null;
             }
@@ -48,8 +50,19 @@ public final class M3uParser {
     public static void write(List<Channel> list, Writer w) throws IOException {
         w.write("#EXTM3U\n");
         for (Channel c : list) {
-            w.write("#EXTINF:-1 group-title=\"" + c.group + "\"," + c.name + "\n" + c.url + "\n");
+            w.write("#EXTINF:-1 tvg-id=\"" + c.guideId + "\" group-title=\"" + c.group + "\"," + c.name + "\n" + c.url + "\n");
         }
+    }
+
+    /** Dirección de la guía (EPG) en servidores con get.php; vacío si no se puede deducir. */
+    public static String guideUrl(String url) {
+        int i = url.toLowerCase(Locale.ROOT).indexOf("/get.php?");
+        if (i < 0) return "";
+        StringBuilder q = new StringBuilder();
+        for (String p : url.substring(i + 9).split("&")) {
+            if (p.startsWith("username=") || p.startsWith("password=")) q.append(q.length() == 0 ? "" : "&").append(p);
+        }
+        return url.substring(0, i) + "/xmltv.php?" + q;
     }
 
     /** Devuelve qué falta en la dirección, o null si parece completa. */

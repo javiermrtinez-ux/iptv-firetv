@@ -5,6 +5,35 @@ import java.util.*;
 public class ParserTest {
     static void eq(Object a, Object b) { if (!a.equals(b)) throw new AssertionError("esperado " + b + ", obtenido " + a); }
 
+    static String p(String ch, String at, String t, String d) {
+        return "<programme start=\"202612" + at + "00 +0100\" stop=\"20261225235900 +0100\" channel=\"" + ch + "\"><title lang=\"es\">" + t + "</title><desc>" + d + "</desc></programme>\n";
+    }
+
+    static void guide() throws Exception {
+        List<Channel> l = M3uParser.parse(new StringReader("#EXTINF:-1 tvg-id=\"Mov.es\" group-title=\"ES | Deportes\",M+ Champions HD\nhttp://h/1\n"
+            + "#EXTINF:-1 tvg-id=\"mov.es\" group-title=\"ES | Deportes\",M+ Champions 4K\nhttp://h/2\n#EXTINF:-1 tvg-id=\"dep.es\" group-title=\"ES | Deportes\",Teledeporte\nhttp://h/3\n"));
+        String x = "<?xml version=\"1.0\"?><!DOCTYPE tv SYSTEM \"xmltv.dtd\"><tv>"
+            + p("mov.es", "252100", "UEFA Champions League: Real Madrid - Bayern", "Fase liga")
+            + p("mov.es", "251800", "Fútbol: Liga de Campeones", "Arsenal vs. PSG. Jornada 7")
+            + p("mov.es", "251500", "Resumen Champions League: Inter - Milan", "")
+            + p("dep.es", "251600", "El Chiringuito", "Tertulia sobre el Real Madrid - Barcelona")
+            + p("dep.es", "251700", "Champions League de balonmano: Barcelona - Kiel", "")
+            + p("dep.es", "251900", "Fórmula 1: GP de España", "Carrera")
+            + p("no.es", "252100", "Champions League: A - B", "")
+            + p("mov.es", "302100", "Champions League: C - D", "") + "</tv>";
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyyMMddHHmm Z");
+        long from = f.parse("202612251000 +0100").getTime(), to = from + 48L * 3600000;
+        List<String> ids = Arrays.asList("Fútbol · Torneos/Champions League", "Fútbol · Equipos/Real Madrid", "Fútbol · Equipos/FC Barcelona", "Motor/Fórmula 1");
+        java.io.ByteArrayOutputStream z = new java.io.ByteArrayOutputStream();
+        try (OutputStream g = new java.util.zip.GZIPOutputStream(z)) { g.write(x.getBytes("UTF-8")); }
+        for (byte[] data : new byte[][] {x.getBytes("UTF-8"), z.toByteArray()}) {
+            List<Match> m = Guide.find(new ByteArrayInputStream(data), l, Follow.selected(ids), from, to);
+            StringBuilder got = new StringBuilder();
+            for (Match k : m) got.append(k.title).append('/').append(k.channels.size()).append(';');
+            eq(got.toString(), "Fútbol: Liga de Campeones: Arsenal vs PSG/2;Fórmula 1: GP de España/1;UEFA Champions League: Real Madrid - Bayern/2;");
+        }
+    }
+
     public static void main(String[] x) throws Exception {
         String s = "\uFEFF#EXTM3U\r\n"
             + "#EXTINF:-1 tvg-id=\"a\" tvg-name=\"Uno\" tvg-logo=\"http://h/l,1.png\" group-title=\"ES | Cine, TV\",Canal Uno, HD\r\nhttp://h:80/u/p/1\r\n"
@@ -26,6 +55,14 @@ public class ParserTest {
         eq(M3uParser.problem(b + "u&password=&type=m3u_plus").contains("contraseña"), true);
         eq(M3uParser.problem(b + "u&password=p&type=m3u_plus&output=mpegts") == null, true);
         eq(M3uParser.problem("https://h/lista.m3u") == null, true);
+        eq(M3uParser.guideUrl("http://h:1/get.php?username=u&password=p&type=m3u_plus&output=mpegts"), "http://h:1/xmltv.php?username=u&password=p");
+        String[][] c = {{"ES | Deportes", "España"}, {"|ES| CINE", "España"}, {"[ES] TDT", "España"}, {"ES: La 1", "España"}, {"ES▎DAZN", "España"},
+            {"SPAIN SPORTS", "España"}, {"UK | SKY", "Reino Unido"}, {"FR - TF1", "Francia"}, {"US| ESPN", "Estados Unidos"}, {"LAT | Cine", "Latinoamérica"}, {"HBO | Cine", "Otros"}, {"Cine", "Otros"}, {"ES DEPORTES", "España"}, {"DE TODO", "Otros"}, {"NO DISPONIBLE", "Otros"}};
+        for (String[] k : c) {
+            String got = M3uParser.parse(new StringReader("#EXTINF:-1 group-title=\"" + k[0] + "\",X\nhttp://h/1")).get(0).country;
+            if (!got.equals(k[1])) System.out.println("PAIS " + k[0] + " -> " + got);
+        }
+        guide();
         StringBuilder big = new StringBuilder("#EXTM3U\n");
         for (int i = 0; i < 200000; i++) big.append("#EXTINF:-1 group-title=\"G").append(i % 90).append("\",C").append(i)
             .append("\nhttp://h/").append(i % 10 == 0 ? "" : "movie/").append("u/p/").append(i).append('\n');

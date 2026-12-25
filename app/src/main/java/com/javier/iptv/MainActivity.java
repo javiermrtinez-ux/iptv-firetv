@@ -1,6 +1,7 @@
 package com.javier.iptv;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -8,16 +9,19 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeMap;
 
 public class MainActivity extends Activity {
     private static final String ALL = "Todos los canales";
@@ -26,11 +30,13 @@ public class MainActivity extends Activity {
     private Store store;
     private View setup, browser, progress;
     private EditText url, search;
+    private Button countryButton;
     private TextView status;
     private ListView groupList, channelList;
     private ArrayAdapter<String> groupAdapter, channelAdapter;
 
-    private List<Channel> all = new ArrayList<>();
+    private List<Channel> everything = new ArrayList<>(); // toda la lista
+    private List<Channel> all = new ArrayList<>(); // los del país elegido
     private List<Channel> shown = new ArrayList<>();
     private Set<String> favorites;
     private String group = ALL;
@@ -65,8 +71,14 @@ public class MainActivity extends Activity {
             }
             load(u, false);
         });
-        findViewById(R.id.reload).setOnClickListener(v -> load(store.url(), false));
-        findViewById(R.id.change).setOnClickListener(v -> showSetup());
+        countryButton = findViewById(R.id.country);
+        countryButton.setOnClickListener(v -> chooseCountry());
+        findViewById(R.id.matchesButton).setOnClickListener(v -> startActivity(new Intent(this, MatchesActivity.class)));
+        findViewById(R.id.more).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setItems(new String[] {"Actualizar lista", "Cambiar lista"}, (d, i) -> {
+                    if (i == 0) load(store.url(), false);
+                    else showSetup();
+                }).show());
         groupList.setOnItemClickListener((p, v, i, id) -> {
             group = groupAdapter.getItem(i);
             search.setText("");
@@ -93,6 +105,7 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable e) { refresh(); }
         });
 
+        Alerts.schedule(this);
         if (store.url().isEmpty()) showSetup();
         else load(store.url(), true);
     }
@@ -166,7 +179,7 @@ public class MainActivity extends Activity {
                 progress.setVisibility(View.GONE);
                 if (message != null) {
                     toast(message);
-                    if (all.isEmpty()) showSetup();
+                    if (everything.isEmpty()) showSetup();
                     return;
                 }
                 store.setUrl(address);
@@ -176,12 +189,53 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void chooseCountry() {
+        TreeMap<String, Integer> count = new TreeMap<>(java.text.Collator.getInstance(new Locale("es")));
+        for (Channel c : everything) {
+            Integer n = count.get(c.country);
+            count.put(c.country, n == null ? 1 : n + 1);
+        }
+        List<String> names = new ArrayList<>(count.keySet());
+        if (names.remove(Texts.OTHER)) names.add(Texts.OTHER);
+        names.add(0, Store.ALL_COUNTRIES);
+        String[] labels = new String[names.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = names.get(i) + " (" + (i == 0 ? everything.size() : count.get(names.get(i))) + ")";
+        }
+        new AlertDialog.Builder(this).setTitle("País")
+                .setSingleChoiceItems(labels, names.indexOf(store.country()), (d, i) -> {
+                    store.setCountry(names.get(i));
+                    group = ALL;
+                    d.dismiss();
+                    showChannels(everything);
+                }).show();
+    }
+
     private void showChannels(List<Channel> list) {
-        all = list;
+        everything = list;
+        String country = store.country();
+        all = new ArrayList<>();
+        for (Channel c : list) {
+            if (country.equals(Store.ALL_COUNTRIES) || c.country.equals(country)) all.add(c);
+        }
+        if (all.isEmpty()) {
+            toast("No reconozco canales de " + country + " en esta lista: muestro todos");
+            country = Store.ALL_COUNTRIES;
+            store.setCountry(country);
+            all = new ArrayList<>(list);
+        }
+        countryButton.setText(country);
+        Set<String> found = new LinkedHashSet<>();
+        for (Channel c : all) found.add(c.group);
+        List<String> sorted = new ArrayList<>(found);
+        java.util.Map<String, Integer> kind = new java.util.HashMap<>();
+        for (String g : sorted) kind.put(g, Texts.category(g));
+        Collections.sort(sorted, (a, b) -> !kind.get(a).equals(kind.get(b))
+                ? kind.get(a) - kind.get(b) : a.compareToIgnoreCase(b));
         Set<String> names = new LinkedHashSet<>();
         names.add(FAV);
         names.add(ALL);
-        for (Channel c : all) names.add(c.group);
+        names.addAll(sorted);
         if (!names.contains(group)) group = ALL;
         groupAdapter.clear();
         groupAdapter.addAll(names);
@@ -216,7 +270,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (setup.getVisibility() == View.VISIBLE && !all.isEmpty()) {
+        if (setup.getVisibility() == View.VISIBLE && !everything.isEmpty()) {
             setup.setVisibility(View.GONE);
             browser.setVisibility(View.VISIBLE);
             groupList.requestFocus();

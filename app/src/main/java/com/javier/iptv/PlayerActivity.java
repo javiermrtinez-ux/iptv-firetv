@@ -1,6 +1,8 @@
 package com.javier.iptv;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,6 +22,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
 import androidx.media3.ui.PlayerView;
+import java.util.Collections;
 
 @OptIn(markerClass = UnstableApi.class)
 public class PlayerActivity extends Activity implements Player.Listener {
@@ -34,9 +37,19 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private GestureDetector gestures;
     private int index, retries;
 
+    /** Abre un canal suelto, desde un partido o una notificación. */
+    static Intent open(Context c, Channel ch) {
+        return new Intent(c, PlayerActivity.class).putExtra("name", ch.name).putExtra("url", ch.url);
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        String single = getIntent().getStringExtra("url");
+        if (single != null) {
+            Store.playing = Collections.singletonList(
+                    new Channel(getIntent().getStringExtra("name"), "", single, "", ""));
+        }
         if (Store.playing.isEmpty()) {
             finish();
             return;

@@ -63,16 +63,21 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content">
-            <Button
-                android:id="@+id/reload"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Actualizar" />
-            <Button
-                android:id="@+id/change"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Cambiar lista" />
+                <Button
+                    android:id="@+id/country"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="País" />
+                <Button
+                    android:id="@+id/matchesButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Partidos" />
+                <Button
+                    android:id="@+id/more"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Más" />
             </LinearLayout>
         </LinearLayout>
         <LinearLayout

@@ -1,0 +1,222 @@
+package com.javier.iptv;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** Próximos partidos de lo que se sigue, y selector de torneos y equipos. */
+public class MatchesActivity extends Activity {
+    private Store store;
+    private ArrayAdapter<String> adapter;
+    private TextView message;
+    private View progress;
+    private List<Match> matches = new ArrayList<>();
+    private boolean loading, again;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setContentView(R.layout.matches);
+        store = new Store(this);
+        message = findViewById(R.id.message);
+        progress = findViewById(R.id.progress);
+        adapter = new ArrayAdapter<>(this, R.layout.match, new ArrayList<String>());
+        ListView list = findViewById(R.id.matches);
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((p, v, i, id) -> openMatch(matches.get(i)));
+        findViewById(R.id.follow).setOnClickListener(v -> chooseSport());
+        findViewById(R.id.refresh).setOnClickListener(v -> refresh());
+        View alerts = findViewById(R.id.alerts);
+        alerts.setVisibility(Alerts.supported(this) ? View.VISIBLE : View.GONE);
+        alerts.setOnClickListener(v -> alertHelp());
+        show(null);
+        if (store.follows().isEmpty()) chooseSport();
+        else if (System.currentTimeMillis() - store.matchesTime() > 3 * 3600000L) refresh();
+    }
+
+    private void openMatch(Match m) {
+        if (m.channels.size() == 1) {
+            startActivity(PlayerActivity.open(this, m.channels.get(0)));
+            return;
+        }
+        String[] names = new String[m.channels.size()];
+        for (int i = 0; i < names.length; i++) names[i] = m.channels.get(i).name;
+        new AlertDialog.Builder(this).setTitle(m.title)
+                .setItems(names, (d, i) -> startActivity(PlayerActivity.open(this, m.channels.get(i)))).show();
+    }
+
+    private void chooseSport() {
+        Set<String> sports = new LinkedHashSet<>();
+        for (Follow f : Follow.CATALOG) sports.add(f.sport);
+        sports.add(Follow.CUSTOM);
+        String[] names = sports.toArray(new String[0]);
+        String[] labels = new String[names.length];
+        Set<String> on = store.follows();
+        for (int i = 0; i < names.length; i++) {
+            int n = 0;
+            for (String id : on) if (id.startsWith(names[i] + "/")) n++;
+            labels[i] = names[i] + (n > 0 ? "  (" + n + ")" : "");
+        }
+        new AlertDialog.Builder(this).setTitle("¿Qué quieres seguir?")
+                .setItems(labels, (d, i) -> chooseItems(names[i]))
+                .setPositiveButton("Listo", null).show();
+    }
+
+    private void chooseItems(String sport) {
+        Set<String> on = store.follows();
+        List<String> ids = new ArrayList<>(), names = new ArrayList<>();
+        for (Follow f : Follow.selected(on)) {
+            if (sport.equals(Follow.CUSTOM) && f.sport.equals(sport)) {
+                ids.add(f.id);
+                names.add(f.name);
+            }
+        }
+        for (Follow f : Follow.CATALOG) {
+            if (f.sport.equals(sport)) {
+                ids.add(f.id);
+                names.add(f.name);
+            }
+        }
+        boolean[] checked = new boolean[ids.size()];
+        for (int i = 0; i < checked.length; i++) checked[i] = on.contains(ids.get(i));
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(sport)
+                .setMultiChoiceItems(names.toArray(new String[0]), checked, (d, i, c) -> {
+                    if (c) on.add(ids.get(i));
+                    else on.remove(ids.get(i));
+                })
+                .setPositiveButton("Guardar", (d, w) -> saveFollows(on))
+                .setNegativeButton("Volver", (d, w) -> chooseSport());
+        if (sport.equals(Follow.CUSTOM)) {
+            b.setNeutralButton("Añadir equipo", (d, w) -> {
+                store.setFollows(on);
+                addTeam();
+            });
+        }
+        b.show();
+    }
+
+    private void addTeam() {
+        EditText e = new EditText(this);
+        e.setSingleLine();
+        e.setHint("Nombre tal como sale en la guía");
+        new AlertDialog.Builder(this).setTitle("Añadir equipo de fútbol u otro deporte").setView(e)
+                .setPositiveButton("Añadir", (d, w) -> {
+                    String team = e.getText().toString().trim();
+                    if (Texts.norm(team).trim().length() < 3) {
+                        toast("Escribe al menos 3 letras");
+                        return;
+                    }
+                    Set<String> on = store.follows();
+                    on.add(Follow.custom(team).id);
+                    saveFollows(on);
+                }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void saveFollows(Set<String> on) {
+        store.setFollows(on);
+        if (!on.isEmpty() && Alerts.supported(this) && Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
+        Alerts.schedule(this);
+        refresh();
+        chooseSport();
+    }
+
+    private void refresh() {
+        if (loading) {
+            again = true; // cambió la selección durante la descarga
+            return;
+        }
+        loading = true;
+        again = false;
+        progress.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            String error = null;
+            try {
+                store.refreshMatches();
+                Alerts.check(getApplicationContext());
+            } catch (Store.UserError e) {
+                error = e.getMessage();
+            } catch (Exception e) {
+                error = "No se pudo descargar la guía (" + e.getClass().getSimpleName() + ")";
+            } catch (OutOfMemoryError e) {
+                error = "La guía es demasiado grande para este dispositivo";
+            }
+            final String text = error;
+            runOnUiThread(() -> {
+                loading = false;
+                if (isDestroyed()) return;
+                progress.setVisibility(View.GONE);
+                show(text);
+                if (again) refresh();
+            });
+        }).start();
+    }
+
+    private void show(String error) {
+        matches = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        SimpleDateFormat day = new SimpleDateFormat("EEE d", new Locale("es"));
+        List<String> rows = new ArrayList<>();
+        for (Match m : store.matches()) {
+            if (m.stop < now) continue;
+            matches.add(m);
+            String when = m.start <= now ? "Ahora" : Alerts.sameDay(m.start, now) ? "Hoy" : day.format(new Date(m.start));
+            rows.add(when + " " + Alerts.line(m));
+        }
+        adapter.clear();
+        adapter.addAll(rows);
+        message.setText(error != null ? error
+                : store.follows().isEmpty() ? "Pulsa Seguir y elige torneos o equipos"
+                : rows.isEmpty() ? "La guía no trae partidos de lo que sigues en las próximas 48 horas"
+                : "Según la guía de tu proveedor, próximas 48 horas · " + store.country());
+    }
+
+    private void alertHelp() {
+        new AlertDialog.Builder(this).setTitle("Avisos en el móvil")
+                .setMessage("Resumen a partir de las 9:00 y aviso unos 15 minutos antes de cada partido.\n\n"
+                        + "Si no llegan, pon Mi IPTV como \"Sin restricciones\" en los ajustes de batería.")
+                .setPositiveButton("Probar aviso", (d, w) -> {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 2);
+                    } else {
+                        Alerts.test(this);
+                    }
+                })
+                .setNeutralButton("Batería", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Build.VERSION.SDK_INT >= 23
+                                ? Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS : Settings.ACTION_SETTINGS));
+                    } catch (Exception e) {
+                        startActivity(new Intent(Settings.ACTION_SETTINGS));
+                    }
+                })
+                .setNegativeButton("Cerrar", null).show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] p, int[] result) {
+        boolean ok = result.length > 0 && result[0] == 0;
+        if (!ok && result.length > 0) toast("Sin permiso no podré avisarte. Actívalo en los ajustes de la app");
+        else if (ok && code == 2) Alerts.test(this);
+    }
+
+    private void toast(String m) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); }
+}

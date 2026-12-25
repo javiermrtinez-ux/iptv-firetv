@@ -15,9 +15,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Dirección de la lista, favoritos y copia local. Todo queda en el almacenamiento privado de la app. */
 final class Store {
@@ -26,11 +30,13 @@ final class Store {
     static List<Channel> playing = new ArrayList<>();
 
     private final SharedPreferences prefs;
+    static final String ALL_COUNTRIES = "Todos los países";
     private final File cache;
 
     Store(Context c) {
         prefs = c.getSharedPreferences("iptv", Context.MODE_PRIVATE);
-        cache = new File(c.getFilesDir(), "canales.m3u");
+        cache = new File(c.getFilesDir(), "canales2.m3u"); // v2: con país y guía
+        new File(c.getFilesDir(), "canales.m3u").delete();
     }
 
     String url() { return prefs.getString("url", ""); }
@@ -48,11 +54,111 @@ final class Store {
         }
     }
 
-    /** Los mensajes de error nunca incluyen la dirección, porque lleva la contraseña. */
+    String country() { return prefs.getString("country", "España"); }
+
+    void setCountry(String c) { prefs.edit().putString("country", c).apply(); }
+
+    Set<String> follows() { return new HashSet<>(prefs.getStringSet("follow", new HashSet<String>())); }
+
+    void setFollows(Set<String> f) { prefs.edit().putStringSet("follow", new HashSet<>(f)).apply(); }
+
+    Set<String> sent() { return new HashSet<>(prefs.getStringSet("sent", new HashSet<String>())); }
+
+    /** Conserva solo los avisos enviados que aún importan. */
+    void setSent(Set<String> sent, List<Match> matches, String today) {
+        Set<String> keep = new HashSet<>();
+        if (sent.contains(today)) keep.add(today);
+        for (Match m : matches) if (sent.contains(m.key())) keep.add(m.key());
+        prefs.edit().putStringSet("sent", keep).apply();
+    }
+
+    long matchesTime() { return prefs.getLong("matchesTime", 0); }
+
+    List<Match> matches() {
+        List<Match> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs.getString("matches", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Match m = new Match(o.getLong("start"), o.getLong("stop"), o.getString("title"), o.getString("follow"));
+                JSONArray cs = o.getJSONArray("channels");
+                for (int k = 0; k < cs.length(); k++) {
+                    JSONArray c = cs.getJSONArray(k);
+                    m.channels.add(new Channel(c.getString(0), c.getString(1), c.getString(2), "", ""));
+                }
+                out.add(m);
+            }
+        } catch (JSONException e) {
+            out.clear();
+        }
+        return out;
+    }
+
+    /** Descarga la guía y guarda los partidos de las próximas 48 horas en el país elegido. */
+    void refreshMatches() throws IOException {
+        Set<String> ids = follows();
+        List<Match> found = Collections.emptyList();
+        if (!ids.isEmpty()) {
+            String guide = M3uParser.guideUrl(url());
+            if (guide.isEmpty()) throw new UserError("No sé dónde está la guía de esta lista");
+            List<Channel> mine = new ArrayList<>(), all = cached();
+            boolean linked = false;
+            for (Channel c : all) {
+                linked |= !c.guideId.isEmpty();
+                if (country().equals(ALL_COUNTRIES) || c.country.equals(country())) mine.add(c);
+            }
+            if (!linked) throw new UserError("Tu proveedor no enlaza los canales con la guía");
+            long now = System.currentTimeMillis();
+            try (Remote r = open(guide)) {
+                found = Guide.find(r.in, mine, Follow.selected(ids), now, now + 48 * 3600000L);
+            }
+        }
+        JSONArray a = new JSONArray();
+        try {
+            for (Match m : found) {
+                JSONArray cs = new JSONArray();
+                for (Channel c : m.channels) {
+                    if (cs.length() < 12) cs.put(new JSONArray().put(c.name).put(c.group).put(c.url));
+                }
+                a.put(new JSONObject().put("start", m.start).put("stop", m.stop).put("title", m.title)
+                        .put("follow", m.follow).put("channels", cs));
+            }
+        } catch (JSONException e) {
+            throw new IOException("JSON");
+        }
+        prefs.edit().putString("matches", a.toString()).putLong("matchesTime", System.currentTimeMillis()).apply();
+    }
+
+    /** Respuesta abierta; al cerrarla se corta la conexión. */
+    private static final class Remote implements java.io.Closeable {
+        final HttpURLConnection connection;
+        final InputStream in;
+
+        Remote(HttpURLConnection connection, InputStream in) {
+            this.connection = connection;
+            this.in = in;
+        }
+
+        @Override
+        public void close() { connection.disconnect(); }
+    }
+
     List<Channel> download(String address) throws IOException {
+        List<Channel> list;
+        try (Remote r = open(address)) {
+            list = M3uParser.parse(new InputStreamReader(r.in, StandardCharsets.UTF_8));
+        }
+        if (list.isEmpty()) throw new UserError("La lista no contiene canales en directo");
+        save(list);
+        return list;
+    }
+
+    /** Los mensajes de error nunca incluyen la dirección, porque lleva la contraseña. */
+    private Remote open(String address) throws IOException {
         URL url = new URL(address);
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection c = (HttpURLConnection) url.openConnection();
+            boolean ok = false;
             try {
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(20000);
@@ -68,15 +174,11 @@ final class Store {
                             ? "El servidor rechaza el acceso (error " + code + "). Revisa usuario, contraseña y caducidad"
                             : "El servidor respondió con el error " + code);
                 }
-                List<Channel> list;
-                try (InputStream in = c.getInputStream()) {
-                    list = M3uParser.parse(new InputStreamReader(in, StandardCharsets.UTF_8));
-                }
-                if (list.isEmpty()) throw new UserError("La lista no contiene canales en directo");
-                save(list);
-                return list;
+                Remote r = new Remote(c, c.getInputStream());
+                ok = true;
+                return r;
             } finally {
-                c.disconnect();
+                if (!ok) c.disconnect();
             }
         }
         throw new UserError("Demasiadas redirecciones");

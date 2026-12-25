@@ -18,11 +18,11 @@ jobs:
       - name: Probar el lector de listas
         run: |
           mkdir -p /tmp/t
-          javac -d /tmp/t app/src/main/java/com/javier/iptv/Channel.java app/src/main/java/com/javier/iptv/M3uParser.java test/ParserTest.java
+          javac -encoding UTF-8 -d /tmp/t app/src/main/java/com/javier/iptv/{Channel,Texts,M3uParser,Follow,Match,Guide}.java test/ParserTest.java
           java -cp /tmp/t ParserTest
       - run: gradle assembleDebug --no-daemon
       - name: Publicar
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk iptv.apk
-          gh release create "v0.1.${{ github.run_number }}" iptv.apk --target "$GITHUB_SHA" --latest --notes "Compilación automática"
+          gh release create "v0.2.${{ github.run_number }}" iptv.apk --target "$GITHUB_SHA" --latest --notes "Compilación automática"
