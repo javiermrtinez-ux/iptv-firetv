@@ -1,0 +1,37 @@
+name: Motor de la VPN
+# Compila OpenVPN para Android (ics-openvpn, GPLv2) una sola vez; la app descarga el resultado de esta versión
+on:
+  push: { branches: [motor-vpn] }
+permissions: { contents: write }
+env: { COMMIT: aef23e1, VERSION: 0.7.69 }
+jobs:
+  motor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: app }
+      - name: Descargar ics-openvpn
+        run: |
+          git clone -q https://github.com/schwabe/ics-openvpn.git motor
+          cd motor && git checkout -q "$COMMIT" && git submodule update -q --init --depth 1 --jobs 4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 25 }
+      - uses: android-actions/setup-android@v3
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq swig
+      - name: Compilar
+        run: |
+          cp app/motor-vpn/build.gradle.kts motor/main/build.gradle.kts
+          cd motor
+          sed -i '/remoteExample\|tlsexternalcertprovider/d' settings.gradle.kts
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx3g :main:assembleSkeletonOvpn2Release
+          ls -la main/build/outputs/aar
+          unzip -l main/build/outputs/aar/*.aar | tail -40
+          sha256sum main/build/outputs/aar/*.aar
+      - name: Publicar
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp motor/main/build/outputs/aar/*.aar openvpn.aar
+          gh release delete "motor-vpn-$VERSION" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "motor-vpn-$VERSION" openvpn.aar -R "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --notes "OpenVPN para Android compilado de schwabe/ics-openvpn $COMMIT (GPLv2). No es la app: es una pieza que se usa al compilarla."
