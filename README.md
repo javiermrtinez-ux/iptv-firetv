@@ -4,4 +4,6 @@ Reproductor de listas M3U para Fire TV con Fire OS y móviles Android. No incluy
 
 - **Instalar:** abre en Downloader `github.com/USUARIO/iptv-firetv/releases/latest/download/iptv.apk`.
 - **Mando:** OK reproduce; OK mantenido marca favorito; arriba/abajo cambia de canal al ver la tele.
-- **Datos:** la dirección de la lista se guarda solo en el dispositivo. No la subas nunca a este repositorio.
+- **Dispositivos:** cada uno queda pendiente hasta que el administrador lo aprueba y le asigna lista desde la app.
+- **Servidor:** ver `servidor/README.md`.
+- **Datos:** las listas se guardan cifradas en el servidor y en el almacenamiento privado de cada dispositivo. No la subas nunca a este repositorio.

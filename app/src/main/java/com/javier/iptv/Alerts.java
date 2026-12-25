@@ -122,6 +122,10 @@ final class Alerts {
         return f.format(new Date(a)).equals(f.format(new Date(b)));
     }
 
+    static void device(Context c, String text) {
+        notify(c, 3, "Dispositivo nuevo pendiente", text, new Intent(c, AdminActivity.class));
+    }
+
     private static void notify(Context c, int id, String title, String text, Intent open) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         Notification.Builder b;

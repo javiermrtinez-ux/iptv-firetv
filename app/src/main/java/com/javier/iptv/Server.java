@@ -1,0 +1,124 @@
+package com.javier.iptv;
+
+import android.content.Context;
+import android.os.Build;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Conexión con el servidor propio, siempre por HTTPS. */
+final class Server {
+    private static String base = "";
+
+    static final class Device {
+        String status, code, url;
+        boolean changed;
+    }
+
+    /** Error explicado por el servidor. */
+    static final class Refused extends Store.UserError {
+        final String code;
+
+        Refused(String message, String code) {
+            super(message);
+            this.code = code;
+        }
+    }
+
+    private Server() {}
+
+    static void init(Context c) { base = c.getString(R.string.server); }
+
+    /** Registra el dispositivo si hace falta y guarda la lista que tenga asignada. */
+    static synchronized Device sync(Store store) throws IOException {
+        JSONObject me;
+        try {
+            if (store.deviceToken().isEmpty()) register(store);
+            me = call("/api/me", store.deviceToken(), null);
+        } catch (Refused e) {
+            if (!e.code.equals("unknown_device")) throw e;
+            // Eliminado por el administrador: vuelve a la cola de pendientes
+            store.forgetList();
+            store.setDeviceToken("");
+            register(store);
+            me = call("/api/me", store.deviceToken(), null);
+        }
+        Device d = new Device();
+        d.status = me.optString("status");
+        d.code = me.optString("code");
+        d.url = me.optString("url");
+        if (!d.status.equals("approved")) {
+            store.forgetList();
+            return d;
+        }
+        d.changed = !d.url.equals(store.url());
+        store.setApproved();
+        store.setUrl(d.url);
+        return d;
+    }
+
+    private static void register(Store store) throws IOException {
+        String model = Build.MODEL.startsWith(Build.MANUFACTURER) ? Build.MODEL : Build.MANUFACTURER + " " + Build.MODEL;
+        String token = call("/api/register", "", json("name", model.length() > 60 ? model.substring(0, 60) : model))
+                .optString("token");
+        if (token.isEmpty()) throw new Store.UserError("Respuesta del servidor no válida");
+        store.setDeviceToken(token);
+    }
+
+    /** Pares clave, valor. */
+    static JSONObject json(String... pairs) {
+        JSONObject o = new JSONObject();
+        try {
+            for (int i = 0; i < pairs.length; i += 2) o.put(pairs[i], pairs[i + 1]);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        return o;
+    }
+
+    /** GET si no hay cuerpo, POST si lo hay. */
+    static JSONObject call(String path, String token, JSONObject body) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
+        try {
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(20000);
+            c.setRequestProperty("User-Agent", Store.USER_AGENT);
+            if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
+            if (body != null) {
+                byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                c.setFixedLengthStreamingMode(data.length);
+                try (OutputStream out = c.getOutputStream()) {
+                    out.write(data);
+                }
+            }
+            int status = c.getResponseCode();
+            JSONObject o;
+            try (InputStream in = status < 400 ? c.getInputStream() : c.getErrorStream()) {
+                o = new JSONObject(read(in));
+            } catch (JSONException e) {
+                throw new Store.UserError("El servidor respondió con el error " + status);
+            }
+            if (status != 200) throw new Refused(o.optString("error", "Error " + status), o.optString("code"));
+            return o;
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static String read(InputStream in) throws IOException {
+        if (in == null) return "";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+}

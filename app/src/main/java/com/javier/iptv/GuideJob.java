@@ -8,8 +8,14 @@ public class GuideJob extends JobService {
     public boolean onStartJob(JobParameters p) {
         new Thread(() -> {
             boolean retry = false;
+            Store store = new Store(this);
             try {
-                new Store(this).refreshMatches();
+                Server.sync(store);
+            } catch (Exception e) {
+                // Sin servidor se sigue con la última lista recibida
+            }
+            try {
+                store.refreshMatches();
                 Alerts.check(this);
             } catch (Exception | OutOfMemoryError e) {
                 retry = !(e instanceof Store.UserError);

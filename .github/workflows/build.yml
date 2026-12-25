@@ -20,10 +20,15 @@ jobs:
           mkdir -p /tmp/t
           javac -encoding UTF-8 -d /tmp/t app/src/main/java/com/javier/iptv/{Channel,Texts,M3uParser,Follow,Match,Guide}.java test/ParserTest.java
           java -cp /tmp/t ParserTest
+      - name: Probar el servicio
+        run: |
+          python3 -m pip install --quiet --break-system-packages cryptography
+          python3 servidor/test_mi_iptv.py
+          bash -n servidor/instalar.sh
       - run: gradle assembleDebug --no-daemon
       - name: Publicar
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk iptv.apk
-          gh release create "v0.2.${{ github.run_number }}" iptv.apk --target "$GITHUB_SHA" --latest --notes "Compilación automática"
+          gh release create "v0.3.${{ github.run_number }}" iptv.apk --target "$GITHUB_SHA" --latest --notes "Compilación automática"

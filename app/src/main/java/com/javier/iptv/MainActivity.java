@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -29,9 +31,9 @@ public class MainActivity extends Activity {
 
     private Store store;
     private View setup, browser, progress;
-    private EditText url, search;
+    private EditText search;
     private Button countryButton;
-    private TextView status;
+    private TextView status, setupTitle, setupText;
     private ListView groupList, channelList;
     private ArrayAdapter<String> groupAdapter, channelAdapter;
 
@@ -40,7 +42,9 @@ public class MainActivity extends Activity {
     private List<Channel> shown = new ArrayList<>();
     private Set<String> favorites;
     private String group = ALL;
-    private boolean loading;
+    private boolean loading, syncing, visible;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable poll = this::sync;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -51,7 +55,8 @@ public class MainActivity extends Activity {
         setup = findViewById(R.id.setup);
         browser = findViewById(R.id.browser);
         progress = findViewById(R.id.progress);
-        url = findViewById(R.id.url);
+        setupTitle = findViewById(R.id.setupTitle);
+        setupText = findViewById(R.id.setupText);
         search = findViewById(R.id.search);
         status = findViewById(R.id.status);
         groupList = findViewById(R.id.groups);
@@ -62,22 +67,15 @@ public class MainActivity extends Activity {
         groupList.setAdapter(groupAdapter);
         channelList.setAdapter(channelAdapter);
 
-        findViewById(R.id.save).setOnClickListener(v -> {
-            String u = url.getText().toString().replaceAll("\\s+", "");
-            String problem = M3uParser.problem(u);
-            if (problem != null) {
-                toast(problem);
-                return;
-            }
-            load(u, false);
-        });
+        findViewById(R.id.retry).setOnClickListener(v -> sync());
+        findViewById(R.id.admin).setOnClickListener(v -> openAdmin());
         countryButton = findViewById(R.id.country);
         countryButton.setOnClickListener(v -> chooseCountry());
         findViewById(R.id.matchesButton).setOnClickListener(v -> startActivity(new Intent(this, MatchesActivity.class)));
         findViewById(R.id.more).setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setItems(new String[] {"Actualizar lista", "Cambiar lista"}, (d, i) -> {
+                .setItems(new String[] {"Actualizar lista", "Administración"}, (d, i) -> {
                     if (i == 0) load(store.url(), false);
-                    else showSetup();
+                    else openAdmin();
                 }).show());
         groupList.setOnItemClickListener((p, v, i, id) -> {
             group = groupAdapter.getItem(i);
@@ -106,8 +104,71 @@ public class MainActivity extends Activity {
         });
 
         Alerts.schedule(this);
-        if (store.url().isEmpty()) showSetup();
+        AdminJob.schedule(this);
+        if (store.url().isEmpty()) showSetup("Conectando…", "Un momento");
         else load(store.url(), true);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        sync();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        visible = false;
+        handler.removeCallbacks(poll);
+    }
+
+    private void openAdmin() { startActivity(new Intent(this, AdminActivity.class)); }
+
+    /** Pregunta al servidor si el dispositivo está aprobado y qué lista le toca. */
+    private void sync() {
+        handler.removeCallbacks(poll);
+        if (syncing) return;
+        syncing = true;
+        new Thread(() -> {
+            Server.Device result = null;
+            String error = null;
+            try {
+                result = Server.sync(store);
+                AdminJob.check(getApplicationContext());
+            } catch (Store.UserError e) {
+                error = e.getMessage();
+            } catch (Exception e) {
+                error = "No se puede conectar con el servidor. Revisa la conexión";
+            }
+            final Server.Device device = result;
+            final String message = error;
+            runOnUiThread(() -> {
+                syncing = false;
+                if (isDestroyed()) return;
+                if (device != null) apply(device);
+                // Sin servidor se sigue con la última lista recibida
+                else if (store.url().isEmpty()) showSetup("Sin conexión con el servidor", message);
+                if (visible) handler.postDelayed(poll, everything.isEmpty() ? 10000 : 30000);
+            });
+        }).start();
+    }
+
+    private void apply(Server.Device d) {
+        if (!d.url.isEmpty()) {
+            if (d.changed || everything.isEmpty()) load(d.url, true);
+            return;
+        }
+        everything = new ArrayList<>();
+        Store.playing = new ArrayList<>();
+        if (d.status.equals("approved")) {
+            showSetup("Dispositivo aprobado", "Falta que el administrador le asigne una lista.");
+        } else if (d.status.equals("blocked")) {
+            showSetup("Dispositivo bloqueado", "Habla con el administrador.");
+        } else {
+            showSetup("Pendiente de aprobar", "Código de este dispositivo: " + d.code
+                    + "\nCuando el administrador lo apruebe, los canales aparecerán solos.");
+        }
     }
 
     @Override
@@ -141,10 +202,13 @@ public class MainActivity extends Activity {
                 : new LinearLayout.LayoutParams(0, full, 3));
     }
 
-    private void showSetup() {
+    private void showSetup(String title, String text) {
+        setupTitle.setText(title);
+        setupText.setText(text);
         browser.setVisibility(View.GONE);
+        if (setup.getVisibility() == View.VISIBLE) return;
         setup.setVisibility(View.VISIBLE);
-        url.requestFocus();
+        findViewById(R.id.retry).requestFocus();
     }
 
     private void load(String address, boolean useCache) {
@@ -177,13 +241,15 @@ public class MainActivity extends Activity {
                 loading = false;
                 if (isDestroyed()) return;
                 progress.setVisibility(View.GONE);
-                if (message != null) {
-                    toast(message);
-                    if (everything.isEmpty()) showSetup();
+                if (!address.equals(store.url())) { // cambió durante la descarga
+                    if (!store.url().isEmpty()) load(store.url(), true);
                     return;
                 }
-                store.setUrl(address);
-                url.setText("");
+                if (message != null) {
+                    if (everything.isEmpty()) showSetup("No se pudo cargar la lista", message);
+                    else toast(message);
+                    return;
+                }
                 showChannels(list);
             });
         }).start();
@@ -270,11 +336,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (setup.getVisibility() == View.VISIBLE && !everything.isEmpty()) {
-            setup.setVisibility(View.GONE);
-            browser.setVisibility(View.VISIBLE);
-            groupList.requestFocus();
-        } else if (channelList.hasFocus()) {
+        if (channelList.hasFocus()) {
             groupList.requestFocus();
         } else {
             super.onBackPressed();

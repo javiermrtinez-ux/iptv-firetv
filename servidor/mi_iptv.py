@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""Servicio de Mi IPTV: dispositivos y listas en un archivo cifrado. Escucha solo en local, detrás de nginx."""
+import getpass
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from cryptography.fernet import Fernet
+
+DAY = 86400
+SESSION_DAYS = 90
+PENDING_DAYS = 7
+MAX_PENDING = 30
+MAX_BODY = 16384
+
+
+class Failure(Exception):
+    def __init__(self, status, message, code=""):
+        super().__init__(message)
+        self.status, self.message, self.code = status, message, code
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def write_private(path, data):
+    """Escritura atómica: un corte de luz no deja el archivo a medias."""
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def scrypt(password, salt):
+    return hashlib.scrypt(password.encode(), salt=salt, n=2 ** 15, r=8, p=1, maxmem=2 ** 26).hex()
+
+
+def set_password(folder, password):
+    if len(password) < 12:
+        raise ValueError("Usa al menos 12 caracteres")
+    salt = secrets.token_bytes(16)
+    record = {"salt": salt.hex(), "hash": scrypt(password, salt)}
+    write_private(os.path.join(folder, "admin.json"), json.dumps(record).encode())
+
+
+class Limiter:
+    def __init__(self, amount, seconds):
+        self.amount, self.seconds, self.hits = amount, seconds, {}
+        self.lock = threading.Lock()
+
+    def check(self, key):
+        now = time.time()
+        with self.lock:
+            self.hits = {k: v for k, v in self.hits.items() if v[-1] > now - self.seconds}
+            recent = [t for t in self.hits.get(key, []) if t > now - self.seconds]
+            if len(recent) >= self.amount:
+                raise Failure(429, "Demasiados intentos. Espera unos minutos")
+            self.hits[key] = recent + [now]
+
+    def clear(self, key):
+        with self.lock:
+            self.hits.pop(key, None)
+
+
+def text(body, key, limit):
+    value = body.get(key)
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise Failure(400, "Falta un dato o es demasiado largo: " + key)
+    return " ".join(value.split())
+
+
+class App:
+    def __init__(self, folder, key):
+        self.folder, self.box = folder, Fernet(key)
+        self.path = os.path.join(folder, "datos.cifrado")
+        self.lock = threading.RLock()
+        self.registers, self.logins = Limiter(10, 3600), Limiter(5, 900)
+        self.all_logins = Limiter(30, 900)
+        self.data = {"devices": {}, "lists": {}, "sessions": {}}
+        if os.path.exists(self.path):
+            with open(self.path, "rb") as f:
+                self.data = json.loads(self.box.decrypt(f.read()))
+
+    def save(self):
+        write_private(self.path, self.box.encrypt(json.dumps(self.data).encode()))
+
+    # Dispositivos
+
+    def register(self, body, ip):
+        name = text(body, "name", 60)
+        self.registers.check(ip)
+        now = time.time()
+        with self.lock:
+            devices = self.data["devices"]
+            for i in [i for i, d in devices.items()
+                      if d["status"] == "pending" and d["created"] < now - PENDING_DAYS * DAY]:
+                del devices[i]
+            codes = {d["code"] for d in devices.values() if d["status"] == "pending"}
+            if len(codes) >= MAX_PENDING:
+                raise Failure(429, "Hay demasiados dispositivos pendientes")
+            code = next(c for c in iter(lambda: "%04d" % secrets.randbelow(10000), None) if c not in codes)
+            token = secrets.token_urlsafe(32)
+            devices[secrets.token_hex(8)] = {
+                "token": digest(token), "code": code, "name": name, "status": "pending",
+                "list": "", "created": now, "seen": now}
+            self.save()
+        return {"token": token}
+
+    def me(self, token):
+        wanted = digest(token)
+        with self.lock:
+            for d in self.data["devices"].values():
+                if hmac.compare_digest(d["token"], wanted):
+                    d["seen"] = time.time()  # se guarda con el siguiente cambio
+                    out = {"status": d["status"], "code": d["code"], "name": d["name"]}
+                    chosen = self.data["lists"].get(d["list"])
+                    if d["status"] == "approved" and chosen:
+                        out["url"] = chosen["url"]
+                    return out
+        raise Failure(401, "Dispositivo desconocido", "unknown_device")
+
+    # Administrador
+
+    def password_record(self):
+        try:
+            with open(os.path.join(self.folder, "admin.json"), encoding="utf-8") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            raise Failure(503, "Falta crear la contraseña de administrador en el servidor")
+
+    def login(self, body, ip):
+        password = body.get("password")
+        if not isinstance(password, str) or len(password) > 200:
+            raise Failure(400, "Falta la contraseña")
+        record = self.password_record()
+        self.logins.check(ip)
+        self.all_logins.check("todos")
+        if not hmac.compare_digest(scrypt(password, bytes.fromhex(record["salt"])), record["hash"]):
+            raise Failure(403, "Contraseña incorrecta")
+        self.logins.clear(ip)
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        with self.lock:
+            sessions = {k: s for k, s in self.data["sessions"].items() if s["until"] > now}
+            sessions[digest(token)] = {"until": now + SESSION_DAYS * DAY, "password": record["salt"]}
+            self.data["sessions"] = sessions
+            self.save()
+        return {"token": token}
+
+    def require_admin(self, token):
+        with self.lock:
+            s = self.data["sessions"].get(digest(token))
+        # Cambiar la contraseña cierra todas las sesiones
+        if not s or s["until"] < time.time() or s["password"] != self.password_record()["salt"]:
+            raise Failure(401, "Vuelve a entrar como administrador", "login")
+
+    def logout(self, token):
+        with self.lock:
+            self.data["sessions"].pop(digest(token), None)
+            self.save()
+        return {}
+
+    def state(self):
+        with self.lock:
+            devices = [{"id": i, **{k: d[k] for k in ("code", "name", "status", "list", "created", "seen")}}
+                       for i, d in self.data["devices"].items()]
+            # La dirección completa no vuelve a salir: lleva usuario y contraseña
+            lists = [{"id": i, "name": x["name"], "host": re.sub(r"^\w+://(?:[^/@]*@)?([^/:?]+).*$", r"\1", x["url"])}
+                     for i, x in self.data["lists"].items()]
+        devices.sort(key=lambda d: (d["status"] != "pending", d["name"].lower()))
+        lists.sort(key=lambda x: x["name"].lower())
+        return {"devices": devices, "lists": lists}
+
+    def edit_device(self, body):
+        with self.lock:
+            d = self.data["devices"].get(body.get("id"))
+            if not d:
+                raise Failure(404, "Ese dispositivo ya no existe")
+            new = dict(d)
+            if "name" in body:
+                new["name"] = text(body, "name", 60)
+            if "status" in body:
+                if body["status"] not in ("pending", "approved", "blocked"):
+                    raise Failure(400, "Estado no válido")
+                new["status"] = body["status"]
+            if "list" in body:
+                if body["list"] not in self.data["lists"]:
+                    raise Failure(404, "Esa lista ya no existe")
+                new["list"] = body["list"]
+            d.update(new)
+            self.save()
+        return self.state()
+
+    def delete_device(self, body):
+        with self.lock:
+            if self.data["devices"].pop(body.get("id"), None):
+                self.save()
+        return self.state()
+
+    def edit_list(self, body):
+        with self.lock:
+            i = body.get("id")
+            if i is not None and i not in self.data["lists"]:
+                raise Failure(404, "Esa lista ya no existe")
+            new = dict(self.data["lists"].get(i, {}))
+            new["name"] = text(body, "name", 60)
+            if i is None or body.get("url"):
+                url = body.get("url")
+                if not isinstance(url, str) or len(url) > 2000 or not re.fullmatch(r"https?://[^\s/]+\S*", url):
+                    raise Failure(400, "La dirección de la lista no es válida")
+                new["url"] = url
+            self.data["lists"][i or secrets.token_hex(8)] = new
+            self.save()
+        return self.state()
+
+    def delete_list(self, body):
+        with self.lock:
+            i = body.get("id")
+            if any(d["list"] == i for d in self.data["devices"].values()):
+                raise Failure(409, "Hay dispositivos que usan esta lista. Asígnales otra antes")
+            if self.data["lists"].pop(i, None):
+                self.save()
+        return self.state()
+
+
+def handler(app):
+    class Handler(BaseHTTPRequestHandler):
+        timeout = 20
+        server_version, sys_version = "mi-iptv", ""
+
+        def log_message(self, *args):
+            pass  # nada de direcciones ni datos en los registros
+
+        def ip(self):
+            return self.headers.get("X-Real-IP") or self.client_address[0]
+
+        def token(self):
+            value = self.headers.get("Authorization", "")
+            return value[7:] if value.startswith("Bearer ") else ""
+
+        def body(self):
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise Failure(400, "Petición no válida")
+            if not 0 <= size <= MAX_BODY:
+                self.close_connection = True
+                raise Failure(413, "Petición demasiado grande")
+            try:
+                value = json.loads(self.rfile.read(size) or b"{}")
+            except ValueError:
+                raise Failure(400, "Petición no válida")
+            if not isinstance(value, dict) or any(isinstance(v, (dict, list)) for v in value.values()):
+                raise Failure(400, "Petición no válida")
+            return value
+
+        def route(self, method):
+            path = self.path.split("?")[0]
+            if method == "GET" and path == "/api/health":
+                return {"ok": True}
+            if method == "GET" and path == "/api/me":
+                return app.me(self.token())
+            if method == "POST" and path == "/api/register":
+                return app.register(self.body(), self.ip())
+            if method == "POST" and path == "/api/login":
+                return app.login(self.body(), self.ip())
+            admin = {
+                ("GET", "/api/admin/state"): lambda: app.state(),
+                ("POST", "/api/admin/logout"): lambda: app.logout(self.token()),
+                ("POST", "/api/admin/device"): lambda: app.edit_device(self.body()),
+                ("POST", "/api/admin/device/delete"): lambda: app.delete_device(self.body()),
+                ("POST", "/api/admin/list"): lambda: app.edit_list(self.body()),
+                ("POST", "/api/admin/list/delete"): lambda: app.delete_list(self.body()),
+            }.get((method, path))
+            if not admin:
+                raise Failure(404, "No existe")
+            app.require_admin(self.token())
+            return admin()
+
+        def answer(self, method):
+            status = 200
+            try:
+                out = self.route(method)
+            except Failure as e:
+                status, out = e.status, {"error": e.message, "code": e.code}
+            except Exception as e:  # solo el tipo: el mensaje podría llevar datos
+                print("Error interno:", type(e).__name__, file=sys.stderr, flush=True)
+                status, out = 500, {"error": "Error del servidor", "code": ""}
+            data = json.dumps(out, ensure_ascii=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            self.answer("GET")
+
+        def do_POST(self):
+            self.answer("POST")
+
+    return Handler
+
+
+def main():
+    folder = os.environ.get("MI_IPTV_DATOS", "/var/lib/mi-iptv")
+    if sys.argv[1:] == ["contrasena"]:
+        first = getpass.getpass("Contraseña de administrador (12 caracteres o más): ")
+        if first != getpass.getpass("Repítela: "):
+            sys.exit("No coinciden")
+        try:
+            set_password(folder, first)
+        except ValueError as e:
+            sys.exit(str(e))
+        print("Guardada. Las sesiones anteriores quedan cerradas.")
+        return
+    with open(os.environ.get("MI_IPTV_CLAVE", "/etc/mi-iptv/clave"), "rb") as f:
+        app = App(folder, f.read().strip())
+    port = int(os.environ.get("MI_IPTV_PUERTO", "8787"))
+    ThreadingHTTPServer(("127.0.0.1", port), handler(app)).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

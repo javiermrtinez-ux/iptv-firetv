@@ -12,32 +12,28 @@
         android:orientation="vertical"
         android:visibility="gone">
         <TextView
+            android:id="@+id/setupTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Dirección de tu lista M3U"
             android:textSize="24sp" />
         <TextView
+            android:id="@+id/setupText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Puedes escribirla o pegarla desde la app Fire TV del móvil."
             android:textColor="@color/muted"
             android:textSize="16sp" />
-        <EditText
-            android:id="@+id/url"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:hint="http://…"
-            android:imeOptions="actionDone|flagNoExtractUi"
-            android:inputType="textUri|textNoSuggestions"
-            android:maxLines="1" />
         <Button
-            android:id="@+id/save"
+            android:id="@+id/retry"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Cargar lista" />
+            android:text="Reintentar" />
+        <Button
+            android:id="@+id/admin"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Soy el administrador" />
     </LinearLayout>
 
     <LinearLayout

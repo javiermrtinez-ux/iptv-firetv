@@ -9,5 +9,6 @@ public class AlertReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         Alerts.schedule(c);
+        AdminJob.schedule(c);
     }
 }

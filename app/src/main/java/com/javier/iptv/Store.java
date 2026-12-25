@@ -34,21 +34,46 @@ final class Store {
     private final File cache;
 
     Store(Context c) {
+        Server.init(c);
         prefs = c.getSharedPreferences("iptv", Context.MODE_PRIVATE);
         cache = new File(c.getFilesDir(), "canales2.m3u"); // v2: con país y guía
         new File(c.getFilesDir(), "canales.m3u").delete();
     }
 
-    String url() { return prefs.getString("url", ""); }
+    /** Lista asignada por el administrador; vacía si no hay o si el dispositivo no está aprobado. */
+    String url() { return approved() ? prefs.getString("url", "") : ""; }
 
     void setUrl(String url) { prefs.edit().putString("url", url).apply(); }
+
+    boolean approved() { return prefs.getBoolean("approved", false); }
+
+    void setApproved() { prefs.edit().putBoolean("approved", true).apply(); }
+
+    /** Al bloquear o quitar el dispositivo no queda nada de la lista en él. */
+    void forgetList() {
+        prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("matches").remove("matchesTime").commit();
+        cache.delete();
+    }
+
+    String deviceToken() { return prefs.getString("device", ""); }
+
+    void setDeviceToken(String t) { prefs.edit().putString("device", t).commit(); }
+
+    String adminToken() { return prefs.getString("admin", ""); }
+
+    void setAdminToken(String t) { prefs.edit().putString("admin", t).apply(); }
+
+    Set<String> knownDevices() { return new HashSet<>(prefs.getStringSet("known", new HashSet<String>())); }
+
+    void setKnownDevices(Set<String> ids) { prefs.edit().putStringSet("known", new HashSet<>(ids)).apply(); }
 
     Set<String> favorites() { return new HashSet<>(prefs.getStringSet("fav", new HashSet<String>())); }
 
     void setFavorites(Set<String> f) { prefs.edit().putStringSet("fav", new HashSet<>(f)).apply(); }
 
     List<Channel> cached() throws IOException {
-        if (!cache.exists()) return new ArrayList<>();
+        // Si la lista asignada ha cambiado, la copia ya no vale
+        if (!cache.exists() || !url().equals(prefs.getString("cacheUrl", ""))) return new ArrayList<>();
         try (Reader r = new InputStreamReader(new FileInputStream(cache), StandardCharsets.UTF_8)) {
             return M3uParser.parse(r);
         }
@@ -150,6 +175,7 @@ final class Store {
         }
         if (list.isEmpty()) throw new UserError("La lista no contiene canales en directo");
         save(list);
+        prefs.edit().putString("cacheUrl", address).apply();
         return list;
     }
 
@@ -193,7 +219,7 @@ final class Store {
         if (!tmp.renameTo(cache)) throw new UserError("No se pudo guardar la lista");
     }
 
-    static final class UserError extends IOException {
+    static class UserError extends IOException {
         UserError(String m) { super(m); }
     }
 }

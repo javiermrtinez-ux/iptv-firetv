@@ -1,0 +1,124 @@
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mi_iptv
+from cryptography.fernet import Fernet
+
+PASSWORD = "una clave de prueba"
+URL = "http://ejemplo.test:8080/get.php?username=u1&password=p1"
+
+
+class ServiceTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.key = Fernet.generate_key()
+        mi_iptv.set_password(self.tmp.name, PASSWORD)
+        self.app = mi_iptv.App(self.tmp.name, self.key)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), mi_iptv.handler(self.app))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.tmp.cleanup()
+
+    def call(self, path, body=None, token="", raw=None):
+        data = raw if raw is not None else None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.server.server_port, path), data,
+                                     {"Authorization": "Bearer " + token})
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req) as r:
+                return r.status, json.load(r)
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, json.load(e)
+
+    def admin(self):
+        return self.call("/api/login", {"password": PASSWORD})[1]["token"]
+
+    def device(self, name="Tele"):
+        return self.call("/api/register", {"name": name})[1]["token"]
+
+    def test_full_flow(self):
+        tv, admin = self.device(), self.admin()
+        _, me = self.call("/api/me", token=tv)
+        self.assertEqual("pending", me["status"])
+        self.assertNotIn("url", me)
+        _, s = self.call("/api/admin/list", {"name": "Casa", "url": URL}, admin)
+        lista = s["lists"][0]
+        self.assertEqual("ejemplo.test", lista["host"])
+        dev = s["devices"][0]
+        self.assertEqual(me["code"], dev["code"])
+        self.call("/api/admin/device", {"id": dev["id"], "status": "approved", "list": lista["id"]}, admin)
+        self.assertEqual(URL, self.call("/api/me", token=tv)[1]["url"])
+        # Cambiar la URL llega a quien la usa; cambiar solo el nombre la conserva
+        self.call("/api/admin/list", {"id": lista["id"], "name": "Casa", "url": URL + "2"}, admin)
+        self.call("/api/admin/list", {"id": lista["id"], "name": "Piso", "url": ""}, admin)
+        self.assertEqual(URL + "2", self.call("/api/me", token=tv)[1]["url"])
+        self.assertEqual(409, self.call("/api/admin/list/delete", {"id": lista["id"]}, admin)[0])
+        # Tras reiniciar sigue todo
+        again = mi_iptv.App(self.tmp.name, self.key)
+        self.assertEqual(URL + "2", again.me(tv)["url"])
+        self.call("/api/admin/device", {"id": dev["id"], "status": "blocked"}, admin)
+        self.assertNotIn("url", self.call("/api/me", token=tv)[1])
+        self.call("/api/admin/device/delete", {"id": dev["id"]}, admin)
+        status, out = self.call("/api/me", token=tv)
+        self.assertEqual((401, "unknown_device"), (status, out["code"]))
+
+    def test_nothing_readable_on_disk(self):
+        tv, admin = self.device(), self.admin()
+        self.call("/api/admin/list", {"name": "Casa", "url": URL}, admin)
+        self.assertNotIn("p1", json.dumps(self.call("/api/admin/state", token=admin)[1]["lists"]))
+        for name in os.listdir(self.tmp.name):
+            path = os.path.join(self.tmp.name, name)
+            self.assertEqual(0o600, os.stat(path).st_mode & 0o777)
+            with open(path, "rb") as f:
+                data = f.read()
+            for secret in ("ejemplo.test", PASSWORD, tv, admin):
+                self.assertNotIn(secret.encode(), data)
+
+    def test_admin_needs_session(self):
+        tv = self.device()
+        for path in ("state", "device", "device/delete", "list", "list/delete", "logout"):
+            for token in ("", "x", tv):
+                body = None if path == "state" else {}
+                self.assertEqual(401, self.call("/api/admin/" + path, body, token)[0], path)
+        self.assertEqual(401, self.call("/api/me", token=self.admin())[0])
+
+    def test_sessions_end(self):
+        a, b = self.admin(), self.admin()
+        self.call("/api/admin/logout", {}, a)
+        self.assertEqual(401, self.call("/api/admin/state", token=a)[0])
+        self.assertEqual(200, self.call("/api/admin/state", token=b)[0])
+        mi_iptv.set_password(self.tmp.name, "otra clave distinta")
+        self.assertEqual(401, self.call("/api/admin/state", token=b)[0])
+
+    def test_limits(self):
+        for _ in range(5):
+            self.assertEqual(403, self.call("/api/login", {"password": "mal"})[0])
+        self.assertEqual(429, self.call("/api/login", {"password": PASSWORD})[0])
+        for _ in range(10):
+            self.assertEqual(200, self.call("/api/register", {"name": "x"})[0])
+        self.assertEqual(429, self.call("/api/register", {"name": "x"})[0])
+
+    def test_bad_input(self):
+        admin = self.admin()
+        for url in ("ftp://a/b", "http://", "http://a b", "", 5):
+            self.assertEqual(400, self.call("/api/admin/list", {"name": "a", "url": url}, admin)[0], url)
+        for raw in (b"{", b"[]", b'{"id":{}}', b'{"id":[]}'):
+            self.assertEqual(400, self.call("/api/admin/device", raw=raw, token=admin)[0], raw)
+        self.assertEqual(413, self.call("/api/register", raw=b"x" * 20000)[0])
+        self.assertEqual(400, self.call("/api/register", {"name": " "})[0])
+        self.assertEqual(404, self.call("/api/otra")[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

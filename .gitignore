@@ -6,3 +6,4 @@ local.properties
 *.jks
 *.m3u
 *.m3u8
+__pycache__/
