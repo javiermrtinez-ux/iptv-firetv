@@ -60,6 +60,9 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".UpdateReceiver" android:exported="false" />
+        <!-- Solo para compartir los nombres de los canales; el permiso de lectura se da en cada envío -->
+        <provider android:name=".NamesProvider" android:authorities="com.javier.iptv.nombres"
+            android:exported="false" android:grantUriPermissions="true" />
         <service
             android:name=".GuideJob"
             android:exported="false"

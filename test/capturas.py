@@ -516,6 +516,12 @@ def main():
     back()
     tap("Más")
     shot("10-mas")
+    # Los nombres de los canales para compartir: con su grupo y sin ninguna dirección
+    tap("Compartir nombres de canales")
+    time.sleep(3)
+    names = adb("shell", "run-as", "com.javier.iptv", "cat", "cache/canales.txt").decode()
+    assert re.search(r"Deportes Uno HD\t.*Deportes", names) and "://" not in names and "http" not in names, names[:400]
+    shot("10b-compartir-canales")
     back()
     notified("Arsenal")
     guide_phone()

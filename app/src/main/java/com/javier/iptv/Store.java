@@ -336,6 +336,28 @@ final class Store {
         return out;
     }
 
+    /**
+     * Escribe "nombre, tabulador, grupo" de cada canal, sin repetir y nunca la dirección, que lleva usuario y contraseña.
+     * Primero los del país elegido; del resto, hasta un tope para que el archivo se pueda enviar.
+     */
+    int writeNames(File to) throws IOException {
+        List<Channel> all = cached();
+        java.util.LinkedHashSet<String> lines = new java.util.LinkedHashSet<>();
+        for (Channel c : mine()) lines.add(nameLine(c));
+        for (Channel c : all) {
+            if (lines.size() >= 30000) break;
+            lines.add(nameLine(c));
+        }
+        try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(to), StandardCharsets.UTF_8)) {
+            for (String line : lines) w.write(line + "\n");
+        }
+        return lines.size();
+    }
+
+    private static String nameLine(Channel c) {
+        return (c.name + "\t" + c.group).replace('\n', ' ').replace('\r', ' ');
+    }
+
     /** Canales del país elegido, que son los que se buscan en la guía. */
     List<Channel> mine() throws IOException {
         List<Channel> mine = new ArrayList<>();

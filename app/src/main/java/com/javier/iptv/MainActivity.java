@@ -88,10 +88,14 @@ public class MainActivity extends Activity {
         findViewById(R.id.guideButton).setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
         findViewById(R.id.more).setOnClickListener(v -> {
             List<String> options = new ArrayList<>(java.util.Arrays.asList("Actualizar lista", "Administración"));
+            // Solo el administrador y solo en el móvil, que es donde hay con qué compartir
+            boolean names = !store.adminToken().isEmpty() && !Ui.tv(this);
+            if (names) options.add("Compartir nombres de canales");
             if (Update.available(this)) options.add("Instalar versión " + store.latestName());
             new AlertDialog.Builder(this).setItems(options.toArray(new String[0]), (d, i) -> {
                 if (i == 0) load(store.url(), false);
                 else if (i == 1) openAdmin();
+                else if (i == 2 && names) shareNames();
                 else Update.start(this);
             }).show();
         });
@@ -145,6 +149,25 @@ public class MainActivity extends Activity {
         visible = false;
         Vpn.listener = null;
         handler.removeCallbacks(poll);
+    }
+
+    /** Para ajustar la búsqueda en la guía: un archivo con los nombres y grupos de los canales, sin sus direcciones. */
+    private void shareNames() {
+        new Thread(() -> {
+            try {
+                int count = store.writeNames(NamesProvider.file(this));
+                runOnUiThread(() -> {
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_STREAM, NamesProvider.URI)
+                            .putExtra(Intent.EXTRA_SUBJECT, "Canales de Mi IPTV (" + count + ")")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    send.setClipData(android.content.ClipData.newRawUri(NamesProvider.NAME, NamesProvider.URI));
+                    startActivity(Intent.createChooser(send, "Enviar los nombres de " + count + " canales"));
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("No se han podido preparar los nombres"));
+            }
+        }).start();
     }
 
     /** Punto y texto arriba a la izquierda, y botón junto al buscador. Solo si el administrador ha puesto una VPN. */
