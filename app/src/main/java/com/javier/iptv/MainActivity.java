@@ -87,17 +87,30 @@ public class MainActivity extends Activity {
         countryButton.setOnClickListener(v -> chooseCountry());
         findViewById(R.id.guideButton).setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
         findViewById(R.id.more).setOnClickListener(v -> {
-            List<String> options = new ArrayList<>(java.util.Arrays.asList("Actualizar lista", "Administración"));
-            // Solo el administrador y solo en el móvil, que es donde hay con qué compartir
-            boolean names = !store.adminToken().isEmpty() && !Ui.tv(this);
-            if (names) options.add("Compartir nombres de canales");
-            if (Update.available(this)) options.add("Instalar versión " + store.latestName());
-            new AlertDialog.Builder(this).setItems(options.toArray(new String[0]), (d, i) -> {
-                if (i == 0) load(store.url(), false);
-                else if (i == 1) openAdmin();
-                else if (i == 2 && names) shareNames();
-                else Update.start(this);
-            }).show();
+            // Administración y lo suyo solo le salen a quien ya ha entrado como administrador en este dispositivo
+            boolean admin = !store.adminToken().isEmpty();
+            List<String> options = new ArrayList<>();
+            List<Runnable> actions = new ArrayList<>();
+            options.add("Actualizar lista");
+            actions.add(() -> load(store.url(), false));
+            if (admin) {
+                options.add("Administración");
+                actions.add(this::openAdmin);
+            }
+            if (admin && !Ui.tv(this)) { // en la tele no hay con qué compartir
+                options.add("Compartir nombres de canales");
+                actions.add(this::shareNames);
+            }
+            if (Update.available(this)) {
+                options.add("Instalar versión " + store.latestName());
+                actions.add(() -> Update.start(this));
+            }
+            new AlertDialog.Builder(this).setItems(options.toArray(new String[0]), (d, n) -> actions.get(n).run()).show();
+        });
+        // Entrada discreta para que el administrador entre en un dispositivo que ya ve canales
+        findViewById(R.id.more).setOnLongClickListener(v -> {
+            openAdmin();
+            return true;
         });
         groupList.setOnItemClickListener((p, v, i, id) -> {
             chooseGroup(groups.get(i));

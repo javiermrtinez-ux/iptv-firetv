@@ -399,6 +399,13 @@ def main():
         tap("Conectar VPN")
         find("VPN conectada")
         shot("2b-vpn-conectada")
+        # Este dispositivo no es del administrador: en Más no sale nada de administración
+        tap("Más")
+        find("Actualizar lista")
+        seen = [n.get("text") for n in nodes()]
+        assert "Administración" not in seen and "Compartir nombres de canales" not in seen, seen
+        shot("2c-mas")
+        back()
         guide_tv()
         tap("Deportes Uno HD")
         time.sleep(12)
@@ -515,6 +522,7 @@ def main():
     shot("09-pais")
     back()
     tap("Más")
+    find("Administración") # aquí sí: en este móvil ha entrado el administrador
     shot("10-mas")
     # Los nombres de los canales para compartir: con su grupo y sin ninguna dirección
     tap("Compartir nombres de canales")
