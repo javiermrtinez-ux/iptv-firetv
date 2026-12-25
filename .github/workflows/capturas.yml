@@ -26,13 +26,18 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-cryptography
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           bin="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$bin/sdkmanager" --install emulator platform-tools "${{ matrix.imagen }}" >/dev/null
           echo no | "$bin/avdmanager" create avd -n prueba -k "${{ matrix.imagen }}" -d "${{ matrix.modelo }}"
           nohup "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/emulador.log 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          timeout 420 adb wait-for-device
-          timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -30 /tmp/emulador.log; exit 1; }
+          for i in $(seq 100); do
+            [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
+            pgrep -f 'avd prueba' >/dev/null || break
+            sleep 3
+          done
+          tail -40 /tmp/emulador.log; exit 1
       - name: Hacer las capturas
         run: PATH="$ANDROID_HOME/platform-tools:$PATH" /usr/bin/python3 test/capturas.py ${{ matrix.tipo }} capturas
       - uses: actions/upload-artifact@v4
