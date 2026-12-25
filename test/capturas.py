@@ -440,6 +440,14 @@ def vlc(name):
     time.sleep(12)
     tech(name, "VLC")
     back()
+    # Y sin el descodificador del aparato
+    tap("Más")
+    tap("Reproductor: VLC")
+    tap("VLC por software.*")
+    tap("Deportes Uno HD")
+    time.sleep(12)
+    tech(name + "-software", "VLC por software")
+    back()
 
 
 def pause(name):
