@@ -32,9 +32,14 @@ final class Crash {
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             boolean shown = false;
             try {
-                save(app, thread, error);
+                String report = report(app, thread, error);
+                try {
+                    save(app, report);
+                } catch (IOException e) {
+                    // Sin sitio para guardarlo (el fallo puede venir de ahí): viaja con la orden de abrir la pantalla
+                }
                 // La pantalla del fallo corre en un proceso aparte: este se cierra enseguida
-                app.startActivity(new Intent(app, CrashActivity.class)
+                app.startActivity(new Intent(app, CrashActivity.class).putExtra("fallo", report)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
                 shown = true;
             } catch (Throwable e) {
@@ -46,12 +51,15 @@ final class Crash {
         });
     }
 
-    private static void save(Context c, Thread thread, Throwable error) throws IOException {
+    private static String report(Context c, Thread thread, Throwable error) {
         String text = "Mi IPTV " + Update.installedName(c) + " · Android " + Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + ") · "
-                + Build.MANUFACTURER + " " + Build.MODEL + "\n"
+                + Build.MANUFACTURER + " " + Build.MODEL + " · " + c.getFilesDir().getUsableSpace() / 1048576 + " MB libres\n"
                 + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date()) + " · hilo " + thread.getName() + "\n\n"
                 + clean(Log.getStackTraceString(error));
-        if (text.length() > LONGEST) text = text.substring(0, LONGEST) + "\n…";
+        return text.length() > LONGEST ? text.substring(0, LONGEST) + "\n…" : text;
+    }
+
+    private static void save(Context c, String text) throws IOException {
         try (FileOutputStream out = new FileOutputStream(file(c))) {
             out.write(text.getBytes(StandardCharsets.UTF_8));
             out.getFD().sync();

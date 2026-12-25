@@ -15,7 +15,8 @@ public class CrashActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        String report = Crash.read(this);
+        String sent = getIntent().getStringExtra("fallo");
+        String report = sent != null ? sent : Crash.read(this);
         if (report.isEmpty()) {
             finish();
             return;
