@@ -701,6 +701,8 @@ def main():
     api("/api/admin/device", {"id": mine["id"], "list": lists["Lista casa"]}, token)
     # Avisos de un solo dispositivo, distintos de los de su lista
     tap("Tele del salón")
+    if not any((n.get("text") or "") == "Avisos" for n in nodes()):
+        tap("Tele del salón")  # la lista se estaba repintando con el cambio anterior y se comió el toque
     shot("07b-opciones-dispositivo-aprobado")
     tap("Avisos")
     find("Avisos del dispositivo")
