@@ -506,16 +506,22 @@ def main():
         shot("1-pendiente")
         token = api("/api/login", {"password": PASSWORD})["token"]
         api("/api/admin/vpn", {"name": "ejemplo.ovpn", "config": VPN, "user": "demo", "password": "clave-demo"}, token)
-        lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL}, token)
+        # Primero una lista que no se puede bajar: la pantalla se abre igual, con el botón de la VPN, y lo dice
+        lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL.replace(":9000", ":9001")}, token)
         api("/api/admin/list/alerts", {"id": lists["lists"][0]["id"], "when": "15", "follow": "Fútbol · Equipos/Arsenal"}, token)
         api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
-        find("Deportes Uno HD")
+        find("No se pudo cargar la lista: .*", 60)
+        find("Conectar VPN")
+        shot("1b-sin-canales")
+        # En cuanto la lista se puede bajar, los canales salen solos
+        api("/api/admin/list", {"id": lists["lists"][0]["id"], "name": "Lista casa", "url": LIST_URL}, token)
+        find("Deportes Uno HD", 60)
         shot("2-canales")
         vpn("2b-vpn-conectada")
         # Este dispositivo no es del administrador: en Más no sale nada de administración
         tap("Más")
         find("Actualizar lista")
-        find(r"Mi IPTV 0\.3\.\d+") # la versión instalada, para saber cuál tiene cada aparato
+        find(r"Versión 0\.3\.\d+") # la versión instalada, para saber cuál tiene cada aparato
         seen = [n.get("text") for n in nodes()]
         assert "Administración" not in seen and "Compartir nombres de canales" not in seen, seen
         shot("2c-mas")

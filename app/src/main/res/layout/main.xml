@@ -76,10 +76,13 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:orientation="vertical">
-                <TextView
-                    style="@style/Title"
-                    android:maxLines="1"
-                    android:text="@string/app_name" />
+                <ImageView
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:background="@drawable/tile"
+                    android:clipToOutline="true"
+                    android:contentDescription="@string/app_name"
+                    android:src="@drawable/icon" />
                 <TextView
                     android:id="@+id/vpnText"
                     style="@style/Muted"

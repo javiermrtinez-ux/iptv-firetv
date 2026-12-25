@@ -45,6 +45,9 @@ public class MainActivity extends Activity {
     private Set<String> favorites;
     private String group = ALL, shownCountry = "";
     private boolean loading, syncing, visible;
+    /** Por qué no hay canales, para decirlo donde iría el número, y si hay que volver a pedir la lista al acabar el intento en marcha. */
+    private String problem = "";
+    private boolean reload, vpnOn;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::sync;
 
@@ -120,7 +123,7 @@ public class MainActivity extends Activity {
                 options.add("Instalar versión " + store.latestName());
                 actions.add(() -> Update.start(this));
             }
-            new AlertDialog.Builder(this).setTitle("Mi IPTV " + Update.installedName(this))
+            new AlertDialog.Builder(this).setTitle("Versión " + Update.installedName(this))
                     .setItems(options.toArray(new String[0]), (d, n) -> actions.get(n).run()).show();
         });
         // Entrada discreta para que el administrador entre en un dispositivo que ya ve canales
@@ -150,7 +153,10 @@ public class MainActivity extends Activity {
         Alerts.schedule(this);
         AdminJob.schedule(this);
         if (store.url().isEmpty()) showSetup("Conectando…", "Un momento");
-        else load(store.url(), true);
+        else {
+            showChannels(new ArrayList<>()); // la pantalla se abre ya, con el botón de la VPN a mano
+            load(store.url(), true);
+        }
     }
 
     @Override
@@ -215,6 +221,12 @@ public class MainActivity extends Activity {
         button.setText(on ? "Desconectar" : off ? "Conectar VPN" : "Cancelar");
         button.setBackgroundResource(off ? R.drawable.btn_primary : R.drawable.btn);
         button.setTextColor(getResources().getColor(off ? R.color.on_fg : R.color.fg));
+        // Si no había canales, puede que la lista solo se pueda bajar con la VPN: en cuanto conecta, se pide otra vez
+        if (on && !vpnOn && everything.isEmpty() && !store.url().isEmpty()) {
+            if (loading) reload = true;
+            else load(store.url(), false);
+        }
+        vpnOn = on;
     }
 
     @Override
@@ -324,6 +336,7 @@ public class MainActivity extends Activity {
         if (loading) return;
         loading = true;
         progress.setVisibility(View.VISIBLE);
+        if (everything.isEmpty() && browser.getVisibility() == View.VISIBLE) refresh(); // "Cargando la lista…"
         new Thread(() -> {
             List<Channel> result = null;
             String error = null;
@@ -354,15 +367,32 @@ public class MainActivity extends Activity {
                     if (!store.url().isEmpty()) load(store.url(), true);
                     return;
                 }
+                if (message != null && reload) { // la VPN conectó a medio intento
+                    reload = false;
+                    load(address, false);
+                    return;
+                }
+                reload = false;
                 if (message != null) {
-                    if (everything.isEmpty()) showSetup("No se pudo cargar la lista", message);
+                    if (everything.isEmpty()) showEmpty(message);
                     else toast(message);
                     return;
                 }
+                problem = "";
                 showChannels(list);
                 Alerts.refresh(this);
             });
         }).start();
+    }
+
+    /**
+     * Sin canales la pantalla se abre igual: puede que la lista solo se pueda bajar con la VPN, y su botón está aquí.
+     * Se vuelve a pedir sola al conectar la VPN y cada pocos segundos.
+     */
+    private void showEmpty(String message) {
+        problem = message;
+        if (browser.getVisibility() == View.VISIBLE) refresh();
+        else showChannels(new ArrayList<>());
     }
 
     private void chooseCountry() {
@@ -379,7 +409,7 @@ public class MainActivity extends Activity {
         for (Channel c : list) {
             if (country.equals(Store.ALL_COUNTRIES) || c.country.equals(country)) all.add(c);
         }
-        if (all.isEmpty()) {
+        if (all.isEmpty() && !list.isEmpty()) {
             toast("No reconozco canales de " + country + " en esta lista: muestro todos");
             country = Store.ALL_COUNTRIES;
             store.setCountry(country);
@@ -426,6 +456,13 @@ public class MainActivity extends Activity {
         channelRows.set(shown);
         groupRows.notifyDataSetChanged();
         for (int i = 0; i < chips.getChildCount(); i++) chips.getChildAt(i).setActivated(groups.get(i).equals(group));
+        status.setMaxLines(everything.isEmpty() ? 4 : 1);
+        if (everything.isEmpty()) {
+            boolean vpn = findViewById(R.id.vpnButton).getVisibility() == View.VISIBLE;
+            status.setText(loading ? "Cargando la lista…" : problem.isEmpty() ? "Sin canales todavía"
+                    : "No se pudo cargar la lista: " + problem + (vpn ? ". Si hace falta la VPN, conéctala: la lista se cargará sola" : ". Se reintenta sola"));
+            return;
+        }
         status.setText((q.isEmpty() ? "" : "Búsqueda · ") + shown.size()
                 + (shown.size() == 1 ? " canal" : " canales")
                 + (Ui.tv(this) ? " · Favorito: mantén pulsado OK o pulsa ☰" : " · Toca la estrella para favorito"));
