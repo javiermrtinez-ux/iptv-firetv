@@ -510,7 +510,8 @@ def mini_off():
 
 def crash(name):
     """Si la app se cierra por un fallo, enseña el motivo en pantalla, sin direcciones ni claves, y deja abrirla otra vez."""
-    adb("shell", "am start -n com.javier.iptv/.MainActivity --ez fallo true")
+    # Con otra acción: si la orden es igual a la que abrió la app, Android solo la trae al frente
+    adb("shell", "am start -n com.javier.iptv/.MainActivity -a com.javier.iptv.PRUEBA --ez fallo true")
     find("Mi IPTV se ha cerrado por un fallo", 40)
     text = " ".join((n.get("text") or "") for n in nodes())
     assert "IllegalStateException" in text and "[dirección oculta]" in text and "clave" not in text and "password=p" not in text, text[:800]
