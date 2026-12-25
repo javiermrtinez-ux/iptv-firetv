@@ -18,6 +18,8 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
@@ -32,6 +34,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable hideInfo = () -> this.bar.setVisibility(View.GONE);
     private final Runnable reconnect = this::play;
+    /** Hay un canal en pantalla: los trabajos pesados de fondo esperan, que en un Fire TV se notan en la imagen. */
+    static volatile boolean showing;
     private ExoPlayer player;
     private PlayerView view;
     private TextView info;
@@ -102,9 +106,18 @@ public class PlayerActivity extends Activity implements Player.Listener {
         DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
                 .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
                         | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS);
+        // Arranca pronto, pero tras un corte espera a tener 10 s guardados para no ir a trompicones
+        DefaultLoadControl load = new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(30000, 60000, 3000, 10000)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build();
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(http, extractors))
+                .setLoadControl(load)
+                // Si el descodificador del aparato falla con un canal, prueba con el siguiente
+                .setRenderersFactory(new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
                 .build();
+        showing = true;
         player.addListener(this);
         view.setPlayer(player);
         tune(0);
@@ -115,6 +128,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     protected void onStop() {
         super.onStop();
         handler.removeCallbacksAndMessages(null);
+        showing = false;
         if (player != null) {
             view.setPlayer(null);
             player.release();
