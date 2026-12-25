@@ -97,7 +97,7 @@ server {
     location /api/ {
         proxy_pass http://127.0.0.1:$port;
         proxy_set_header X-Real-IP \$remote_addr;
-        client_max_body_size 16k;
+        client_max_body_size 64k;
     }
     location / { return 404; }
 }

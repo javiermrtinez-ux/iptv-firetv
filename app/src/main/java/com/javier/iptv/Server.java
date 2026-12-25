@@ -60,6 +60,7 @@ final class Server {
         d.changed = !d.url.equals(store.url());
         store.setApproved();
         store.setUrl(d.url);
+        store.setVpn(me.optString("vpn"));
         return d;
     }
 

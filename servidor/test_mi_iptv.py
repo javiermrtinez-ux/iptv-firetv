@@ -73,6 +73,42 @@ class ServiceTest(unittest.TestCase):
         status, out = self.call("/api/me", token=tv)
         self.assertEqual((401, "unknown_device"), (status, out["code"]))
 
+    def test_assign_many(self):
+        a, b, c, admin = self.device("a"), self.device("b"), self.device("c"), self.admin()
+        lists = {x["name"]: x["id"] for n in ("uno", "dos")
+                 for x in self.call("/api/admin/list", {"name": n, "url": URL + n}, admin)[1]["lists"]}
+        ids = {d["name"]: d["id"] for d in self.call("/api/admin/state", token=admin)[1]["devices"]}
+        self.call("/api/admin/list/devices", {"id": lists["uno"], "devices": ids["a"] + "," + ids["b"]}, admin)
+        self.call("/api/admin/list/devices", {"id": lists["dos"], "devices": ids["b"]}, admin)
+        self.assertEqual(URL + "uno", self.call("/api/me", token=a)[1]["url"])
+        self.assertEqual(URL + "dos", self.call("/api/me", token=b)[1]["url"])
+        self.assertEqual("pending", self.call("/api/me", token=c)[1]["status"])
+        self.call("/api/admin/list/devices", {"id": lists["uno"], "devices": ""}, admin)
+        self.assertNotIn("url", self.call("/api/me", token=a)[1])
+        for body in ({"id": "x", "devices": ""}, {"id": lists["uno"], "devices": "x"}):
+            self.assertEqual(404, self.call("/api/admin/list/devices", body, admin)[0])
+
+    def test_vpn(self):
+        tv, admin = self.device(), self.admin()
+        self.assertEqual(400, self.call("/api/admin/vpn", {"name": "x", "config": "hola"}, admin)[0])
+        self.assertEqual(400, self.call("/api/admin/vpn", {"user": "x"}, admin)[0])
+        config = "client\nremote vpn.ejemplo.test 1194\n<key>\nclaveprivada\n</key>\n"
+        _, s = self.call("/api/admin/vpn", {"name": "casa.ovpn", "config": config, "user": "u", "password": "p9x"}, admin)
+        self.assertEqual("vpn.ejemplo.test", s["vpn"]["host"])
+        self.assertNotIn("claveprivada", json.dumps(s))
+        self.assertNotIn("p9x", json.dumps(s))
+        self.assertEqual(403, self.call("/api/vpn", token=tv)[0])
+        self.assertEqual(401, self.call("/api/vpn")[0])
+        self.call("/api/admin/device", {"id": s["devices"][0]["id"], "status": "approved"}, admin)
+        first = self.call("/api/me", token=tv)[1]["vpn"]
+        self.assertEqual(config, self.call("/api/vpn", token=tv)[1]["config"])
+        self.call("/api/admin/vpn", {"password": "otra"}, admin)
+        self.assertNotEqual(first, self.call("/api/me", token=tv)[1]["vpn"])
+        self.assertEqual({"config": config, "user": "u", "password": "otra"}, self.call("/api/vpn", token=tv)[1])
+        self.call("/api/admin/vpn/delete", {}, admin)
+        self.assertEqual("", self.call("/api/me", token=tv)[1]["vpn"])
+        self.assertEqual(404, self.call("/api/vpn", token=tv)[0])
+
     def test_nothing_readable_on_disk(self):
         tv, admin = self.device(), self.admin()
         self.call("/api/admin/list", {"name": "Casa", "url": URL}, admin)
@@ -87,7 +123,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_admin_needs_session(self):
         tv = self.device()
-        for path in ("state", "device", "device/delete", "list", "list/delete", "logout"):
+        for path in ("state", "device", "device/delete", "list", "list/delete", "list/devices", "vpn", "vpn/delete", "logout"):
             for token in ("", "x", tv):
                 body = None if path == "state" else {}
                 self.assertEqual(401, self.call("/api/admin/" + path, body, token)[0], path)
@@ -115,7 +151,7 @@ class ServiceTest(unittest.TestCase):
             self.assertEqual(400, self.call("/api/admin/list", {"name": "a", "url": url}, admin)[0], url)
         for raw in (b"{", b"[]", b'{"id":{}}', b'{"id":[]}'):
             self.assertEqual(400, self.call("/api/admin/device", raw=raw, token=admin)[0], raw)
-        self.assertEqual(413, self.call("/api/register", raw=b"x" * 20000)[0])
+        self.assertEqual(413, self.call("/api/register", raw=b"x" * 70000)[0])
         self.assertEqual(400, self.call("/api/register", {"name": " "})[0])
         self.assertEqual(404, self.call("/api/otra")[0])
 

@@ -65,12 +65,27 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical">
-            <TextView
-                style="@style/Title"
+            <View
+                android:id="@+id/vpnDot"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_marginRight="10dp"
+                android:background="@drawable/dot" />
+            <LinearLayout
                 android:layout_width="0dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:maxLines="1"
-                android:text="@string/app_name" />
+                android:orientation="vertical">
+                <TextView
+                    style="@style/Title"
+                    android:maxLines="1"
+                    android:text="@string/app_name" />
+                <TextView
+                    android:id="@+id/vpnText"
+                    style="@style/Muted"
+                    android:maxLines="1"
+                    android:textSize="12sp" />
+            </LinearLayout>
             <Button
                 android:id="@+id/country"
                 android:layout_width="wrap_content"
@@ -90,11 +105,16 @@
                 android:layout_marginLeft="8dp"
                 android:text="Más" />
         </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical">
         <EditText
             android:id="@+id/search"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="48dp"
-            android:layout_marginTop="12dp"
+            android:layout_weight="1"
             android:background="@drawable/field"
             android:hint="Buscar canal"
             android:imeOptions="actionDone|flagNoExtractUi"
@@ -105,6 +125,12 @@
             android:textColor="@color/fg"
             android:textColorHint="@color/muted"
             android:textSize="16sp" />
+            <Button
+                android:id="@+id/vpnButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginLeft="8dp" />
+        </LinearLayout>
         <HorizontalScrollView
             android:id="@+id/chipScroll"
             android:layout_width="match_parent"

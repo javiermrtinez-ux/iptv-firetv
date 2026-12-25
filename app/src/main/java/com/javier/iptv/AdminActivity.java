@@ -3,19 +3,28 @@ package com.javier.iptv;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -28,7 +37,13 @@ public class AdminActivity extends Activity {
     private Rows<JSONObject> adapter;
     private TextView message;
     private View progress;
+    private static final int DEVICES = 0, LISTS = 1, VPN = 2, PICK_VPN = 7;
     private JSONArray devices = new JSONArray(), lists = new JSONArray();
+    private JSONObject vpn = new JSONObject();
+    private Button action;
+    private LinearLayout tabs;
+    private int tab = DEVICES;
+    private boolean loaded;
     private boolean visible;
     private int changes; // descarta respuestas anteriores al último cambio
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -45,9 +60,14 @@ public class AdminActivity extends Activity {
         ListView list = findViewById(R.id.devices);
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> {
-            if (i < devices.length()) deviceMenu(devices.optJSONObject(i));
+            JSONObject x = adapter.getItem(i);
+            if (x == vpn) vpnMenu();
+            else if (x.has("status")) deviceMenu(x);
+            else if (x.has("id")) listMenu(x);
         });
-        findViewById(R.id.manageLists).setOnClickListener(v -> chooseList());
+        action = findViewById(R.id.action);
+        tabs = findViewById(R.id.tabs);
+        render();
         findViewById(R.id.logout).setOnClickListener(v -> logout());
         if (store.adminToken().isEmpty()) login();
     }
@@ -161,19 +181,105 @@ public class AdminActivity extends Activity {
         lists = state.optJSONArray("lists");
         if (devices == null) devices = new JSONArray();
         if (lists == null) lists = new JSONArray();
+        vpn = state.optJSONObject("vpn");
+        if (vpn == null) vpn = new JSONObject();
+        loaded = true;
         AdminJob.remember(store, state); // ya los está viendo: no hace falta avisar
+        render();
+    }
+
+    private void render() {
         List<JSONObject> rows = new ArrayList<>();
         int pending = 0;
-        for (int i = 0; i < devices.length(); i++) {
-            rows.add(devices.optJSONObject(i));
-            if (rows.get(i).optString("status").equals("pending")) pending++;
+        for (int i = 0; i < devices.length(); i++) if (is(devices.optJSONObject(i), "pending")) pending++;
+        showTabs();
+        action.setVisibility(tab == DEVICES || !loaded ? View.GONE : View.VISIBLE);
+        if (tab == DEVICES) {
+            for (int i = 0; i < devices.length(); i++) rows.add(devices.optJSONObject(i));
+            message.setText(!loaded ? "" : rows.isEmpty() ? "Todavía no hay dispositivos"
+                    : pending == 0 ? "Pulsa un dispositivo para cambiarlo" : "Pendientes de aprobar: " + pending);
+        } else if (tab == LISTS) {
+            for (int i = 0; i < lists.length(); i++) {
+                rows.add(lists.optJSONObject(i));
+                rows.addAll(using(lists.optJSONObject(i).optString("id")));
+            }
+            List<JSONObject> none = using("");
+            if (!none.isEmpty()) {
+                rows.add(Server.json("name", "Sin lista"));
+                rows.addAll(none);
+            }
+            action.setText("Añadir lista");
+            action.setOnClickListener(v -> editList(null));
+            message.setText(lists.length() == 0 ? "Todavía no hay listas" : "Pulsa una lista para elegir sus dispositivos");
+        } else {
+            boolean set = vpn.has("name");
+            if (set) rows.add(vpn);
+            action.setText(set ? "Cambiar archivo" : "Subir .ovpn");
+            action.setOnClickListener(v -> pickVpn());
+            message.setText(set ? "La misma para todos los dispositivos aprobados" : "Sube el archivo .ovpn de tu VPN");
         }
         adapter.set(rows);
-        message.setText(rows.isEmpty() ? "Todavía no hay dispositivos"
-                : pending == 0 ? "Pulsa un dispositivo para cambiarlo" : "Pendientes de aprobar: " + pending);
+    }
+
+    private void showTabs() {
+        String[] names = {"Dispositivos  " + devices.length(), "Listas  " + lists.length(), "VPN"};
+        int count = Vpn.ready(this) ? 3 : 2;
+        float dp = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < count; i++) {
+            TextView t = (TextView) tabs.getChildAt(i);
+            if (t == null) { // solo la primera vez, para no perder el foco del mando
+                t = new TextView(this);
+                t.setTextSize(14);
+                t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+                t.setTextColor(getResources().getColorStateList(R.color.chip_text));
+                t.setBackgroundResource(R.drawable.chip);
+                t.setGravity(android.view.Gravity.CENTER);
+                t.setPadding((int) (16 * dp), 0, (int) (16 * dp), 0);
+                t.setFocusable(true);
+                int chosen = i;
+                t.setOnClickListener(v -> {
+                    tab = chosen;
+                    render();
+                });
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (40 * dp));
+                p.rightMargin = (int) (8 * dp);
+                tabs.addView(t, p);
+            }
+            t.setText(names[i]);
+            t.setActivated(i == tab);
+        }
+    }
+
+    private static boolean is(JSONObject d, String status) { return d.optString("status").equals(status); }
+
+    /** Dispositivos aprobados que usan una lista; con "" los que no tienen ninguna. */
+    private List<JSONObject> using(String list) {
+        List<JSONObject> out = new ArrayList<>();
+        for (int i = 0; i < devices.length(); i++) {
+            JSONObject d = devices.optJSONObject(i);
+            if (is(d, "approved") && d.optString("list").equals(list)) out.add(d);
+        }
+        return out;
     }
 
     private void fill(JSONObject d, Rows.Row r) {
+        if (d == vpn) {
+            r.tile = "VPN";
+            r.title = d.optString("name");
+            r.detail = d.optString("host") + " · subido " + ago(d.optLong("updated"));
+            r.badge = d.optBoolean("login") ? "Con usuario" : "Sin usuario";
+            return;
+        }
+        if (!d.has("status")) {
+            int n = using(d.optString("id")).size();
+            r.header = true;
+            r.tile = d.has("id") ? Rows.initials(d.optString("name")) : "–";
+            r.title = d.optString("name");
+            r.detail = d.optString("host");
+            r.badge = n == 1 ? "1 dispositivo" : n + " dispositivos";
+            return;
+        }
+        r.child = tab == LISTS;
         String status = d.optString("status"), list = listName(d.optString("list")), seen = " · visto " + ago(d.optLong("seen"));
         r.tile = Rows.initials(d.optString("name"));
         r.title = d.optString("name");
@@ -188,7 +294,7 @@ public class AdminActivity extends Activity {
             r.badgeText = R.color.bad;
             r.badgeBack = R.color.bad_bg;
         } else {
-            r.detail = (list.isEmpty() ? "Sin lista" : list) + seen;
+            r.detail = r.child ? "Visto " + ago(d.optLong("seen")) : (list.isEmpty() ? "Sin lista" : list) + seen;
             r.badge = "Activo";
             r.badgeText = R.color.ok;
             r.badgeBack = R.color.ok_bg;
@@ -248,16 +354,95 @@ public class AdminActivity extends Activity {
                 .setNegativeButton("Cancelar", null).show();
     }
 
-    private void chooseList() {
-        JSONArray options = lists;
-        String[] names = new String[options.length() + 1];
-        names[0] = "+ Añadir lista";
-        for (int i = 1; i < names.length; i++) {
-            JSONObject x = options.optJSONObject(i - 1);
-            names[i] = x.optString("name") + " (" + x.optString("host") + ")";
+    private void listMenu(JSONObject x) {
+        String id = x.optString("id");
+        new AlertDialog.Builder(this).setTitle(x.optString("name"))
+                .setItems(new String[] {"Elegir dispositivos", "Cambiar nombre o dirección", "Eliminar"}, (d, i) -> {
+                    if (i == 0) chooseDevices(x);
+                    else if (i == 1) editList(x);
+                    else send("/api/admin/list/delete", Server.json("id", id), this::show);
+                }).show();
+    }
+
+    /** Varios a la vez. Marcar uno pendiente también lo aprueba. */
+    private void chooseDevices(JSONObject x) {
+        List<String> names = new ArrayList<>(), ids = new ArrayList<>();
+        Set<String> on = new LinkedHashSet<>();
+        for (int i = 0; i < devices.length(); i++) {
+            JSONObject d = devices.optJSONObject(i);
+            if (is(d, "blocked")) continue;
+            String other = listName(d.optString("list")), id = d.optString("id");
+            boolean mine = is(d, "approved") && d.optString("list").equals(x.optString("id"));
+            if (mine) on.add(id);
+            ids.add(id);
+            names.add(d.optString("name") + (is(d, "pending") ? " (pendiente)" : mine || other.isEmpty() ? "" : " (ahora: " + other + ")"));
         }
-        new AlertDialog.Builder(this).setTitle("Listas")
-                .setItems(names, (d, i) -> editList(i == 0 ? null : options.optJSONObject(i - 1))).show();
+        if (ids.isEmpty()) {
+            toast("Todavía no hay dispositivos");
+            return;
+        }
+        boolean[] checked = new boolean[ids.size()];
+        for (int i = 0; i < checked.length; i++) checked[i] = on.contains(ids.get(i));
+        new AlertDialog.Builder(this).setTitle("Dispositivos con " + x.optString("name"))
+                .setMultiChoiceItems(names.toArray(new String[0]), checked, (d, i, c) -> {
+                    if (c) on.add(ids.get(i));
+                    else on.remove(ids.get(i));
+                })
+                .setPositiveButton("Guardar", (d, w) -> send("/api/admin/list/devices",
+                        Server.json("id", x.optString("id"), "devices", android.text.TextUtils.join(",", on)), this::show))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private void vpnMenu() {
+        new AlertDialog.Builder(this).setTitle("VPN")
+                .setItems(new String[] {"Cambiar archivo", "Usuario y contraseña", "Eliminar"}, (d, i) -> {
+                    if (i == 0) pickVpn();
+                    else if (i == 1) vpnLogin();
+                    else send("/api/admin/vpn/delete", new JSONObject(), this::show);
+                }).show();
+    }
+
+    private void vpnLogin() {
+        EditText user = field("Usuario (vacío si no lleva)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText password = field("Contraseña", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        new AlertDialog.Builder(this).setTitle("Usuario de la VPN").setView(box(user, password))
+                .setPositiveButton("Guardar", (d, w) -> send("/api/admin/vpn",
+                        Server.json("user", user.getText().toString().trim(), "password", password.getText().toString()), this::show))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private void pickVpn() {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_VPN);
+        } catch (android.content.ActivityNotFoundException e) {
+            toast("Este dispositivo no deja elegir archivos. Hazlo desde el móvil");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != PICK_VPN || result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        String name = "vpn.ovpn";
+        try (Cursor c = getContentResolver().query(uri, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            byte[] b = new byte[8192];
+            for (int n; (n = in.read(b)) > 0 && out.size() <= 50000; ) out.write(b, 0, n);
+        } catch (Exception e) {
+            toast("No se pudo leer el archivo");
+            return;
+        }
+        if (out.size() > 50000) {
+            toast("Ese archivo es demasiado grande para ser un .ovpn");
+            return;
+        }
+        send("/api/admin/vpn", Server.json("name", name, "config", new String(out.toByteArray(), StandardCharsets.UTF_8)), r -> {
+            show(r);
+            if (!vpn.optBoolean("login")) vpnLogin();
+        });
     }
 
     /** Con null crea una lista nueva. */
@@ -268,10 +453,6 @@ public class AdminActivity extends Activity {
         if (x != null) name.setText(x.optString("name"));
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(x == null ? "Lista nueva" : "Cambiar lista")
                 .setView(box(name, url)).setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null);
-        if (x != null) {
-            b.setNeutralButton("Eliminar", (d, w) ->
-                    send("/api/admin/list/delete", Server.json("id", x.optString("id")), this::show));
-        }
         AlertDialog dialog = b.create();
         dialog.show();
         // Así el diálogo no se cierra ni pierde lo escrito si falta algo

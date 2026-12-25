@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable e) { refresh(); }
         });
 
+        findViewById(R.id.vpnButton).setOnClickListener(v -> Vpn.toggle());
         Alerts.schedule(this);
         AdminJob.schedule(this);
         if (store.url().isEmpty()) showSetup("Conectando…", "Un momento");
@@ -125,6 +126,8 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        Vpn.listener = this::showVpn;
+        showVpn();
         sync();
     }
 
@@ -132,7 +135,25 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         visible = false;
+        Vpn.listener = null;
         handler.removeCallbacks(poll);
+    }
+
+    /** Punto y texto arriba a la izquierda, y botón junto al buscador. Solo si el administrador ha puesto una VPN. */
+    private void showVpn() {
+        int shown = Vpn.ready(this) && !store.vpn().isEmpty() ? View.VISIBLE : View.GONE;
+        boolean on = Vpn.state == Vpn.ON, off = Vpn.state == Vpn.OFF;
+        View dot = findViewById(R.id.vpnDot);
+        TextView text = findViewById(R.id.vpnText);
+        android.widget.Button button = findViewById(R.id.vpnButton);
+        dot.setVisibility(shown);
+        text.setVisibility(shown);
+        button.setVisibility(shown);
+        dot.getBackground().mutate().setTint(getResources().getColor(on ? R.color.dot_on : off ? R.color.muted : R.color.warn));
+        text.setText(on ? "VPN conectada" : off ? "VPN desconectada" : "Conectando VPN…");
+        button.setText(on ? "Desconectar" : off ? "Conectar VPN" : "Cancelar");
+        button.setBackgroundResource(off ? R.drawable.btn_primary : R.drawable.btn);
+        button.setTextColor(getResources().getColor(off ? R.color.on_fg : R.color.fg));
     }
 
     private void openAdmin() { startActivity(new Intent(this, AdminActivity.class)); }
@@ -158,6 +179,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 syncing = false;
                 if (isDestroyed()) return;
+                showVpn();
                 if (device != null) apply(device);
                 // Sin servidor se sigue con la última lista recibida
                 else if (store.url().isEmpty()) showSetup("Sin conexión con el servidor", message);

@@ -7,30 +7,44 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
-        <TextView
-            style="@style/Title"
-            android:text="Administración" />
-        <TextView
-            android:id="@+id/message"
-            style="@style/Muted"
-            android:layout_marginTop="4dp" />
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:layout_marginBottom="14dp">
-            <Button
-                android:id="@+id/manageLists" style="@style/Btn.Primary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="0dp"
-                android:text="Listas" />
+            android:gravity="center_vertical">
+            <TextView
+                style="@style/Title"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="Administración" />
             <Button
                 android:id="@+id/logout"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
                 android:text="Cerrar sesión" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/tabs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:gravity="center_vertical"
+            android:minHeight="44dp">
+            <TextView
+                android:id="@+id/message"
+                style="@style/Muted"
+                android:layout_width="0dp"
+                android:layout_weight="1" />
+            <Button
+                android:id="@+id/action"
+                style="@style/Btn.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp" />
         </LinearLayout>
         <ListView
                 android:id="@+id/devices"

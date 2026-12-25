@@ -14,7 +14,7 @@ final class Rows<T> extends BaseAdapter {
     static final class Row {
         String tile = "", title = "", detail = "", badge = "";
         int badgeText = R.color.muted, badgeBack = R.color.hover;
-        boolean active;
+        boolean active, child, header;
     }
 
     interface Maker<T> { void fill(T item, Row row); }
@@ -60,6 +60,11 @@ final class Rows<T> extends BaseAdapter {
         badge.setTextColor(context.getResources().getColor(r.badgeText));
         badge.getBackground().mutate().setTint(context.getResources().getColor(r.badgeBack));
         v.setActivated(r.active);
+        float dp = context.getResources().getDisplayMetrics().density;
+        v.setPadding((int) ((r.child ? 34 : 12) * dp), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom());
+        TextView title = v.findViewById(R.id.title);
+        if (title.getTag() == null) title.setTag(title.getTypeface());
+        title.setTypeface(r.header ? badge.getTypeface() : (android.graphics.Typeface) title.getTag());
         return v;
     }
 

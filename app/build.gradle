@@ -9,6 +9,8 @@ android {
         versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
         versionName '0.3'
         resValue 'string', 'server', project.property('servidor')
+        // Se activa cuando el motor de la VPN esté integrado; las capturas lo simulan
+        resValue 'bool', 'vpn_demo', project.findProperty('vpnDemo') ?: 'false'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

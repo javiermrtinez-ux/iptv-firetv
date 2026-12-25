@@ -18,7 +18,7 @@ DAY = 86400
 SESSION_DAYS = 90
 PENDING_DAYS = 7
 MAX_PENDING = 30
-MAX_BODY = 16384
+MAX_BODY = 65536
 
 
 class Failure(Exception):
@@ -125,8 +125,10 @@ class App:
                     d["seen"] = time.time()  # se guarda con el siguiente cambio
                     out = {"status": d["status"], "code": d["code"], "name": d["name"]}
                     chosen = self.data["lists"].get(d["list"])
-                    if d["status"] == "approved" and chosen:
-                        out["url"] = chosen["url"]
+                    if d["status"] == "approved":
+                        out["vpn"] = self.vpn_version()
+                        if chosen:
+                            out["url"] = chosen["url"]
                     return out
         raise Failure(401, "Dispositivo desconocido", "unknown_device")
 
@@ -180,7 +182,11 @@ class App:
                      for i, x in self.data["lists"].items()]
         devices.sort(key=lambda d: (d["status"] != "pending", d["name"].lower()))
         lists.sort(key=lambda x: x["name"].lower())
-        return {"devices": devices, "lists": lists}
+        v = self.data.get("vpn")
+        # Tampoco salen el archivo ni las claves de la VPN
+        vpn = {"name": v["name"], "updated": v["updated"], "login": bool(v.get("user")),
+               "host": re.search(r"(?m)^\s*remote\s+(\S+)", v["config"]).group(1)} if v else {}
+        return {"devices": devices, "lists": lists, "vpn": vpn}
 
     def edit_device(self, body):
         with self.lock:
@@ -195,7 +201,7 @@ class App:
                     raise Failure(400, "Estado no válido")
                 new["status"] = body["status"]
             if "list" in body:
-                if body["list"] not in self.data["lists"]:
+                if body["list"] and body["list"] not in self.data["lists"]:
                     raise Failure(404, "Esa lista ya no existe")
                 new["list"] = body["list"]
             d.update(new)
@@ -223,6 +229,61 @@ class App:
             self.data["lists"][i or secrets.token_hex(8)] = new
             self.save()
         return self.state()
+
+    def assign_list(self, body):
+        """Deja la lista justo en los dispositivos indicados (separados por comas) y los aprueba."""
+        with self.lock:
+            i, devices = body.get("id"), self.data["devices"]
+            wanted = {x for x in str(body.get("devices", "")).split(",") if x}
+            if i not in self.data["lists"] or not wanted <= set(devices):
+                raise Failure(404, "Esa lista o algún dispositivo ya no existe")
+            for key, d in devices.items():
+                if key in wanted:
+                    d.update(list=i, status="approved")
+                elif d["list"] == i:
+                    d["list"] = ""
+            self.save()
+        return self.state()
+
+    def edit_vpn(self, body):
+        """Archivo .ovpn común. Sin archivo nuevo, cambia solo usuario y contraseña."""
+        with self.lock:
+            new = dict(self.data.get("vpn") or {})
+            if body.get("config"):
+                config = body["config"]
+                if not isinstance(config, str) or not re.search(r"(?m)^\s*remote\s+\S+", config) \
+                        or not re.search(r"(?m)^\s*(client|tls-client)\b", config):
+                    raise Failure(400, "Ese archivo no parece un .ovpn de cliente")
+                new.update(config=config, name=text(body, "name", 80), updated=time.time())
+            if "config" not in new:
+                raise Failure(400, "Falta el archivo .ovpn")
+            for key in ("user", "password"):
+                if key in body:
+                    if not isinstance(body[key], str) or len(body[key]) > 200 or re.search(r"[\r\n]", body[key]):
+                        raise Failure(400, "Usuario o contraseña no válidos")
+                    new[key] = body[key]
+            self.data["vpn"] = new
+            self.save()
+        return self.state()
+
+    def delete_vpn(self):
+        with self.lock:
+            if self.data.pop("vpn", None):
+                self.save()
+        return self.state()
+
+    def vpn(self, token):
+        """Lo que necesita un dispositivo aprobado para conectarse."""
+        if self.me(token)["status"] != "approved":
+            raise Failure(403, "Dispositivo sin aprobar")
+        v = self.data.get("vpn")
+        if not v:
+            raise Failure(404, "No hay VPN configurada")
+        return {"config": v["config"], "user": v.get("user", ""), "password": v.get("password", "")}
+
+    def vpn_version(self):
+        v = self.data.get("vpn")
+        return digest(json.dumps(v, sort_keys=True))[:16] if v else ""
 
     def delete_list(self, body):
         with self.lock:
@@ -271,6 +332,8 @@ def handler(app):
                 return {"ok": True}
             if method == "GET" and path == "/api/me":
                 return app.me(self.token())
+            if method == "GET" and path == "/api/vpn":
+                return app.vpn(self.token())
             if method == "POST" and path == "/api/register":
                 return app.register(self.body(), self.ip())
             if method == "POST" and path == "/api/login":
@@ -281,6 +344,9 @@ def handler(app):
                 ("POST", "/api/admin/device"): lambda: app.edit_device(self.body()),
                 ("POST", "/api/admin/device/delete"): lambda: app.delete_device(self.body()),
                 ("POST", "/api/admin/list"): lambda: app.edit_list(self.body()),
+                ("POST", "/api/admin/list/devices"): lambda: app.assign_list(self.body()),
+                ("POST", "/api/admin/vpn"): lambda: app.edit_vpn(self.body()),
+                ("POST", "/api/admin/vpn/delete"): lambda: app.delete_vpn(),
                 ("POST", "/api/admin/list/delete"): lambda: app.delete_list(self.body()),
             }.get((method, path))
             if not admin:

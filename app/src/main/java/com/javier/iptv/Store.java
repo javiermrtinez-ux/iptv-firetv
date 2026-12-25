@@ -45,13 +45,18 @@ final class Store {
 
     void setUrl(String url) { prefs.edit().putString("url", url).apply(); }
 
+    /** Versión de la VPN del administrador; vacía si no hay. */
+    String vpn() { return prefs.getString("vpn", ""); }
+
+    void setVpn(String version) { prefs.edit().putString("vpn", version).apply(); }
+
     boolean approved() { return prefs.getBoolean("approved", false); }
 
     void setApproved() { prefs.edit().putBoolean("approved", true).apply(); }
 
     /** Al bloquear o quitar el dispositivo no queda nada de la lista en él. */
     void forgetList() {
-        prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("matches").remove("matchesTime").commit();
+        prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("vpn").remove("matches").remove("matchesTime").commit();
         cache.delete();
     }
 
