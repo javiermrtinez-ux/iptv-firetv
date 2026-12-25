@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- En los móviles estrechos los botones de arriba van más prietos para caber en una línea -->
+    <dimen name="header_button">11dp</dimen>
+</resources>

@@ -49,6 +49,8 @@ final class Store {
         calendar = c.getString(R.string.calendar);
         ownCalendar = c.getString(R.string.own_calendar);
         prefs = c.getSharedPreferences("iptv", Context.MODE_PRIVATE);
+        // La guía guardada antes de que hubiera logos se da por vieja, para que se baje otra vez con ellos
+        if (prefs.getInt("guideVersion", 0) < 1) prefs.edit().putInt("guideVersion", 1).remove("guideTime").remove("otherTime").apply();
         cache = new File(c.getFilesDir(), "canales2.m3u"); // v2: con país y guía
         new File(c.getFilesDir(), "canales.m3u").delete();
     }
@@ -253,6 +255,13 @@ final class Store {
 
     private boolean old(boolean home) {
         return !ready(home) || System.currentTimeMillis() - prefs.getLong(home ? "guideTime" : "otherTime", 0) > DAILY;
+    }
+
+    /** El logo de cada canal de la lista que la guía conoce, por la dirección del canal. */
+    Map<String, String> icons() {
+        Map<String, String> out = new HashMap<>(GuideDb.other(context).icons());
+        out.putAll(GuideDb.get(context).icons());
+        return out;
     }
 
     /** La guía que se enseña: la de España o la del país elegido. */

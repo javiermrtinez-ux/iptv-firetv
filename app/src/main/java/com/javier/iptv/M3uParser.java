@@ -20,7 +20,7 @@ public final class M3uParser {
         List<Channel> out = new ArrayList<>();
         Map<String, String[]> groups = new HashMap<>(); // grupo -> {nombre, país}
         BufferedReader r = new BufferedReader(in);
-        String line, name = null, group = null, id = "";
+        String line, name = null, group = null, id = "", logo = "";
         while ((line = r.readLine()) != null) {
             line = line.trim();
             if (line.startsWith("\uFEFF")) line = line.substring(1);
@@ -31,6 +31,8 @@ public final class M3uParser {
                 if (name.isEmpty()) name = attr(line, "tvg-name");
                 group = attr(line, "group-title");
                 id = attr(line, "tvg-id");
+                logo = attr(line, "tvg-logo");
+                if (!logo.startsWith("http://") && !logo.startsWith("https://")) logo = "";
             } else if (line.startsWith("#EXTGRP:")) {
                 if (group == null || group.isEmpty()) group = line.substring(8).trim();
             } else if (!line.startsWith("#")) {
@@ -39,7 +41,7 @@ public final class M3uParser {
                     String[] same = groups.get(g);
                     if (same == null) groups.put(g, same = new String[] {g, Texts.country(g)});
                     String country = same[1].equals(Texts.OTHER) ? Texts.country(name) : same[1];
-                    out.add(new Channel(name.isEmpty() ? "Canal sin nombre" : name, same[0], line, id, country));
+                    out.add(new Channel(name.isEmpty() ? "Canal sin nombre" : name, same[0], line, id, country, logo));
                 }
                 name = group = null;
             }
@@ -50,7 +52,7 @@ public final class M3uParser {
     public static void write(List<Channel> list, Writer w) throws IOException {
         w.write("#EXTM3U\n");
         for (Channel c : list) {
-            w.write("#EXTINF:-1 tvg-id=\"" + c.guideId + "\" group-title=\"" + c.group + "\"," + c.name + "\n" + c.url + "\n");
+            w.write("#EXTINF:-1 tvg-id=\"" + c.guideId + "\" tvg-logo=\"" + c.logo.replace('"', ' ') + "\" group-title=\"" + c.group + "\"," + c.name + "\n" + c.url + "\n");
         }
     }
 

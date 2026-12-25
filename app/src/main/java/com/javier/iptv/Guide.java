@@ -31,6 +31,9 @@ public final class Guide {
         void channel(String id, String name, List<Channel> mine);
 
         void programme(Programme p);
+
+        /** La dirección del logo de un canal ya presentado, si la guía lo trae. */
+        default void icon(String id, String src) {}
     }
 
     private Guide() {}
@@ -93,7 +96,8 @@ public final class Guide {
             private final StringBuilder text = new StringBuilder();
             private final Map<String, String> names = new HashMap<>();
             private final Set<String> told = new HashSet<>();
-            private boolean on, searched;
+            private final Map<String, String> icons = new HashMap<>();
+            private boolean on, searched, listing;
             private String id, category;
             private Programme p;
 
@@ -102,9 +106,13 @@ public final class Guide {
                 text.setLength(0);
                 if (q.equals("channel")) {
                     id = a.getValue("id");
-                    on = id != null;
+                    on = listing = id != null;
                     if (on) match(id);
+                } else if (q.equals("icon") && listing) {
+                    String src = a.getValue("src");
+                    if (src != null && (src.startsWith("https://") || src.startsWith("http://"))) icons.put(id, src);
                 } else if (q.equals("programme")) {
+                    listing = false;
                     if (!searched) search();
                     id = a.getValue("channel");
                     p = new Programme();
@@ -133,7 +141,7 @@ public final class Guide {
                     match(t);
                 } else if (q.equals("channel")) {
                     if (mine() != null) channel();
-                    on = false;
+                    on = listing = false;
                 } else if (q.equals("title") && p.title.isEmpty()) p.title = t;
                 else if (q.equals("sub-title")) p.detail = (t + ". " + p.detail).trim();
                 else if (q.equals("desc")) p.detail = (p.detail + " " + (t.length() > 160 ? t.substring(0, 160) : t)).trim();
@@ -145,7 +153,9 @@ public final class Guide {
             }
 
             private void channel() {
-                if (told.add(id)) sink.channel(id, name(), mine());
+                if (!told.add(id)) return;
+                sink.channel(id, name(), mine());
+                if (icons.containsKey(id)) sink.icon(id, icons.get(id));
             }
 
             private String name() {

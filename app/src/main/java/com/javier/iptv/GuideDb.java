@@ -5,6 +5,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.database.sqlite.SQLiteStatement;
+import android.os.SystemClock;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -45,6 +46,12 @@ final class GuideDb extends SQLiteOpenHelper {
         return found.isEmpty() ? other(c).links(channel) : found;
     }
 
+    /** Los logos llegaron después: su tabla se añade a las bases que ya había. */
+    @Override
+    public void onOpen(SQLiteDatabase db) {
+        if (!db.isReadOnly()) db.execSQL("CREATE TABLE IF NOT EXISTS icon (channel TEXT PRIMARY KEY, src TEXT)");
+    }
+
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE channel (id TEXT PRIMARY KEY, name TEXT, place INTEGER)");
@@ -63,10 +70,11 @@ final class GuideDb extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransactionNonExclusive();
         try {
-            for (String t : new String[] {"channel", "link", "programme"}) db.delete(t, null, null);
+            for (String t : new String[] {"channel", "link", "programme", "icon"}) db.delete(t, null, null);
             SQLiteStatement channel = db.compileStatement("INSERT OR IGNORE INTO channel VALUES (?, ?, ?)");
             SQLiteStatement link = db.compileStatement("INSERT INTO link VALUES (?, ?, ?, ?)");
             SQLiteStatement programme = db.compileStatement("INSERT INTO programme VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            SQLiteStatement icon = db.compileStatement("INSERT OR REPLACE INTO icon VALUES (?, ?)");
             int count = Guide.read(in, list, from, to, open, chosen, new Guide.Sink() {
                 private int place;
 
@@ -86,7 +94,16 @@ final class GuideDb extends SQLiteOpenHelper {
                 }
 
                 @Override
+                public void icon(String id, String src) {
+                    icon.bindString(1, id);
+                    icon.bindString(2, src);
+                    icon.executeInsert();
+                }
+
+                @Override
                 public void programme(Programme p) {
+                    // Con un canal en pantalla la descarga espera: en un Fire TV le quita fluidez a la imagen
+                    while (PlayerActivity.showing) SystemClock.sleep(300);
                     programme.bindString(1, p.channel);
                     programme.bindLong(2, p.start);
                     programme.bindLong(3, p.stop);
@@ -137,6 +154,15 @@ final class GuideDb extends SQLiteOpenHelper {
     /** Las direcciones de los canales llevan la contraseña: no se quedan si se quita la lista. */
     void clear() {
         for (String t : new String[] {"channel", "link", "programme"}) getWritableDatabase().delete(t, null, null);
+    }
+
+    /** El logo que la guía tiene para cada canal de la lista, por la dirección del canal. */
+    Map<String, String> icons() {
+        Map<String, String> out = new HashMap<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT l.url, i.src FROM link l JOIN icon i ON i.channel = l.channel", null)) {
+            while (c.moveToNext()) out.put(c.getString(0), c.getString(1));
+        }
+        return out;
     }
 
     /** Los canales de la lista que corresponden a cada canal de la guía. */

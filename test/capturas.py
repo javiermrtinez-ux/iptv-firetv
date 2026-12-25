@@ -11,6 +11,7 @@ import tempfile
 import threading
 import struct
 import time
+import zlib
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -59,7 +60,8 @@ def guide():
 
     channels = [(g[5:], n) for g, all in CHANNELS if g.startswith("ES") for n in all] + [("", "Canal Ajeno HD")]
     for i, (group, name) in enumerate(channels):
-        names.append('<channel id="g%d"><display-name>%s</display-name></channel>' % (i, name.replace(" HD", " FHD")))
+        names.append('<channel id="g%d"><display-name>%s</display-name><icon src="http://10.0.2.2:9000/logo/g%d.png" /></channel>'
+                     % (i, name.replace(" HD", " FHD"), i))
         start, stop, title = games.get(name, (99, 99, ""))
         if title:
             show("g%d" % i, start, stop, "DIRECTO Jornada 7: %s T26/27 · Champions League" % title, "Deportes, Fútbol")
@@ -127,9 +129,9 @@ def vpn_log():
 
 def vpn(name):
     """Conecta de verdad con el servidor, lo comprueba en él, y desconecta."""
-    tap("Conectar VPN")
+    tap("VPN OFF")
     try:
-        find("VPN conectada", 120)
+        find("VPN ON", 120)
     except SystemExit:
         print(vpn_log()[-4000:], flush=True)
         log = adb("logcat", "-d").decode(errors="replace").splitlines()
@@ -146,8 +148,8 @@ def vpn(name):
     shot(name)
     if "Peer Connection Initiated" not in vpn_log():
         raise SystemExit("La app dice que hay VPN, pero el servidor no ha visto la conexión")
-    tap("Desconectar")
-    find("VPN desconectada", 60)
+    tap("VPN ON")
+    find("VPN OFF", 60)
     end = time.time() + 60
     while "client-instance exiting" not in vpn_log() and "Connection reset" not in vpn_log():
         if time.time() > end:
@@ -155,6 +157,26 @@ def vpn(name):
             raise SystemExit("La app dice que ha cortado la VPN, pero el servidor la sigue viendo")
         time.sleep(2)
     print("VPN conectada y cortada de verdad", flush=True)
+
+
+LOGOS = set()  # los logos que la app ha pedido
+
+
+def logo():
+    """Un logo blanco de 16 x 8, como los de la guía abierta, que son para fondo oscuro."""
+    rows = b"".join(b"\x00" + b"\xff" * 64 for _ in range(8))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 8, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def logos():
+    """La guía se baja sola al cargar la lista y con ella llegan los logos de los canales."""
+    end = time.time() + 90
+    while not LOGOS and time.time() < end:
+        time.sleep(1)
+    assert LOGOS, "la app no ha pedido ningún logo"
+    time.sleep(2)
 
 
 def calendar():
@@ -182,6 +204,9 @@ class Provider(http.server.BaseHTTPRequestHandler):
             data = "<tv></tv>"  # como el proveedor real, que no enlaza sus canales con la guía
         elif path == "/guia.xml":
             data = guide()
+        elif path.startswith("/logo/"):
+            LOGOS.add(path)
+            data = logo()
         elif re.fullmatch(r"/calendario/\d{4}-\d\d/en\.1\.json", path):
             data = calendar()
         elif path.startswith("/calendario/"):
@@ -536,11 +561,12 @@ def main():
         api("/api/admin/list/alerts", {"id": lists["lists"][0]["id"], "when": "15", "follow": "Fútbol · Equipos/Arsenal"}, token)
         api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
         find("No se pudo cargar la lista: .*", 60)
-        find("Conectar VPN")
+        find("VPN OFF")
         shot("1b-sin-canales")
         # En cuanto la lista se puede bajar, los canales salen solos
         api("/api/admin/list", {"id": lists["lists"][0]["id"], "name": "Lista casa", "url": LIST_URL}, token)
         find("Deportes Uno HD", 60)
+        logos()
         shot("2-canales")
         vpn("2b-vpn-conectada")
         # Este dispositivo no es del administrador: en Más no sale nada de administración
@@ -666,7 +692,15 @@ def main():
     tap("Deportes Dos HD", hold=True)
     time.sleep(4)
     assert sum(1 for n in nodes() if n.get("text") == "★") == 2, "favoritos"
+    logos()
     shot("08-canales")
+    # La lupa abre el buscador y, al pulsarla otra vez, lo cierra y lo vacía
+    tap("Buscar canal")
+    write("motor")
+    find(r"Búsqueda · 1 canal.*")
+    shot("08c-buscar")
+    tap("Buscar canal")
+    find(r"16 canales.*")
     vpn("08b-vpn-conectada")
     tap("España")
     shot("09-pais")

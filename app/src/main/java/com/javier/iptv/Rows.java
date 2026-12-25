@@ -16,6 +16,8 @@ final class Rows<T> extends BaseAdapter {
     static final class Row {
         String tile = "", title = "", title2 = "", detail = "", badge = "";
         Bitmap logo, logo2;
+        /** En las filas de canales, la dirección de su logo, o vacío si no tiene: el recuadro es más ancho. */
+        String image;
         int icon;
         int badgeText = R.color.muted, badgeBack = R.color.hover;
         boolean active, child, header;
@@ -74,6 +76,13 @@ final class Rows<T> extends BaseAdapter {
         badge.getBackground().mutate().setTint(context.getResources().getColor(r.badgeBack));
         v.setActivated(r.active);
         float dp = context.getResources().getDisplayMetrics().density;
+        if (r.image != null) {
+            ImageView logo = v.findViewById(R.id.logo);
+            TextView tile = v.findViewById(R.id.tile);
+            logo.getLayoutParams().width = (int) (58 * dp);
+            tile.setMinWidth((int) (58 * dp));
+            Icons.show(logo, tile, r.image);
+        }
         // Sin foco propio, para que la fila se siga pudiendo pulsar entera y con el mando
         badge.setOnClickListener(r.badgeClick == null ? null : b -> r.badgeClick.run());
         badge.setClickable(r.badgeClick != null);

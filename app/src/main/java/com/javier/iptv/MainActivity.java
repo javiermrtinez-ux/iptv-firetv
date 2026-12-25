@@ -5,12 +5,14 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -19,9 +21,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 public class MainActivity extends Activity {
@@ -41,6 +45,8 @@ public class MainActivity extends Activity {
     private java.util.Map<String, Integer> sizes = new java.util.HashMap<>();
 
     private List<Channel> everything = new ArrayList<>(); // toda la lista
+    private Map<String, String> icons = new HashMap<>(); // el logo de cada canal, por su dirección
+    private boolean guideBusy, guideAgain;
     private List<Channel> all = new ArrayList<>(); // los del país elegido
     private List<Channel> shown = new ArrayList<>();
     private Set<String> favorites;
@@ -80,6 +86,8 @@ public class MainActivity extends Activity {
         });
         channelRows = new Rows<>(this, (c, r) -> {
             r.tile = Rows.initials(c.name);
+            String icon = icons.get(c.url);
+            r.image = icon != null ? icon : c.logo;
             r.title = c.name;
             r.detail = c.group;
             boolean fav = favorites.contains(c.key());
@@ -148,7 +156,24 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable e) { refresh(); }
         });
 
-        findViewById(R.id.vpnButton).setOnClickListener(v -> Vpn.toggle(this));
+        // La lupa abre el buscador y lo vuelve a cerrar, vaciándolo
+        View lens = findViewById(R.id.searchButton);
+        lens.setOnClickListener(v -> {
+            boolean open = search.getVisibility() != View.VISIBLE;
+            search.setVisibility(open ? View.VISIBLE : View.GONE);
+            lens.setActivated(open);
+            InputMethodManager keys = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (open) {
+                search.requestFocus();
+                keys.showSoftInput(search, 0);
+            } else {
+                search.setText("");
+                keys.hideSoftInputFromWindow(search.getWindowToken(), 0);
+            }
+        });
+        View vpn = findViewById(R.id.vpnButton);
+        vpn.setOnClickListener(v -> Vpn.toggle(this));
+        vpn.setOnFocusChangeListener((v, focused) -> paintVpn());
         Alerts.schedule(this);
         AdminJob.schedule(this);
         if (store.url().isEmpty()) showSetup("Conectando…", "Un momento");
@@ -165,6 +190,7 @@ public class MainActivity extends Activity {
             startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
         }
         visible = true;
+        loadIcons();
         // El país también se cambia desde la guía
         if (!everything.isEmpty() && !shownCountry.equals(store.country())) showChannels(everything);
         Vpn.listener = this::showVpn;
@@ -199,7 +225,18 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** Punto y texto arriba a la izquierda, y botón junto al buscador. Solo si el administrador ha puesto una VPN. */
+    /** Verde encendida, rojo apagada y ámbar mientras conecta; con el foco del mando, borde. */
+    private void paintVpn() {
+        View v = findViewById(R.id.vpnButton);
+        int color = getResources().getColor(Vpn.state == Vpn.ON ? R.color.vpn_on : Vpn.state == Vpn.OFF ? R.color.vpn_off : R.color.vpn_wait);
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(Ui.dp(this, 20));
+        pill.setColor(color);
+        pill.setStroke(Ui.dp(this, 3), v.isFocused() ? getResources().getColor(R.color.fg) : color);
+        v.setBackground(pill);
+    }
+
+    /** El botón de la VPN, arriba a la izquierda. Solo si el administrador ha puesto una VPN. */
     private void showVpn() {
         boolean has = Vpn.ready(this) && !store.vpn().isEmpty();
         if (has) Vpn.listen(this);
@@ -209,17 +246,12 @@ public class MainActivity extends Activity {
             toast(Vpn.problem);
             Vpn.problem = "";
         }
-        View dot = findViewById(R.id.vpnDot);
-        TextView text = findViewById(R.id.vpnText);
-        android.widget.Button button = findViewById(R.id.vpnButton);
-        dot.setVisibility(shown);
-        text.setVisibility(shown);
+        Button button = findViewById(R.id.vpnButton);
         button.setVisibility(shown);
-        dot.getBackground().mutate().setTint(getResources().getColor(on ? R.color.dot_on : off ? R.color.muted : R.color.warn));
-        text.setText(on ? "VPN conectada" : off ? "VPN desconectada" : "Conectando VPN…");
-        button.setText(on ? "Desconectar" : off ? "Conectar VPN" : "Cancelar");
-        button.setBackgroundResource(off ? R.drawable.btn_primary : R.drawable.btn);
-        button.setTextColor(getResources().getColor(off ? R.color.on_fg : R.color.fg));
+        button.setText(on ? "VPN ON" : off ? "VPN OFF" : "VPN…");
+        button.setContentDescription(on ? "VPN conectada. Pulsa para desconectar" : off ? "VPN desconectada. Pulsa para conectar"
+                : "Conectando la VPN. Pulsa para cancelar");
+        paintVpn();
         // Si no había canales, puede que la lista solo se pueda bajar con la VPN: en cuanto conecta, se pide otra vez
         if (on && !vpnOn && everything.isEmpty() && !store.url().isEmpty()) {
             if (loading) reload = true;
@@ -401,8 +433,49 @@ public class MainActivity extends Activity {
         });
     }
 
+    /**
+     * Los logos los da la guía, que sabe qué canal de la lista es cada uno de los suyos. Si la guía ya tiene un día
+     * se renueva aquí, sin esperar a que se abra, y con ella los logos.
+     */
+    private void loadIcons() {
+        if (guideBusy) {
+            guideAgain = true; // la lista ha llegado mientras tanto
+            return;
+        }
+        guideBusy = true;
+        boolean listed = !everything.isEmpty();
+        Thread t = new Thread(() -> {
+            Map<String, String> found = store.icons();
+            runOnUiThread(() -> showIcons(found));
+            try {
+                if (listed && store.homeGuideOld()) {
+                    store.refreshMatches(false, false);
+                    Map<String, String> fresh = store.icons();
+                    runOnUiThread(() -> showIcons(fresh));
+                }
+            } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+                // Se queda con la guía y los logos que hubiera; se intenta otra vez al volver a esta pantalla
+            }
+            runOnUiThread(() -> {
+                guideBusy = false;
+                if (guideAgain && !isDestroyed()) loadIcons();
+                guideAgain = false;
+            });
+        }, "logos-guia");
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    private void showIcons(Map<String, String> found) {
+        if (found.equals(icons)) return;
+        icons = found;
+        channelRows.notifyDataSetChanged();
+    }
+
     private void showChannels(List<Channel> list) {
+        boolean first = everything.isEmpty() && !list.isEmpty();
         everything = list;
+        if (first) loadIcons();
         String country = store.country();
         all = new ArrayList<>();
         for (Channel c : list) {
@@ -419,7 +492,7 @@ public class MainActivity extends Activity {
         Set<String> found = new LinkedHashSet<>();
         for (Channel c : all) found.add(c.group);
         List<String> sorted = new ArrayList<>(found);
-        java.util.Map<String, Integer> kind = new java.util.HashMap<>();
+        Map<String, Integer> kind = new HashMap<>();
         for (String g : sorted) kind.put(g, Texts.category(g));
         Collections.sort(sorted, (a, b) -> !kind.get(a).equals(kind.get(b))
                 ? kind.get(a) - kind.get(b) : a.compareToIgnoreCase(b));
@@ -459,7 +532,7 @@ public class MainActivity extends Activity {
         if (everything.isEmpty()) {
             boolean vpn = findViewById(R.id.vpnButton).getVisibility() == View.VISIBLE;
             status.setText(loading ? "Cargando la lista…" : problem.isEmpty() ? "Sin canales todavía"
-                    : "No se pudo cargar la lista: " + problem + (vpn ? ". Si hace falta la VPN, conéctala: la lista se cargará sola" : ". Se reintenta sola"));
+                    : "No se pudo cargar la lista: " + problem + (vpn ? ". Si hace falta la VPN, enciéndela arriba: la lista se cargará sola" : ". Se reintenta sola"));
             return;
         }
         status.setText((q.isEmpty() ? "" : "Búsqueda · ") + shown.size()

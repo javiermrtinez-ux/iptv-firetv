@@ -63,33 +63,39 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical">
+            <ImageView
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/logo" />
+            <Button
+                android:id="@+id/vpnButton"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginLeft="8dp"
+                android:minHeight="0dp"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:visibility="gone" />
             <View
-                android:id="@+id/vpnDot"
-                android:layout_width="12dp"
-                android:layout_height="12dp"
-                android:layout_marginRight="10dp"
-                android:background="@drawable/dot" />
-            <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <ImageView
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:contentDescription="@string/app_name"
-                    android:src="@drawable/logo" />
-                <TextView
-                    android:id="@+id/vpnText"
-                    style="@style/Muted"
-                    android:maxLines="1"
-                    android:textSize="12sp" />
-            </LinearLayout>
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+            <ImageButton
+                android:id="@+id/searchButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/btn"
+                android:contentDescription="Buscar canal"
+                android:src="@drawable/ic_search"
+                android:tint="@color/fg" />
             <Button
                 android:id="@+id/country"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="6dp"
                 android:paddingLeft="@dimen/header_button"
                 android:paddingRight="@dimen/header_button"
                 android:text="País" />
@@ -97,7 +103,7 @@
                 android:id="@+id/guideButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="6dp"
                 android:paddingLeft="@dimen/header_button"
                 android:paddingRight="@dimen/header_button"
                 android:text="Guía" />
@@ -105,21 +111,16 @@
                 android:id="@+id/more"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="6dp"
                 android:paddingLeft="@dimen/header_button"
                 android:paddingRight="@dimen/header_button"
                 android:text="Más" />
         </LinearLayout>
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:gravity="center_vertical">
         <EditText
             android:id="@+id/search"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_weight="1"
+            android:layout_marginTop="12dp"
             android:background="@drawable/field"
             android:hint="Buscar canal"
             android:imeOptions="actionDone|flagNoExtractUi"
@@ -129,13 +130,8 @@
             android:paddingRight="14dp"
             android:textColor="@color/fg"
             android:textColorHint="@color/muted"
-            android:textSize="16sp" />
-            <Button
-                android:id="@+id/vpnButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginLeft="8dp" />
-        </LinearLayout>
+            android:textSize="16sp"
+            android:visibility="gone" />
         <HorizontalScrollView
             android:id="@+id/chipScroll"
             android:layout_width="match_parent"
