@@ -1,0 +1,194 @@
+package com.javier.iptv;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+import android.database.sqlite.SQLiteStatement;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Programación guardada en el dispositivo, para consultarla sin tenerla entera en memoria. */
+final class GuideDb extends SQLiteOpenHelper {
+    private static final String COLUMNS = "p.channel, p.start, p.stop, p.title, p.type, p.place";
+    private static GuideDb only;
+
+    private GuideDb(Context c) {
+        super(c, "guia.db", null, 1);
+        setWriteAheadLoggingEnabled(true); // se puede leer mientras se guarda la nueva
+    }
+
+    static synchronized GuideDb get(Context c) {
+        if (only == null) only = new GuideDb(c.getApplicationContext());
+        return only;
+    }
+
+    @Override
+    public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE channel (id TEXT PRIMARY KEY, name TEXT, place INTEGER)");
+        db.execSQL("CREATE TABLE link (channel TEXT, name TEXT, category TEXT, url TEXT)");
+        db.execSQL("CREATE TABLE programme (channel TEXT, start INTEGER, stop INTEGER, title TEXT, detail TEXT, type TEXT,"
+                + " live INTEGER, place TEXT, search TEXT)");
+        db.execSQL("CREATE INDEX by_channel ON programme (channel, start)");
+        db.execSQL("CREATE INDEX by_start ON programme (start)");
+    }
+
+    @Override
+    public void onUpgrade(SQLiteDatabase db, int from, int to) {}
+
+    /** Cambia toda la programación por la que se lee. Si no trae nada de la lista, se queda la anterior. */
+    int replace(InputStream in, List<Channel> list, long from, long to, boolean open) throws IOException {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransactionNonExclusive();
+        try {
+            for (String t : new String[] {"channel", "link", "programme"}) db.delete(t, null, null);
+            SQLiteStatement channel = db.compileStatement("INSERT OR IGNORE INTO channel VALUES (?, ?, ?)");
+            SQLiteStatement link = db.compileStatement("INSERT INTO link VALUES (?, ?, ?, ?)");
+            SQLiteStatement programme = db.compileStatement("INSERT INTO programme VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            int count = Guide.read(in, list, from, to, open, new Guide.Sink() {
+                private int place;
+
+                @Override
+                public void channel(String id, String name, List<Channel> mine) {
+                    channel.bindString(1, id);
+                    channel.bindString(2, name);
+                    channel.bindLong(3, place++);
+                    channel.executeInsert();
+                    for (Channel c : mine) {
+                        link.bindString(1, id);
+                        link.bindString(2, c.name);
+                        link.bindString(3, c.group);
+                        link.bindString(4, c.url);
+                        link.executeInsert();
+                    }
+                }
+
+                @Override
+                public void programme(Programme p) {
+                    programme.bindString(1, p.channel);
+                    programme.bindLong(2, p.start);
+                    programme.bindLong(3, p.stop);
+                    programme.bindString(4, p.title);
+                    programme.bindString(5, p.detail);
+                    programme.bindString(6, p.type);
+                    programme.bindLong(7, p.live ? 1 : 0);
+                    programme.bindString(8, p.where);
+                    programme.bindString(9, Texts.norm(p.title + " " + p.where));
+                    programme.executeInsert();
+                }
+            });
+            if (count > 0) db.setTransactionSuccessful();
+            return count;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Las direcciones de los canales llevan la contraseña: no se quedan si se quita la lista. */
+    void clear() {
+        for (String t : new String[] {"channel", "link", "programme"}) getWritableDatabase().delete(t, null, null);
+    }
+
+    /** Los canales de la lista que corresponden a cada canal de la guía. */
+    Map<String, List<Channel>> links() {
+        Map<String, List<Channel>> out = new HashMap<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT channel, name, category, url FROM link ORDER BY rowid", null)) {
+            while (c.moveToNext()) {
+                List<Channel> l = out.get(c.getString(0));
+                if (l == null) out.put(c.getString(0), l = new ArrayList<>());
+                l.add(new Channel(c.getString(1), c.getString(2), c.getString(3), "", ""));
+            }
+        }
+        return out;
+    }
+
+    /** Los canales de la lista que dan un canal de la guía. */
+    List<Channel> links(String channel) {
+        List<Channel> out = links().get(channel);
+        return out == null ? new ArrayList<Channel>() : out;
+    }
+
+    /** Lo que puede ser un partido, también en canales que no están en la lista. */
+    List<Programme> live() {
+        List<Programme> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT " + COLUMNS + ", p.detail FROM programme p WHERE p.live = 1", null)) {
+            while (c.moveToNext()) {
+                Programme p = programme(c);
+                p.detail = c.getString(6);
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    /** Qué echa cada canal a una hora, y qué viene después. */
+    List<Programme> at(long time, String type, String query) {
+        String t = String.valueOf(time);
+        List<Programme> out = select(", (SELECT n.start || ' ' || n.title FROM programme n WHERE n.channel = p.channel"
+                + " AND n.start >= p.stop ORDER BY n.start LIMIT 1)", "p.start <= " + t + " AND p.stop > " + t, "h.place", type, query);
+        // Si dos se pisan, vale el último que empieza
+        List<Programme> one = new ArrayList<>();
+        for (Programme p : out) {
+            int last = one.size() - 1;
+            if (last >= 0 && one.get(last).channel.equals(p.channel)) {
+                if (p.start > one.get(last).start) one.set(last, p);
+            } else {
+                one.add(p);
+            }
+        }
+        return one;
+    }
+
+    /** Lo que empieza entre dos horas, por orden de comienzo. */
+    List<Programme> between(long from, long to, String type, String query) {
+        return select("", "p.start >= " + from + " AND p.start < " + to, "p.start, h.place", type, query);
+    }
+
+    /** Para la parrilla: todo lo que se emite entre dos horas, canal por canal. */
+    List<Programme> grid(long from, long to) {
+        return select("", "p.start < " + to + " AND p.stop > " + from, "h.place, p.start", "", "");
+    }
+
+    private List<Programme> select(String extra, String when, String order, String type, String query) {
+        List<String> args = new ArrayList<>();
+        String where = when;
+        if (!type.isEmpty()) {
+            where += " AND p.type = ?";
+            args.add(type);
+        }
+        String q = Texts.norm(query).trim();
+        if (!q.isEmpty()) { // norm no deja comodines de LIKE
+            where += " AND p.search LIKE ?";
+            args.add("%" + q + "%");
+        }
+        List<Programme> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT " + COLUMNS + extra + " FROM programme p JOIN channel h ON h.id = p.channel"
+                + " WHERE " + where + " ORDER BY " + order + " LIMIT 20000", args.toArray(new String[0]))) {
+            while (c.moveToNext()) {
+                Programme p = programme(c);
+                if (!extra.isEmpty() && c.getString(6) != null) {
+                    String[] next = c.getString(6).split(" ", 2);
+                    p.nextStart = Long.parseLong(next[0]);
+                    p.next = next[1];
+                }
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    private static Programme programme(Cursor c) {
+        Programme p = new Programme();
+        p.channel = c.getString(0);
+        p.start = c.getLong(1);
+        p.stop = c.getLong(2);
+        p.title = c.getString(3);
+        p.type = c.getString(4);
+        p.where = c.getString(5);
+        return p;
+    }
+}

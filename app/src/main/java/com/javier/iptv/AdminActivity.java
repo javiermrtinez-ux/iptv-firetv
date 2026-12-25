@@ -370,9 +370,10 @@ public class AdminActivity extends Activity {
     private void listMenu(JSONObject x) {
         String id = x.optString("id");
         new AlertDialog.Builder(this).setTitle(x.optString("name"))
-                .setItems(new String[] {"Elegir dispositivos", "Cambiar nombre o dirección", "Eliminar"}, (d, i) -> {
+                .setItems(new String[] {"Elegir dispositivos", "Avisos", "Cambiar nombre o dirección", "Eliminar"}, (d, i) -> {
                     if (i == 0) chooseDevices(x);
-                    else if (i == 1) editList(x);
+                    else if (i == 1) startActivity(ListAlertsActivity.open(this, x, using(id).size()));
+                    else if (i == 2) editList(x);
                     else send("/api/admin/list/delete", Server.json("id", id), this::show);
                 }).show();
     }

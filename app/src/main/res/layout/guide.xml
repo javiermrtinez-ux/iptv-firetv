@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_height="match_parent"
+    android:layout_width="match_parent"
+    android:orientation="vertical"
+    android:paddingLeft="@dimen/edge"
+    android:paddingRight="@dimen/edge"
+    android:paddingTop="@dimen/edge">
+    <LinearLayout
+        android:id="@+id/controls"
+        android:layout_height="wrap_content"
+        android:layout_width="match_parent"
+        android:orientation="vertical">
+        <LinearLayout
+            android:layout_height="wrap_content"
+            android:layout_width="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView
+                style="@style/Title"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:maxLines="1"
+                android:text="Guía" />
+            <Button
+                android:id="@+id/search"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_width="wrap_content"
+                android:text="Buscar" />
+            <Button
+                android:id="@+id/country"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_width="wrap_content"
+                android:text="País" />
+            <Button
+                android:id="@+id/alerts"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_width="wrap_content"
+                android:text="Avisos" />
+            <Button
+                android:id="@+id/follow"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_width="wrap_content"
+                android:text="Seguir" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:layout_width="match_parent"
+            android:background="@drawable/segments"
+            android:orientation="horizontal"
+            android:padding="4dp">
+            <TextView
+                android:id="@+id/tabAll"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:background="@drawable/segment"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="Todos los canales"
+                android:textColor="@color/segment_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tabMine"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:background="@drawable/segment"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="Lo que sigo"
+                android:textColor="@color/segment_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <EditText
+            android:id="@+id/query"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:layout_width="match_parent"
+            android:background="@drawable/field"
+            android:hint="Programa, equipo o canal"
+            android:imeOptions="actionSearch|flagNoExtractUi"
+            android:inputType="text|textNoSuggestions"
+            android:maxLines="1"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:textColor="@color/fg"
+            android:textColorHint="@color/muted"
+            android:textSize="16sp"
+            android:visibility="gone" />
+        <HorizontalScrollView
+            android:id="@+id/timesScroll"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:layout_width="match_parent"
+            android:scrollbars="none">
+            <LinearLayout
+                android:id="@+id/times"
+                android:layout_height="wrap_content"
+                android:layout_width="wrap_content" />
+        </HorizontalScrollView>
+        <HorizontalScrollView
+            android:id="@+id/typesScroll"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:layout_width="match_parent"
+            android:scrollbars="none">
+            <LinearLayout
+                android:id="@+id/types"
+                android:layout_height="wrap_content"
+                android:layout_width="wrap_content" />
+        </HorizontalScrollView>
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/content"
+        android:layout_height="0dp"
+        android:layout_marginTop="14dp"
+        android:layout_weight="1"
+        android:layout_width="match_parent"
+        android:orientation="vertical">
+        <TextView
+            android:id="@+id/message"
+            style="@style/Muted"
+            android:paddingBottom="10dp"
+            android:textStyle="bold" />
+        <FrameLayout
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_width="match_parent">
+            <ListView
+                android:id="@+id/list"
+                android:layout_height="match_parent"
+                android:layout_width="match_parent"
+                android:divider="@null"
+                android:dividerHeight="0dp"
+                android:listSelector="@android:color/transparent"
+                android:scrollbarStyle="outsideOverlay" />
+            <ProgressBar
+                android:id="@+id/progress"
+                android:layout_gravity="center"
+                android:layout_height="wrap_content"
+                android:layout_width="wrap_content"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

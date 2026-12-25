@@ -9,9 +9,11 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
@@ -21,19 +23,24 @@ import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
 
-/** Lee la guía XMLTV sin cargarla entera en memoria y guarda solo los partidos que se siguen. */
+/** Lee la guía XMLTV sin cargarla entera en memoria y busca en ella los partidos que se siguen. */
 public final class Guide {
+    /** Recibe la guía según se lee: primero los canales y después los programas. */
+    public interface Sink {
+        /** Un canal de la guía que está en la lista, quizá en varias calidades. */
+        void channel(String id, String name, List<Channel> mine);
+
+        void programme(Programme p);
+    }
+
     private Guide() {}
 
     private static final long HOUR = 3600000L;
+    /** Hasta cuándo un partido repetido se toma por el mismo. */
+    private static final long AGAIN = 40 * HOUR;
     // "Jornada 17: Newcastle - Manchester City T26/27 · Premier League" o "Premier League T26/27 · Jornada 17: ..."
-    private static final Pattern SEASON = Pattern.compile("(.*?) T\\d{2,4}(?:/\\d{2})?(?: E\\d+)?(?: · (.*))?");
+    private static final Pattern SEASON = Pattern.compile("(.*?) T\\d{1,4}(?:/\\d{2})?(?: E\\d+)?(?: · (.*))?");
     private static final Pattern COMPETITION = Pattern.compile("(\\p{L}.{2,40}?) \\d{2}/\\d{2}\\b.*", Pattern.DOTALL);
-
-    public static List<Match> find(InputStream raw, List<Channel> channels, List<Follow> follows,
-            long from, long to) throws IOException {
-        return find(raw, channels, follows, from, to, new long[2], false);
-    }
 
     /** "Competición: equipo - equipo", escriba como escriba la guía la jornada y la temporada. */
     static String clean(String title, String detail) {
@@ -43,33 +50,46 @@ public final class Guide {
             String a = m.group(1), b = m.group(2);
             if (b == null) return a;
             if (Follow.versus(a)) return b + ": " + a.replaceFirst("^[^:]*: ", "");
-            return Follow.versus(b) ? a + ": " + b.replaceFirst("^[^:]*: ", "") : b + ": " + a;
+            if (Follow.versus(b)) return a + ": " + b.replaceFirst("^[^:]*: ", "");
+            return title.startsWith("DIRECTO ") ? b + ": " + a : a + ": " + b; // prueba y torneo, o serie y capítulo
         }
+        int half = t.indexOf(" · ");
+        if (half > 0 && Texts.norm(t.substring(0, half)).endsWith(Texts.norm(t.substring(half)))) return t.substring(0, half);
         Matcher c = COMPETITION.matcher(detail);
         return c.matches() && Follow.versus(t) && !t.contains(":") ? c.group(1) + ": " + t : t;
     }
 
+    /** Tipo para los filtros, a partir de lo que ponga cada guía. */
+    static String type(String category) {
+        String c = Texts.norm(category);
+        String[][] all = {{"Deportes", "deporte sport football futbol baloncesto"}, {"Noticias", "informacion informativo noticia news"},
+                {"Infantil", "infantil kids child animacion"}, {"Documentales", "documental cultura"}, {"Series", "serie telenovela"},
+                {"Cine", "cine pelicula movie film cortometraje"}};
+        for (String[] t : all) for (String w : t[1].split(" ")) if (c.contains(" " + w)) return t[0];
+        return "";
+    }
+
     /**
-     * Enlaza por tvg-id y, si no, por el nombre del canal. Deja en seen cuántos programas trae la guía para
-     * esos canales, sean o no partidos, y hasta cuándo llega. En la guía abierta solo valen los directos, y
-     * se incluyen los partidos de canales que no están en la lista.
+     * Enlaza por tvg-id y, si no, por el nombre del canal. En la guía abierta solo los directos pueden ser
+     * partidos, y se incluyen los de canales que no están en la lista. Devuelve los programas de la lista.
      */
-    static List<Match> find(InputStream raw, List<Channel> channels, List<Follow> follows,
-            long from, long to, long[] seen, boolean open) throws IOException {
+    public static int read(InputStream raw, List<Channel> channels, long from, long to, boolean open, Sink sink)
+            throws IOException {
         Map<String, List<Channel>> byId = new HashMap<>(), byName = new HashMap<>();
         for (Channel c : channels) {
             if (!c.guideId.isEmpty()) link(byId, c.guideId.toLowerCase(Locale.ROOT), c);
             String name = Texts.channelKey(c.name);
             if (!name.isEmpty()) link(byName, name, c);
         }
-        List<Match> all = new ArrayList<>();
+        int[] count = new int[2]; // de la lista, y en total
         SimpleDateFormat format = new SimpleDateFormat("yyyyMMddHHmmss Z", Locale.ROOT);
         DefaultHandler handler = new DefaultHandler() {
             private final StringBuilder text = new StringBuilder();
-            private boolean on;
-            private String id, title, detail;
-            private long start, stop;
             private final Map<String, String> names = new HashMap<>();
+            private final Set<String> told = new HashSet<>();
+            private boolean on;
+            private String id, category;
+            private Programme p;
 
             @Override
             public void startElement(String u, String l, String q, Attributes a) {
@@ -77,22 +97,20 @@ public final class Guide {
                 if (q.equals("channel")) {
                     id = a.getValue("id");
                     on = id != null;
-                    if (on) name(id);
+                    if (on) match(id);
                 } else if (q.equals("programme")) {
                     id = a.getValue("channel");
-                    title = detail = "";
-                    start = time(a.getValue("start"));
-                    stop = time(a.getValue("stop"));
-                    if (stop < start) stop = start + 2 * HOUR;
-                    boolean mine = id != null && byId.containsKey(id.toLowerCase(Locale.ROOT));
+                    p = new Programme();
+                    category = "";
+                    p.start = time(a.getValue("start"));
+                    p.stop = time(a.getValue("stop"));
+                    if (p.stop < p.start) p.stop = p.start + 2 * HOUR;
                     // Lo ya emitido hace falta para no tomar una repetición por el partido
-                    on = id != null && (mine || open) && start <= to && stop >= from - 40 * HOUR;
-                    if (on && mine && stop >= from) {
-                        seen[0]++;
-                        seen[1] = Math.max(seen[1], start);
-                    }
+                    on = id != null && (mine() != null || open) && p.start <= to && p.stop >= from - AGAIN;
                 }
             }
+
+            private List<Channel> mine() { return byId.get(id.toLowerCase(Locale.ROOT)); }
 
             @Override
             public void characters(char[] c, int s, int n) {
@@ -105,27 +123,47 @@ public final class Guide {
                 String t = text.toString().trim();
                 if (q.equals("display-name")) {
                     if (!names.containsKey(id)) names.put(id, t);
-                    name(t);
-                }
-                else if (q.equals("title") && title.isEmpty()) title = t;
-                else if (q.equals("sub-title")) detail = (t + ". " + detail).trim();
-                else if (q.equals("desc")) detail = (detail + " " + (t.length() > 160 ? t.substring(0, 160) : t)).trim();
-                else if (q.equals("programme")) {
-                    boolean live = title.startsWith("DIRECTO ") || id.startsWith("DAZN ") && !SEASON.matcher(title).matches();
-                    if (live || !open) {
-                        title = clean(title, detail);
-                        for (Follow f : follows) {
-                            if (f.matches(title, detail)) {
-                                add(f);
-                                break;
-                            }
-                        }
-                    }
+                    match(t);
+                } else if (q.equals("channel")) {
+                    if (mine() != null) channel();
                     on = false;
-                } else if (q.equals("channel")) on = false;
+                } else if (q.equals("title") && p.title.isEmpty()) p.title = t;
+                else if (q.equals("sub-title")) p.detail = (t + ". " + p.detail).trim();
+                else if (q.equals("desc")) p.detail = (p.detail + " " + (t.length() > 160 ? t.substring(0, 160) : t)).trim();
+                else if (q.equals("category") && category.isEmpty()) category = t;
+                else if (q.equals("programme")) {
+                    programme();
+                    on = false;
+                }
             }
 
-            private void name(String name) {
+            private void channel() {
+                if (told.add(id)) sink.channel(id, name(), mine());
+            }
+
+            private String name() {
+                String name = names.get(id);
+                return (name == null ? id : name).replaceFirst(" (U|F)?HD$", "");
+            }
+
+            private void programme() {
+                boolean mine = mine() != null;
+                p.type = type(category);
+                p.live = open ? p.title.startsWith("DIRECTO ") || id.startsWith("DAZN ") && !SEASON.matcher(p.title).matches()
+                        : p.type.equals("Deportes") || Follow.versus(p.title) || Follow.versus(p.detail) || Follow.race(p.title);
+                boolean filler = Texts.channelKey(p.title).equals(Texts.channelKey(name())); // solo repite el nombre del canal
+                if (p.title.isEmpty() || filler || !p.live && (!mine || p.stop < from)) return;
+                p.title = clean(p.title, p.detail);
+                if (!p.live) p.detail = "";
+                p.channel = id;
+                p.where = name();
+                if (mine) channel(); // hay guías que no presentan sus canales
+                sink.programme(p);
+                count[1]++;
+                if (mine && p.stop >= from) count[0]++;
+            }
+
+            private void match(String name) {
                 List<Channel> found = byName.get(Texts.channelKey(name));
                 if (found == null) return;
                 String country = Texts.country(name);
@@ -135,19 +173,6 @@ public final class Guide {
                         link(byId, id.toLowerCase(Locale.ROOT), c);
                     }
                 }
-            }
-
-            private void add(Follow f) {
-                String shown = title, d = detail.replaceAll("(?i)\\b(vs?)\\.", "$1");
-                if (!Follow.versus(title) && Follow.versus(detail)) {
-                    shown = title + ": " + d.split("\\. |\n")[0];
-                }
-                Match m = new Match(start, stop, shown, f.name);
-                String shownOn = names.get(id);
-                m.where = (shownOn == null ? id : shownOn).replaceFirst(" (U|F)?HD$", "");
-                List<Channel> on = byId.get(id.toLowerCase(Locale.ROOT));
-                if (on != null) m.channels.addAll(on);
-                all.add(m);
             }
 
             private long time(String s) {
@@ -173,9 +198,30 @@ public final class Guide {
                     .parse(a == 0x1f && b == 0x8b ? new GZIPInputStream(in) : in, handler);
         } catch (SAXException e) {
             // Guías mal formadas: se aprovecha lo leído hasta el error
-            if (all.isEmpty()) throw new IOException("Guía no válida");
+            if (count[1] == 0) throw new IOException("Guía no válida");
         } catch (javax.xml.parsers.ParserConfigurationException e) {
             throw new IOException("Guía no válida");
+        }
+        return count[0];
+    }
+
+    /** De los programas que pueden serlo, los partidos de lo que se sigue, por orden y sin repeticiones. */
+    public static List<Match> matches(List<Programme> live, Map<String, List<Channel>> links, List<Follow> follows, long from) {
+        List<Match> all = new ArrayList<>();
+        for (Programme p : live) {
+            for (Follow f : follows) {
+                if (!f.matches(p.title, p.detail)) continue;
+                String shown = p.title;
+                if (!Follow.versus(p.title) && Follow.versus(p.detail)) {
+                    shown = p.title + ": " + p.detail.replaceAll("(?i)\\b(vs?)\\.", "$1").split("\\. |\n")[0];
+                }
+                Match m = new Match(p.start, p.stop, shown, f.name);
+                m.where = p.where;
+                List<Channel> on = links.get(p.channel);
+                if (on != null) m.channels.addAll(on);
+                all.add(m);
+                break;
+            }
         }
         return merge(all, from);
     }
@@ -194,11 +240,15 @@ public final class Guide {
             Match first = null;
             for (Match k : kept) {
                 long later = m.start - k.start;
-                if (later < (Follow.versus(m.title) ? 40 * HOUR : 1) && Teams.same(k.title, m.title)) first = k;
+                if (later < (Follow.versus(m.title) ? AGAIN : 1) && Teams.same(k.title, m.title)) first = k;
             }
             if (first == null) kept.add(m);
             else if (m.start - first.start <= HOUR) {
-                for (Channel c : m.channels) if (!first.channels.contains(c)) first.channels.add(c);
+                if (m.channels.isEmpty()) continue;
+                boolean other = false;
+                for (Channel c : m.channels) other |= !first.channels.contains(c) && first.channels.add(c);
+                if (first.where.isEmpty() || first.channels.size() == m.channels.size()) first.where = m.where;
+                else if (other) first.more++;
             }
         }
         for (Match m : kept) if (m.stop >= from) out.add(m);

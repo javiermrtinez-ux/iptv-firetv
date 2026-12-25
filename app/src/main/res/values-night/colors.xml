@@ -7,6 +7,11 @@
     <color name="line">#2B2B2B</color>
     <color name="hover">#262626</color>
     <color name="on_fg">#171717</color>
+    <color name="seg">#F5F5F5</color>
+    <color name="seg_text">#171717</color>
+    <color name="knob">#171717</color>
+    <color name="off">#444444</color>
+    <color name="bar">#5DD68A</color>
     <color name="ok">#5DD68A</color>
     <color name="ok_bg">#12301D</color>
     <color name="warn">#F2BE5C</color>

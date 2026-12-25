@@ -33,6 +33,46 @@ CHANNELS = [
 os.makedirs(OUT, exist_ok=True)
 
 
+PROGRAMMES = {
+    "Deportes": ("Deportes", ["Resúmenes de la jornada", "El tercer tiempo", "Leyendas del deporte", "Tertulia de vestuario"]),
+    "Generales": ("Entretenimiento", ["Cocina de temporada", "El gran concurso", "Informativo de la noche", "Viaje al norte"]),
+    "Cine": ("Cine, Aventuras", ["La isla perdida", "Noche en la ciudad", "El último tren", "Verano azul marino"]),
+    "Noticias": ("Información, Informativo", ["Noticias en directo", "Economía al día", "El tiempo", "Entrevista abierta"]),
+    "Infantil": ("Infantil", ["Los piratas del parque", "Robots amigos", "La clase de música", "Cuentos de animales"]),
+}
+
+
+def guide():
+    """Guía inventada con la forma de la abierta: canales por nombre y partidos marcados con DIRECTO."""
+    stamp = lambda h: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(time.time() + h * 3600))
+    # El primero acaba en 12 minutos, para probar el aviso en pantalla de lo que viene después
+    games = {"Deportes Uno HD": (-1.5, 0.2, "Real Madrid - Bayern"), "Deportes Dos HD": (2.9, 4.9, "Arsenal - PSG"),
+             "Fútbol 24h": (26, 28, "Inter - Barcelona"), "Canal Ajeno HD": (50, 52, "Chelsea - Juventus")}
+    names, shows = [], []
+
+    def show(channel, start, stop, title, category):
+        shows.append('<programme channel="%s" start="%s" stop="%s"><title>%s</title><category>%s</category></programme>'
+                     % (channel, stamp(start), stamp(stop), title, category))
+
+    channels = [(g[5:], n) for g, all in CHANNELS if g.startswith("ES") for n in all] + [("", "Canal Ajeno HD")]
+    for i, (group, name) in enumerate(channels):
+        names.append('<channel id="g%d"><display-name>%s</display-name></channel>' % (i, name.replace(" HD", " FHD")))
+        start, stop, title = games.get(name, (99, 99, ""))
+        if title:
+            show("g%d" % i, start, stop, "DIRECTO Jornada 7: %s T26/27 · Champions League" % title, "Deportes, Fútbol")
+        if group:
+            category, titles = PROGRAMMES[group]
+            at, k = -0.3 - i % 3 * 0.2 if start > 0 else stop, i
+            while at < 72:
+                end = at + (0.5, 1, 1.75)[k % 3]
+                if at < start < end:
+                    end = start
+                if not start <= at < stop:
+                    show("g%d" % i, at, end, titles[k % 4], category)
+                at, k = stop if at == start else end, k + 1
+    return "<tv>" + "".join(names) + "".join(shows) + "</tv>"
+
+
 class Provider(http.server.BaseHTTPRequestHandler):
     """Proveedor inventado: lista, guía y una emisión de prueba."""
 
@@ -48,14 +88,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
         elif path == "/xmltv.php":
             data = "<tv></tv>"  # como el proveedor real, que no enlaza sus canales con la guía
         elif path == "/guia.xml":
-            stamp = lambda h: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(time.time() + h * 3600))
-            games = [(-0.5, "Deportes Uno", "Real Madrid - Bayern"), (3, "Deportes Dos FHD", "Arsenal - PSG"),
-                     (26, "Fútbol 24h", "Inter - Barcelona"), (50, "Canal Ajeno HD", "Chelsea - Juventus")]
-            data = "<tv>" + "".join(
-                '<channel id="g%d"><display-name>%s</display-name></channel>' % (i, c)
-                for i, (h, c, t) in enumerate(games)) + "".join(
-                '<programme channel="g%d" start="%s" stop="%s"><title>DIRECTO Jornada 7: %s T26/27 · Champions League</title></programme>'
-                % (i, stamp(h), stamp(h + 2), t) for i, (h, c, t) in enumerate(games)) + "</tv>"
+            data = guide()
         else:
             with open("/tmp/emision.ts", "rb") as f:
                 data = f.read()
@@ -126,6 +159,13 @@ def back():
     time.sleep(1.5)
 
 
+def keys(*codes):
+    """Botones del mando."""
+    for code in codes:
+        adb("shell", "input", "keyevent", code)
+        time.sleep(0.5)
+
+
 def shot(name):
     with open(os.path.join(OUT, name + ".png"), "wb") as f:
         f.write(adb("exec-out", "screencap", "-p"))
@@ -138,20 +178,96 @@ def api(path, body, token=""):
         return json.load(r)
 
 
-def matches():
-    tap("Partidos")
+def follow():
+    tap("Seguir")
     find("¿Qué quieres seguir\\?")
     if KIND == "movil":
-        shot("11-seguir-deportes")
+        shot("12-seguir-deportes")
     tap("Fútbol · Torneos")
     tap("Champions League")
     tap("Copa del Rey")
     find("✓ Siguiendo")
     if KIND == "movil":
-        shot("12-seguir-torneos")
+        shot("12b-seguir-torneos")
     tap("Listo")
-    find("Ahora")
-    shot("13-partidos" if KIND == "movil" else "3-partidos")
+
+
+def guide_phone():
+    tap("Guía")
+    find("Ver ahora", 90)
+    time.sleep(1)
+    shot("11-guia-ahora")
+    tap("Cine")
+    find("La isla perdida|Noche en la ciudad|El último tren|Verano azul marino")
+    shot("11b-guia-cine")
+    tap("Todo")
+    tap("Mañana")
+    tap("Avísame")
+    find("Te avisaré 15 min antes")
+    shot("11c-guia-manana")
+    tap("Buscar")
+    tap("Programa, equipo o canal")
+    write("arsenal")
+    find("Arsenal .*|.*Arsenal - PSG")
+    shot("11d-guia-buscar")
+    tap("Cerrar")
+    tap("Lo que sigo")
+    follow()
+    find("Real Madrid")
+    find("Chelsea")
+    shot("13-lo-que-sigo")
+    tap("Avisos")
+    shot("14-avisos")
+    back()
+    tap("Seguir")
+    tap("Mis equipos")
+    find("Nombre tal como sale en la guía")
+    shot("14b-mis-equipos")
+    back()
+    adb("shell", "cmd uimode night yes")
+    time.sleep(3)
+    find("Lo que sigo")
+    shot("14c-guia-oscuro")
+    adb("shell", "cmd uimode night no")
+    time.sleep(3)
+    back()
+
+
+def guide_tv():
+    tap("Guía")
+    find("Deportes Uno, .*Real Madrid - Bayern", 90)
+    time.sleep(1)
+    shot("3-guia")
+    keys("KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_RIGHT")
+    shot("3b-guia-mando")
+    keys("KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_UP", "KEYCODE_DPAD_UP")
+    find("Deportes Uno, .*Real Madrid - Bayern")
+    keys("KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_CENTER")
+    find("Quitar aviso")
+    shot("3c-guia-avisame")
+    find("Ver canal", 60)
+    shot("3d-aviso-en-pantalla")
+    back()
+    tap("Lo que sigo")
+    follow()
+    find("Próximos partidos")
+    shot("3e-lo-que-sigo")
+    back()
+
+
+def notified(text):
+    """El aviso de la lista tiene que llegar al móvil sin tocar nada más."""
+    end = time.time() + 90
+    while text not in adb("shell", "dumpsys notification --noredact").decode(errors="replace"):
+        if time.time() > end:
+            shot("error")
+            raise SystemExit("No ha llegado el aviso: " + text)
+        time.sleep(3)
+    adb("shell", "cmd statusbar expand-notifications")
+    time.sleep(2)
+    shot("18-aviso-de-la-lista")
+    adb("shell", "cmd statusbar collapse")
+    time.sleep(1)
 
 
 def pause(name):
@@ -216,8 +332,7 @@ def main():
         tap("Conectar VPN")
         find("VPN conectada")
         shot("2b-vpn-conectada")
-        matches()
-        back()
+        guide_tv()
         tap("Deportes Uno HD")
         time.sleep(12)
         shot("4-reproductor")
@@ -264,6 +379,22 @@ def main():
     tap("Elegir dispositivos")
     shot("05c-elegir-dispositivos")
     tap("Cancelar|CANCELAR")
+    tap("Lista salón")
+    tap("Avisos")
+    find("Avisos de la lista")
+    tap("Añadir otro aviso")
+    tap("1 hora antes")
+    tap("Añadir equipo o torneo")
+    tap("Fútbol · Equipos")
+    tap("Real Madrid")
+    tap("Listo")
+    find("Todos sus partidos")
+    shot("05h-avisos-de-la-lista")
+    tap("Guardar")
+    find("Lista salón")
+    saved = next(x for x in api("/api/admin/state", None, token)["lists"] if x["name"] == "Lista salón")
+    if sorted(saved["when"].split(",")) != ["10:00", "1440", "15", "60"] or saved["follow"] != "Fútbol · Equipos/Real Madrid":
+        raise SystemExit("Los avisos no se han guardado: %s" % saved)
     tap("VPN")
     shot("05d-vpn-sin-archivo")
     api("/api/admin/vpn", {"name": "ejemplo.ovpn", "config": VPN}, token)
@@ -286,6 +417,7 @@ def main():
     if mine["status"] != "approved":
         raise SystemExit("El dispositivo del administrador no ha quedado aprobado")
     api("/api/admin/device", {"id": mine["id"], "list": lists["Lista casa"]}, token)
+    api("/api/admin/list/alerts", {"id": lists["Lista casa"], "when": "1440,10:00,180,15", "follow": "Fútbol · Equipos/Arsenal"}, token)
     back()
     tap("Ver TV")
     find("Deportes Uno HD")
@@ -301,24 +433,8 @@ def main():
     tap("Más")
     shot("10-mas")
     back()
-    matches()
-    tap("Avisos")
-    shot("14-avisos")
-    back()
-    tap("Seguir")
-    tap("Mis equipos")
-    find("Nombre tal como sale en la guía")
-    shot("14b-mis-equipos")
-    back()
-    adb("shell", "cmd uimode night yes")
-    time.sleep(3)
-    tap("Seguir")
-    tap("Fútbol · Equipos")
-    tap("Real Madrid")
-    shot("14c-equipos-oscuro")
-    adb("shell", "cmd uimode night no")
-    time.sleep(3)
-    back()
+    notified("Arsenal")
+    guide_phone()
     tap("Deportes Uno HD")
     time.sleep(12)
     shot("15-reproductor")

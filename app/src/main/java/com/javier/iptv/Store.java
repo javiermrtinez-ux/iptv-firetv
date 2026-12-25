@@ -31,11 +31,14 @@ final class Store {
 
     private final SharedPreferences prefs;
     private final String openGuide;
+    private final Context context;
+    private static final Object DOWNLOAD = new Object();
     static final String ALL_COUNTRIES = "Todos los países";
     private final File cache;
 
     Store(Context c) {
         Server.init(c);
+        context = c.getApplicationContext();
         openGuide = c.getString(R.string.open_guide);
         prefs = c.getSharedPreferences("iptv", Context.MODE_PRIVATE);
         cache = new File(c.getFilesDir(), "canales2.m3u"); // v2: con país y guía
@@ -77,8 +80,10 @@ final class Store {
 
     /** Al bloquear o quitar el dispositivo no queda nada de la lista en él. */
     void forgetList() {
-        prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("vpn").remove("matches").remove("matchesTime").commit();
+        prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("vpn").remove("matches").remove("matchesTime")
+                .remove("listWhen").remove("listFollow").remove("bells").remove("guideKey").commit();
         cache.delete();
+        GuideDb.get(context).clear();
     }
 
     String deviceToken() { return prefs.getString("device", ""); }
@@ -115,20 +120,76 @@ final class Store {
 
     Set<String> sent() { return new HashSet<>(prefs.getStringSet("sent", new HashSet<String>())); }
 
-    /** Conserva solo los avisos enviados que aún importan. */
-    void setSent(Set<String> sent, List<Match> matches, String today) {
+    /** Cada aviso enviado empieza por su hora; los de hace días ya no importan. */
+    void setSent(Set<String> sent) {
         Set<String> keep = new HashSet<>();
-        if (sent.contains(today)) keep.add(today);
-        for (Match m : matches) if (sent.contains(m.key())) keep.add(m.key());
+        for (String s : sent) {
+            int bar = s.indexOf('|');
+            if (bar > 0 && s.substring(0, bar).matches("\\d+")
+                    && Long.parseLong(s.substring(0, bar)) > System.currentTimeMillis() - 48 * Times.HOUR) keep.add(s);
+        }
         prefs.edit().putStringSet("sent", keep).apply();
     }
 
-    /** Programas revisados en la última guía, y hasta cuándo llegaba. */
-    long guideCount() { return prefs.getLong("guideCount", 0); }
-
-    long guideEnd() { return prefs.getLong("guideEnd", 0); }
-
+    /** 0 si ha cambiado lo que se sigue desde la última búsqueda. */
     long matchesTime() { return prefs.getLong("matchesTime", 0); }
+
+    /** Avisos que pone el administrador para toda la lista. */
+    void setAlerts(String when, String follow) {
+        if (when.equals(alertTimes()) && follow.equals(prefs.getString("listFollow", ""))) return;
+        prefs.edit().putString("listWhen", when).putString("listFollow", follow).remove("matchesTime").apply();
+    }
+
+    /** Minutos antes u hora del mismo día, separados por comas. */
+    String alertTimes() { return prefs.getString("listWhen", "1440,10:00,15"); }
+
+    /** Lo que se sigue en este dispositivo y lo que sigue toda la lista. */
+    Set<String> allFollows() {
+        Set<String> all = follows();
+        for (String id : prefs.getString("listFollow", "").split("\n")) if (!id.isEmpty()) all.add(id);
+        return all;
+    }
+
+    /** Programas sueltos de los que avisar, marcados con la campana. */
+    List<Programme> bells() {
+        List<Programme> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs.getString("bells", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Programme p = new Programme();
+                p.channel = o.getString("channel");
+                p.where = o.getString("where");
+                p.title = o.getString("title");
+                p.start = o.getLong("start");
+                p.stop = o.getLong("stop");
+                if (p.stop > System.currentTimeMillis()) out.add(p);
+            }
+        } catch (JSONException e) {
+            out.clear();
+        }
+        return out;
+    }
+
+    /** Pone o quita la campana. Devuelve si queda puesta. */
+    boolean toggleBell(Programme chosen) {
+        JSONArray a = new JSONArray();
+        boolean was = false;
+        List<Programme> all = bells();
+        for (Programme p : all) was |= p.key().equals(chosen.key());
+        if (!was) all.add(chosen);
+        try {
+            for (Programme p : all) {
+                if (was && p.key().equals(chosen.key())) continue;
+                a.put(new JSONObject().put("channel", p.channel).put("where", p.where).put("title", p.title)
+                        .put("start", p.start).put("stop", p.stop));
+            }
+        } catch (JSONException e) {
+            return was;
+        }
+        prefs.edit().putString("bells", a.toString()).apply();
+        return !was;
+    }
 
     List<Match> matches() {
         List<Match> out = new ArrayList<>();
@@ -138,6 +199,7 @@ final class Store {
                 JSONObject o = a.getJSONObject(i);
                 Match m = new Match(o.getLong("start"), o.getLong("stop"), o.getString("title"), o.getString("follow"));
                 m.where = o.optString("where");
+                m.more = o.optInt("more");
                 JSONArray cs = o.getJSONArray("channels");
                 for (int k = 0; k < cs.length(); k++) {
                     JSONArray c = cs.getJSONArray(k);
@@ -151,33 +213,52 @@ final class Store {
         return out;
     }
 
-    /** Busca lo que se sigue: para España en la guía abierta y, si no hay nada, en la del proveedor. */
-    void refreshMatches() throws IOException {
-        List<Follow> follows = Follow.selected(follows());
-        List<Match> found = Collections.emptyList();
-        long[] seen = new long[2];
-        if (!follows.isEmpty()) {
-            List<Channel> mine = new ArrayList<>();
-            boolean all = country().equals(ALL_COUNTRIES);
-            for (Channel c : cached()) if (all || c.country.equals(country())) mine.add(c);
-            IOException problem = null;
-            boolean read = false;
-            for (boolean open : new boolean[] {true, false}) {
-                String address = open ? openGuide : M3uParser.guideUrl(url());
-                if (!found.isEmpty() || address.isEmpty() || open && !all && !country().equals("España")) continue;
-                long now = System.currentTimeMillis();
-                long[] count = new long[2];
-                try (Remote r = open(address)) {
-                    found = Guide.find(r.in, mine, follows, now, now + 14 * 24 * 3600000L, count, open);
-                    read = true;
-                    if (count[0] > seen[0]) seen = count;
-                } catch (IOException e) {
-                    problem = e;
-                }
-            }
-            if (!read) throw problem != null ? problem : new UserError("No sé dónde está la guía de esta lista");
-            if (found.isEmpty() && seen[0] == 0) throw new UserError("La guía no trae programación para los canales de tu lista");
+    /** País y lista para los que vale la programación guardada. */
+    private String guideKey() { return country() + "|" + url().hashCode(); }
+
+    boolean guideReady() { return prefs.getString("guideKey", "").equals(guideKey()); }
+
+    boolean guideOld(int hours) { return !guideReady() || System.currentTimeMillis() - prefs.getLong("guideTime", 0) > hours * Times.HOUR; }
+
+    /** Descarga la programación si tiene más de esas horas y vuelve a buscar en ella lo que se sigue. */
+    void refreshMatches(int hours) throws IOException {
+        synchronized (DOWNLOAD) {
+            if (guideOld(hours)) downloadGuide();
         }
+        List<Match> found = Collections.emptyList();
+        List<Follow> follows = Follow.selected(allFollows());
+        if (!follows.isEmpty()) {
+            GuideDb db = GuideDb.get(context);
+            found = Guide.matches(db.live(), db.links(), follows, System.currentTimeMillis());
+        }
+        saveMatches(found);
+    }
+
+    /** Para España, la guía abierta; si no reconoce ningún canal o es otro país, la del proveedor. */
+    private void downloadGuide() throws IOException {
+        List<Channel> mine = new ArrayList<>();
+        boolean all = country().equals(ALL_COUNTRIES);
+        for (Channel c : cached()) if (all || c.country.equals(country())) mine.add(c);
+        if (mine.isEmpty()) throw new UserError("Primero hay que cargar la lista de canales");
+        String key = guideKey();
+        IOException problem = null;
+        for (boolean open : new boolean[] {true, false}) {
+            String address = open ? openGuide : M3uParser.guideUrl(url());
+            if (address.isEmpty() || open && !all && !country().equals("España")) continue;
+            long now = System.currentTimeMillis();
+            try (Remote r = open(address)) {
+                if (GuideDb.get(context).replace(r.in, mine, now, now + 14 * 24 * 3600000L, open) == 0) continue;
+                prefs.edit().putString("guideKey", key).putLong("guideTime", now).apply();
+                return;
+            } catch (IOException e) {
+                problem = e;
+            }
+        }
+        if (problem != null) throw problem;
+        throw new UserError("No encuentro los canales de tu lista en ninguna guía");
+    }
+
+    private void saveMatches(List<Match> found) throws IOException {
         JSONArray a = new JSONArray();
         try {
             for (Match m : found) {
@@ -186,13 +267,12 @@ final class Store {
                     if (cs.length() < 12) cs.put(new JSONArray().put(c.name).put(c.group).put(c.url));
                 }
                 a.put(new JSONObject().put("start", m.start).put("stop", m.stop).put("title", m.title)
-                        .put("follow", m.follow).put("channels", cs).put("where", m.where));
+                        .put("follow", m.follow).put("channels", cs).put("where", m.where).put("more", m.more));
             }
         } catch (JSONException e) {
             throw new IOException("JSON");
         }
-        prefs.edit().putString("matches", a.toString()).putLong("matchesTime", System.currentTimeMillis())
-                .putLong("guideCount", seen[0]).putLong("guideEnd", seen[1]).apply();
+        prefs.edit().putString("matches", a.toString()).putLong("matchesTime", System.currentTimeMillis()).apply();
     }
 
     /** Respuesta abierta; al cerrarla se corta la conexión. */

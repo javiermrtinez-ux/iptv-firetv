@@ -90,6 +90,23 @@ class ServiceTest(unittest.TestCase):
         for body in ({"id": "x", "devices": ""}, {"id": lists["uno"], "devices": "x"}):
             self.assertEqual(404, self.call("/api/admin/list/devices", body, admin)[0])
 
+    def test_alerts_per_list(self):
+        tv, admin = self.device(), self.admin()
+        lists = self.call("/api/admin/list", {"name": "Casa", "url": URL}, admin)[1]["lists"]
+        casa, device = lists[0]["id"], self.call("/api/admin/state", token=admin)[1]["devices"][0]["id"]
+        self.call("/api/admin/list/devices", {"id": casa, "devices": device}, admin)
+        self.assertEqual({"when": "1440,10:00,15", "follow": ""}, self.call("/api/me", token=tv)[1]["alerts"])
+        wanted = {"when": "60,09:30", "follow": "Fútbol · Equipos/Athletic Club\nMis equipos/Bilbao Basket"}
+        status, state = self.call("/api/admin/list/alerts", {"id": casa, **wanted}, admin)
+        self.assertEqual((200, "60,09:30"), (status, state["lists"][0]["when"]))
+        self.call("/api/admin/list", {"id": casa, "name": "Casa 2"}, admin)
+        self.assertEqual(wanted, self.call("/api/me", token=tv)[1]["alerts"])
+        self.assertEqual(200, self.call("/api/admin/list/alerts", {"id": casa, "when": "", "follow": ""}, admin)[0])
+        self.assertEqual({"when": "", "follow": ""}, self.call("/api/me", token=tv)[1]["alerts"])
+        for when, follow in (("0", ""), ("25:00", ""), ("15,x", ""), ("15", "sin barra"), ("15", 3), (",".join(["15"] * 11), "")):
+            self.assertEqual(400, self.call("/api/admin/list/alerts", {"id": casa, "when": when, "follow": follow}, admin)[0], when)
+        self.assertEqual(404, self.call("/api/admin/list/alerts", {"id": "x", "when": "15", "follow": ""}, admin)[0])
+
     def test_vpn(self):
         tv, admin = self.device(), self.admin()
         self.assertEqual(400, self.call("/api/admin/vpn", {"name": "x", "config": "hola"}, admin)[0])
@@ -125,7 +142,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_admin_needs_session(self):
         tv = self.device()
-        for path in ("state", "device", "device/delete", "list", "list/delete", "list/devices", "vpn", "vpn/delete", "logout"):
+        for path in ("state", "device", "device/delete", "list", "list/delete", "list/devices", "list/alerts", "vpn", "vpn/delete", "logout"):
             for token in ("", "x", tv):
                 body = None if path == "state" else {}
                 self.assertEqual(401, self.call("/api/admin/" + path, body, token)[0], path)

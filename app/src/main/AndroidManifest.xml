@@ -9,6 +9,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- Muchas listas IPTV usan http, por eso se permite trafico sin cifrar -->
     <application
+        android:name=".App"
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:icon="@drawable/icon"
@@ -33,7 +34,7 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/PlayerTheme" />
         <activity
-            android:name=".MatchesActivity"
+            android:name=".GuideActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
             android:exported="false" />
         <activity
@@ -42,6 +43,10 @@
             android:exported="false" />
         <activity
             android:name=".AdminActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
+            android:exported="false" />
+        <activity
+            android:name=".ListAlertsActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
             android:exported="false" />
         <service

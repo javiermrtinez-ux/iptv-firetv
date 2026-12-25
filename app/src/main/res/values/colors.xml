@@ -8,6 +8,11 @@
     <color name="hover">#F0F0F0</color>
     <color name="on_fg">#FFFFFF</color>
     <color name="dot_on">#22C55E</color>
+    <color name="bar">#22A355</color>
+    <color name="off">#CFCFCF</color>
+    <color name="seg">#FFFFFF</color>
+    <color name="seg_text">#171717</color>
+    <color name="knob">#FFFFFF</color>
     <color name="ok">#15803D</color>
     <color name="ok_bg">#E3F6E9</color>
     <color name="warn">#9A5B00</color>

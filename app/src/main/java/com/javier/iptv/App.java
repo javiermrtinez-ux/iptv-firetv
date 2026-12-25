@@ -1,0 +1,76 @@
+package com.javier.iptv;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Application;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.List;
+import java.util.Set;
+
+/** En las teles, donde no llegan notificaciones, la campana avisa en pantalla con la app abierta. */
+public class App extends Application implements Application.ActivityLifecycleCallbacks {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable tick = this::tick;
+    private Activity front;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        if (Ui.tv(this)) registerActivityLifecycleCallbacks(this);
+    }
+
+    private void tick() {
+        handler.removeCallbacks(tick);
+        if (front == null || front.isFinishing()) return;
+        Store store = new Store(this);
+        long now = System.currentTimeMillis();
+        for (Programme p : store.bells()) {
+            String key = p.start + "|bell|" + p.channel;
+            Set<String> sent = store.sent();
+            if (p.start - Alerts.BELL > now || !sent.add(key)) continue;
+            store.setSent(sent);
+            show(p, now);
+            break; // el siguiente, en la próxima vuelta
+        }
+        handler.postDelayed(tick, 20000);
+    }
+
+    private void show(Programme p, long now) {
+        Activity a = front;
+        AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(p.title)
+                .setMessage((p.start > now ? Times.soon(p.start, now) : "Ya ha empezado") + " · " + p.where)
+                .setNegativeButton("Cerrar", null);
+        List<Channel> on = GuideDb.get(this).links(p.channel);
+        if (!on.isEmpty()) {
+            b.setPositiveButton("Ver canal", (d, w) -> {
+                if (a instanceof PlayerActivity) a.finish();
+                a.startActivity(PlayerActivity.open(a, on.get(0)));
+            });
+        }
+        b.show();
+    }
+
+    @Override
+    public void onActivityResumed(Activity a) {
+        front = a;
+        handler.postDelayed(tick, 2000);
+    }
+
+    @Override
+    public void onActivityPaused(Activity a) {
+        if (front == a) front = null;
+        handler.removeCallbacks(tick);
+    }
+
+    @Override public void onActivityCreated(Activity a, Bundle b) {}
+
+    @Override public void onActivityStarted(Activity a) {}
+
+    @Override public void onActivityStopped(Activity a) {}
+
+    @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+
+    @Override public void onActivityDestroyed(Activity a) {}
+}

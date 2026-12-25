@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_height="match_parent"
+    android:layout_width="match_parent"
+    android:orientation="vertical"
+    android:paddingBottom="24dp"
+    android:paddingLeft="@dimen/edge"
+    android:paddingRight="@dimen/edge"
+    android:paddingTop="24dp">
+    <LinearLayout
+        android:layout_height="wrap_content"
+        android:layout_width="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            style="@style/Title"
+            android:layout_marginRight="20dp"
+            android:layout_width="wrap_content"
+            android:text="Guía" />
+        <LinearLayout
+            android:layout_height="wrap_content"
+            android:layout_width="wrap_content"
+            android:background="@drawable/segments"
+            android:orientation="horizontal"
+            android:padding="4dp">
+            <TextView
+                android:id="@+id/tabAll"
+                android:layout_height="34dp"
+                android:layout_weight="0"
+                android:layout_width="146dp"
+                android:background="@drawable/segment"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="Todos los canales"
+                android:textColor="@color/segment_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tabMine"
+                android:layout_height="34dp"
+                android:layout_weight="0"
+                android:layout_width="146dp"
+                android:background="@drawable/segment"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="Lo que sigo"
+                android:textColor="@color/segment_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <View
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:layout_width="0dp" />
+        <LinearLayout
+            android:id="@+id/times"
+            android:layout_height="wrap_content"
+            android:layout_width="wrap_content" />
+        <Button
+            android:id="@+id/country"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:layout_width="wrap_content"
+            android:text="País" />
+        <Button
+            android:id="@+id/refresh"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:layout_width="wrap_content"
+            android:text="Actualizar" />
+        <Button
+            android:id="@+id/follow"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:layout_width="wrap_content"
+            android:text="Seguir" />
+    </LinearLayout>
+    <FrameLayout
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:layout_width="match_parent">
+        <LinearLayout
+            android:id="@+id/allPage"
+            android:layout_height="match_parent"
+            android:layout_width="match_parent"
+            android:orientation="vertical">
+            <LinearLayout
+                android:id="@+id/types"
+                android:layout_height="wrap_content"
+                android:layout_width="wrap_content" />
+            <LinearLayout
+                android:id="@+id/info"
+                android:layout_height="86dp"
+                android:layout_marginTop="10dp"
+                android:layout_width="match_parent"
+                android:background="@drawable/card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="16dp"
+                android:paddingRight="12dp">
+                <LinearLayout
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_width="0dp"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/infoWhere"
+                        android:layout_height="wrap_content"
+                        android:layout_width="match_parent"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/muted"
+                        android:textSize="14sp" />
+                    <TextView
+                        android:id="@+id/infoTitle"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:layout_width="match_parent"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/fg"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+                    <ProgressBar
+                        android:id="@+id/infoBar"
+                        style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                        android:layout_height="4dp"
+                        android:layout_marginTop="8dp"
+                        android:layout_width="340dp"
+                        android:max="1000"
+                        android:maxHeight="4dp"
+                        android:minHeight="4dp"
+                        android:progressDrawable="@drawable/bar" />
+                    <TextView
+                        android:id="@+id/infoNote"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_width="match_parent"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/muted"
+                        android:textSize="13sp" />
+                </LinearLayout>
+                <Button
+                    android:id="@+id/infoButton"
+                    android:layout_height="54dp"
+                    android:layout_marginLeft="16dp"
+                    android:layout_width="wrap_content"
+                    android:background="@drawable/btn_watch"
+                    android:focusable="false"
+                    android:paddingLeft="22dp"
+                    android:paddingRight="22dp"
+                    android:textColor="@color/on_fg"
+                    android:textSize="16sp" />
+            </LinearLayout>
+            <com.javier.iptv.TimelineView
+                android:id="@+id/timeline"
+                android:layout_height="0dp"
+                android:layout_marginTop="8dp"
+                android:layout_weight="1"
+                android:layout_width="match_parent"
+                android:focusable="true" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/minePage"
+            android:layout_height="match_parent"
+            android:layout_width="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <LinearLayout
+                android:id="@+id/hero"
+                android:layout_height="wrap_content"
+                android:layout_width="match_parent"
+                android:background="@drawable/card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="18dp">
+                <LinearLayout
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_width="0dp"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/heroWhere"
+                        android:layout_height="wrap_content"
+                        android:layout_width="match_parent"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/muted"
+                        android:textSize="14sp" />
+                    <LinearLayout
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:layout_width="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <ImageView
+                            android:id="@+id/heroLogo"
+                            android:layout_height="36dp"
+                            android:layout_marginRight="9dp"
+                            android:layout_width="36dp"
+                            android:background="@drawable/plate"
+                            android:importantForAccessibility="no"
+                            android:padding="4dp"
+                            android:scaleType="fitCenter" />
+                        <TextView
+                            android:id="@+id/heroTitle"
+                            android:layout_height="wrap_content"
+                            android:layout_marginRight="28dp"
+                            android:layout_width="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@color/fg"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
+                        <ImageView
+                            android:id="@+id/heroLogo2"
+                            android:layout_height="36dp"
+                            android:layout_marginRight="9dp"
+                            android:layout_width="36dp"
+                            android:background="@drawable/plate"
+                            android:importantForAccessibility="no"
+                            android:padding="4dp"
+                            android:scaleType="fitCenter" />
+                        <TextView
+                            android:id="@+id/heroTitle2"
+                            android:layout_height="wrap_content"
+                            android:layout_width="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@color/fg"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                    <ProgressBar
+                        android:id="@+id/heroBar"
+                        style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                        android:layout_height="4dp"
+                        android:layout_marginTop="12dp"
+                        android:layout_width="340dp"
+                        android:max="1000"
+                        android:maxHeight="4dp"
+                        android:minHeight="4dp"
+                        android:progressDrawable="@drawable/bar" />
+                </LinearLayout>
+                <Button
+                    android:id="@+id/heroButton"
+                    android:layout_height="54dp"
+                    android:layout_marginLeft="16dp"
+                    android:layout_width="wrap_content"
+                    android:background="@drawable/btn_watch"
+                    android:focusable="true"
+                    android:paddingLeft="22dp"
+                    android:paddingRight="22dp"
+                    android:textColor="@color/on_fg"
+                    android:textSize="16sp" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/heading"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:layout_marginTop="16dp"
+                android:layout_width="match_parent"
+                android:textColor="@color/fg"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+            <GridView
+                android:id="@+id/grid"
+                android:layout_height="match_parent"
+                android:layout_width="match_parent"
+                android:drawSelectorOnTop="false"
+                android:horizontalSpacing="12dp"
+                android:listSelector="@android:color/transparent"
+                android:numColumns="4"
+                android:verticalSpacing="12dp" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/message"
+            android:layout_gravity="center"
+            android:layout_height="wrap_content"
+            android:layout_width="wrap_content"
+            android:gravity="center"
+            android:maxWidth="460dp"
+            android:paddingTop="90dp"
+            android:textColor="@color/muted"
+            android:textSize="16sp" />
+        <ProgressBar
+            android:id="@+id/progress"
+            android:layout_gravity="center"
+            android:layout_height="wrap_content"
+            android:layout_width="wrap_content"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

@@ -22,7 +22,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.TreeMap;
 
 public class MainActivity extends Activity {
     private static final String ALL = "Todos los canales";
@@ -44,7 +43,7 @@ public class MainActivity extends Activity {
     private List<Channel> all = new ArrayList<>(); // los del país elegido
     private List<Channel> shown = new ArrayList<>();
     private Set<String> favorites;
-    private String group = ALL;
+    private String group = ALL, shownCountry = "";
     private boolean loading, syncing, visible;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::sync;
@@ -86,7 +85,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.admin).setOnClickListener(v -> openAdmin());
         countryButton = findViewById(R.id.country);
         countryButton.setOnClickListener(v -> chooseCountry());
-        findViewById(R.id.matchesButton).setOnClickListener(v -> startActivity(new Intent(this, MatchesActivity.class)));
+        findViewById(R.id.guideButton).setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
         findViewById(R.id.more).setOnClickListener(v -> {
             List<String> options = new ArrayList<>(java.util.Arrays.asList("Actualizar lista", "Administración"));
             if (Update.available(this)) options.add("Instalar versión " + store.latestName());
@@ -133,6 +132,8 @@ public class MainActivity extends Activity {
             startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
         }
         visible = true;
+        // El país también se cambia desde la guía
+        if (!everything.isEmpty() && !shownCountry.equals(store.country())) showChannels(everything);
         Vpn.listener = this::showVpn;
         showVpn();
         sync();
@@ -188,6 +189,7 @@ public class MainActivity extends Activity {
                 if (isDestroyed()) return;
                 showVpn();
                 if (visible) Update.offer(this);
+                if (store.matchesTime() == 0 && !loading && !everything.isEmpty()) Alerts.refresh(this); // avisos nuevos en la lista
                 if (device != null) apply(device);
                 // Sin servidor se sigue con la última lista recibida
                 else if (store.url().isEmpty()) showSetup("Sin conexión con el servidor", message);
@@ -241,21 +243,8 @@ public class MainActivity extends Activity {
         groups = new ArrayList<>(names);
         groupRows.set(groups);
         chips.removeAllViews();
-        float dp = getResources().getDisplayMetrics().density;
         for (String name : groups) {
-            TextView t = new TextView(this);
-            t.setText(name);
-            t.setTextSize(14);
-            t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
-            t.setTextColor(getResources().getColorStateList(R.color.chip_text));
-            t.setBackgroundResource(R.drawable.chip);
-            t.setGravity(android.view.Gravity.CENTER);
-            t.setPadding((int) (14 * dp), 0, (int) (14 * dp), 0);
-            t.setFocusable(true);
-            t.setOnClickListener(v -> chooseGroup(name));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (40 * dp));
-            p.rightMargin = (int) (8 * dp);
-            chips.addView(t, p);
+            Ui.chip(chips, name, v -> chooseGroup(name));
         }
     }
 
@@ -312,30 +301,16 @@ public class MainActivity extends Activity {
                     return;
                 }
                 showChannels(list);
+                Alerts.refresh(this);
             });
         }).start();
     }
 
     private void chooseCountry() {
-        TreeMap<String, Integer> count = new TreeMap<>(java.text.Collator.getInstance(new Locale("es")));
-        for (Channel c : everything) {
-            Integer n = count.get(c.country);
-            count.put(c.country, n == null ? 1 : n + 1);
-        }
-        List<String> names = new ArrayList<>(count.keySet());
-        if (names.remove(Texts.OTHER)) names.add(Texts.OTHER);
-        names.add(0, Store.ALL_COUNTRIES);
-        String[] labels = new String[names.size()];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = names.get(i) + " (" + (i == 0 ? everything.size() : count.get(names.get(i))) + ")";
-        }
-        new AlertDialog.Builder(this).setTitle("País")
-                .setSingleChoiceItems(labels, names.indexOf(store.country()), (d, i) -> {
-                    store.setCountry(names.get(i));
-                    group = ALL;
-                    d.dismiss();
-                    showChannels(everything);
-                }).show();
+        CountryPicker.show(this, store, everything, () -> {
+            group = ALL;
+            showChannels(everything);
+        });
     }
 
     private void showChannels(List<Channel> list) {
@@ -351,6 +326,7 @@ public class MainActivity extends Activity {
             store.setCountry(country);
             all = new ArrayList<>(list);
         }
+        shownCountry = country;
         countryButton.setText(country);
         Set<String> found = new LinkedHashSet<>();
         for (Channel c : all) found.add(c.group);

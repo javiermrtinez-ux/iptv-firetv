@@ -9,6 +9,16 @@ public class ParserTest {
         return "<programme start=\"202612" + at + "00 +0100\" stop=\"20261225235900 +0100\" channel=\"" + ch + "\"><title lang=\"es\">" + t + "</title><desc>" + d + "</desc></programme>\n";
     }
 
+    static List<Match> matches(byte[] data, List<Channel> list, List<String> ids, long from, long to, boolean open) throws Exception {
+        Map<String, List<Channel>> links = new HashMap<>();
+        List<Programme> live = new ArrayList<>();
+        Guide.read(new ByteArrayInputStream(data), list, from, to, open, new Guide.Sink() {
+            @Override public void channel(String id, String name, List<Channel> mine) { links.put(id, mine); }
+            @Override public void programme(Programme p) { if (p.live) live.add(p); }
+        });
+        return Guide.matches(live, links, Follow.selected(ids), from);
+    }
+
     static void guide() throws Exception {
         List<Channel> l = M3uParser.parse(new StringReader("#EXTINF:-1 tvg-id=\"Mov.es\" group-title=\"ES | Deportes\",M+ Champions HD\nhttp://h/1\n"
             + "#EXTINF:-1 tvg-id=\"mov.es\" group-title=\"ES | Deportes\",M+ Champions 4K\nhttp://h/2\n#EXTINF:-1 tvg-id=\"dep.es\" group-title=\"ES | Deportes\",Teledeporte\nhttp://h/3\n"));
@@ -27,11 +37,28 @@ public class ParserTest {
         java.io.ByteArrayOutputStream z = new java.io.ByteArrayOutputStream();
         try (OutputStream g = new java.util.zip.GZIPOutputStream(z)) { g.write(x.getBytes("UTF-8")); }
         for (byte[] data : new byte[][] {x.getBytes("UTF-8"), z.toByteArray()}) {
-            List<Match> m = Guide.find(new ByteArrayInputStream(data), l, Follow.selected(ids), from, to);
+            List<Match> m = matches(data, l, ids, from, to, false);
             StringBuilder got = new StringBuilder();
             for (Match k : m) got.append(k.title).append('/').append(k.channels.size()).append(';');
             eq(got.toString(), "Fútbol: Liga de Campeones: Arsenal vs PSG/2;Fórmula 1: GP de España/1;UEFA Champions League: Real Madrid - Bayern/2;");
         }
+    }
+
+    static void times() throws Exception {
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Madrid"));
+        long now = new java.text.SimpleDateFormat("yyyyMMddHHmm").parse("202612251845").getTime(), min = 60000L;
+        eq(Times.length(45 * min), "45 min");
+        eq(Times.length(114 * min), "1 h 54 min");
+        eq(Times.length(180 * min), "3 h");
+        eq(Times.day(now, now), "Hoy");
+        eq(Times.day(Times.at(now, 1, 13, 20), now), "Mañana, sábado 26");
+        eq(Times.day(Times.at(now, 9, 18, 30), now), "Domingo 3 de enero");
+        eq(Times.shortDay(Times.at(now, 2, 12, 0)), "Dom 27");
+        eq(Times.soon(now + 15 * min, now), "En 15 min");
+        eq(Times.soon(Times.at(now, 0, 20, 50), now), "Hoy a las 20:50");
+        eq(Times.soon(Times.at(now, 1, 1, 0), now), "Mañana a la 01:00");
+        eq(Times.rule("1440") + "|" + Times.rule("10:00") + "|" + Times.rule("60") + "|" + Times.rule("2880") + "|" + Times.rule("15"),
+                "24 horas antes|El mismo día a las 10:00|1 hora antes|2 días antes|15 minutos antes");
     }
 
     /** Listas sin tvg-id y una guía abierta con sus propios nombres de canal. */
@@ -58,12 +85,8 @@ public class ParserTest {
             + p("DAZN Otro", "272130", "Próximo evento el 28/12", "Espacio reservado") + "</tv>";
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyyMMddHHmm Z");
         long from = f.parse("202612261000 +0100").getTime();
-        java.lang.reflect.Method find = Guide.class.getDeclaredMethod("find", InputStream.class, List.class, List.class, long.class, long.class, long[].class, boolean.class);
-        find.setAccessible(true);
         StringBuilder got = new StringBuilder();
-        for (Object o : (List<?>) find.invoke(null, new ByteArrayInputStream(x.getBytes("UTF-8")), l,
-                Follow.selected(Arrays.asList("Fútbol · Equipos/Athletic Club")), from, from + 72L * 3600000, new long[2], true)) {
-            Match k = (Match) o;
+        for (Match k : matches(x.getBytes("UTF-8"), l, Arrays.asList("Fútbol · Equipos/Athletic Club"), from, from + 72L * 3600000, true)) {
             got.append(k.title).append('/').append(k.channels.size()).append('/').append(k.where).append(';');
         }
         eq(got.toString(), "Copa del Rey: Granada - Athletic/2/M+ LaLiga;LaLiga: R. Racing Club vs Athletic Club/0/DAZN Otro;");
@@ -114,6 +137,7 @@ public class ParserTest {
         }
         guide();
         openGuide();
+        times();
         StringBuilder big = new StringBuilder("#EXTM3U\n");
         for (int i = 0; i < 200000; i++) big.append("#EXTINF:-1 group-title=\"G").append(i % 90).append("\",C").append(i)
             .append("\nhttp://h/").append(i % 10 == 0 ? "" : "movie/").append("u/p/").append(i).append('\n');

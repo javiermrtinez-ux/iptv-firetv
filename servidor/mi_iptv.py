@@ -19,6 +19,8 @@ SESSION_DAYS = 90
 PENDING_DAYS = 7
 MAX_PENDING = 30
 MAX_BODY = 65536
+# Minutos antes del partido, u hora del mismo día
+DEFAULT_WHEN = "1440,10:00,15"
 
 
 class Failure(Exception):
@@ -85,6 +87,10 @@ def text(body, key, limit):
     return " ".join(value.split())
 
 
+def alerts(chosen):
+    return {"when": chosen.get("when", DEFAULT_WHEN), "follow": chosen.get("follow", "")}
+
+
 class App:
     def __init__(self, folder, key, web="/var/www/mi-iptv"):
         self.folder, self.box, self.web = folder, Fernet(key), web
@@ -149,6 +155,7 @@ class App:
                         out["vpn"] = self.vpn_version()
                         if chosen:
                             out["url"] = chosen["url"]
+                            out["alerts"] = alerts(chosen)
                     return out
         raise Failure(401, "Dispositivo desconocido", "unknown_device")
 
@@ -218,7 +225,8 @@ class App:
             devices = [{"id": i, **{k: d[k] for k in ("code", "name", "status", "list", "created", "seen")}}
                        for i, d in self.data["devices"].items()]
             # La dirección completa no vuelve a salir: lleva usuario y contraseña
-            lists = [{"id": i, "name": x["name"], "host": re.sub(r"^\w+://(?:[^/@]*@)?([^/:?]+).*$", r"\1", x["url"])}
+            lists = [{"id": i, "name": x["name"], "host": re.sub(r"^\w+://(?:[^/@]*@)?([^/:?]+).*$", r"\1", x["url"]),
+                      **alerts(x)}
                      for i, x in self.data["lists"].items()]
         devices.sort(key=lambda d: (d["status"] != "pending", d["name"].lower()))
         lists.sort(key=lambda x: x["name"].lower())
@@ -267,6 +275,24 @@ class App:
                     raise Failure(400, "La dirección de la lista no es válida")
                 new["url"] = url
             self.data["lists"][i or secrets.token_hex(8)] = new
+            self.save()
+        return self.state()
+
+    def edit_alerts(self, body):
+        """Cuándo y de qué avisar a los móviles de una lista. Se separan con comas y con saltos de línea."""
+        when, follow = body.get("when"), body.get("follow")
+        if not isinstance(when, str) or not isinstance(follow, str):
+            raise Failure(400, "Falta cuándo o de qué avisar")
+        when, follow = [x for x in when.split(",") if x], [x for x in follow.split("\n") if x]
+        if len(when) > 10 or not all(re.fullmatch(r"[1-9]\d{0,3}|([01]\d|2[0-3]):[0-5]\d", x) for x in when):
+            raise Failure(400, "Alguno de los avisos no es válido")
+        if len(follow) > 60 or not all(re.fullmatch(r"[^/\r]{1,40}/[^\r]{1,60}", x) for x in follow):
+            raise Failure(400, "Alguno de los equipos o torneos no es válido")
+        with self.lock:
+            chosen = self.data["lists"].get(body.get("id"))
+            if not chosen:
+                raise Failure(404, "Esa lista ya no existe")
+            chosen.update(when=",".join(when), follow="\n".join(follow))
             self.save()
         return self.state()
 
@@ -384,6 +410,7 @@ def handler(app):
                 ("POST", "/api/admin/device"): lambda: app.edit_device(self.body()),
                 ("POST", "/api/admin/device/delete"): lambda: app.delete_device(self.body()),
                 ("POST", "/api/admin/list"): lambda: app.edit_list(self.body()),
+                ("POST", "/api/admin/list/alerts"): lambda: app.edit_alerts(self.body()),
                 ("POST", "/api/admin/list/devices"): lambda: app.assign_list(self.body()),
                 ("POST", "/api/admin/vpn"): lambda: app.edit_vpn(self.body()),
                 ("POST", "/api/admin/vpn/delete"): lambda: app.delete_vpn(),

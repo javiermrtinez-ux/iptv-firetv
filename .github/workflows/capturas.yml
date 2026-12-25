@@ -41,6 +41,7 @@ jobs:
           bin="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$bin/sdkmanager" --install emulator platform-tools "${{ matrix.imagen }}" >/dev/null
           echo no | "$bin/avdmanager" create avd -n prueba -k "${{ matrix.imagen }}" -d "${{ matrix.modelo }}"
+          "$ANDROID_HOME/platform-tools/adb" start-server # crea la clave antes de arrancar; si no, a veces lo rechaza
           nohup "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/emulador.log 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           for i in $(seq 100); do

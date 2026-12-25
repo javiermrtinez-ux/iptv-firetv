@@ -101,9 +101,16 @@ public final class Follow {
         return false;
     }
 
+    /** Motor y tenis no tienen dos equipos en el título. */
+    static boolean race(String title) {
+        String t = Texts.norm(title);
+        for (Follow f : CATALOG) if ((f.sport.equals("Motor") || f.sport.equals("Tenis")) && any(t, f.keys)) return true;
+        return false;
+    }
+
     /** "Equipo A - Equipo B", "A vs B", "A v B". */
     static boolean versus(String s) {
-        return s.matches("(?is).*\\p{L}.*(\\s[-–—]\\s|\\s(vs?|contra)\\.?\\s).*\\p{L}.*");
+        return !s.contains(" GP ") && s.matches("(?is).*\\p{L}.*(\\s[-–—]\\s|\\s(vs?|contra)\\.?\\s).*\\p{L}.*");
     }
 
     /**
