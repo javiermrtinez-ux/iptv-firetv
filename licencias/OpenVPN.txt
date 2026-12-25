@@ -1,0 +1,9 @@
+La VPN usa el motor de "OpenVPN for Android" (ics-openvpn), de Arne Schwabe y colaboradores.
+https://github.com/schwabe/ics-openvpn, versión 0.7.69 (aef23e1).
+
+Se distribuye bajo la GNU GPL versión 2 con términos adicionales: ver doc/LICENSE.txt en ese repositorio.
+Incluye OpenVPN, OpenSSL, LZO y LZ4, cada uno con su licencia, que están en el mismo repositorio.
+
+El motor se compila sin cambios en su funcionamiento con la rama `motor-vpn` de este repositorio
+(.github/workflows/motor-vpn.yml), que deja el resultado en la versión `motor-vpn-0.7.69`.
+Por usar este motor, el código de esta aplicación se ofrece bajo la misma licencia a quien reciba la APK.
