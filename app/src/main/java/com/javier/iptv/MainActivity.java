@@ -91,8 +91,7 @@ public class MainActivity extends Activity {
             String icon = icons.get(c.url);
             r.image = icon != null ? icon : c.logo;
             r.title = c.name;
-            Channel small = mini.channel();
-            r.active = small != null && small.url.equals(c.url);
+            r.active = mini.shows(c);
             r.detail = r.active ? "▶ Viendo ahora" : c.group;
             boolean fav = favorites.contains(c.key());
             r.badge = fav ? "★" : "☆";
@@ -149,8 +148,7 @@ public class MainActivity extends Activity {
         });
         // Un toque pone el canal en pequeño sin salir de la lista; otro en el mismo, a pantalla completa
         channelList.setOnItemClickListener((p, v, i, id) -> {
-            Channel small = mini.channel();
-            if (small != null && small.url.equals(shown.get(i).url)) {
+            if (mini.shows(shown.get(i))) {
                 full();
             } else {
                 mini.show(shown, i);

@@ -54,7 +54,7 @@
                 style="@style/Muted"
                 android:layout_width="match_parent"
                 android:ellipsize="end"
-                android:maxLines="1" />
+                android:maxLines="2" />
             <TextView
                 android:id="@+id/miniNext"
                 style="@style/Muted"

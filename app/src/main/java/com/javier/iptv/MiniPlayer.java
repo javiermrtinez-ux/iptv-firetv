@@ -51,6 +51,11 @@ final class MiniPlayer implements Playback.Listener {
     /** El canal que hay en pequeño, o null. */
     Channel channel() { return index < 0 ? null : list.get(index); }
 
+    /** Si es el canal que hay en pequeño. En algunas listas dos canales comparten dirección: cuenta también el nombre. */
+    boolean shows(Channel c) { return index >= 0 && same(list.get(index), c); }
+
+    private static boolean same(Channel a, Channel b) { return a.url.equals(b.url) && a.name.equals(b.name); }
+
     /** Los canales entre los que se cambia luego a pantalla completa, y por cuál va. */
     List<Channel> list() { return list; }
 
@@ -75,7 +80,7 @@ final class MiniPlayer implements Playback.Listener {
         if (index < 0) return;
         if (last != null) {
             int i = 0;
-            while (i < list.size() && !list.get(i).url.equals(last.url)) i++;
+            while (i < list.size() && !same(list.get(i), last)) i++;
             if (i == list.size()) list.add(last);
             index = i;
         }
