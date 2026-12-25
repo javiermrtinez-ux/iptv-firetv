@@ -52,6 +52,19 @@ public final class M3uParser {
         }
     }
 
+    /** Devuelve qué falta en la dirección, o null si parece completa. */
+    public static String problem(String url) {
+        String u = url.toLowerCase(Locale.ROOT);
+        if (!u.startsWith("http://") && !u.startsWith("https://")) {
+            return "La dirección debe empezar por http:// o https://";
+        }
+        if (u.contains("/get.php")) {
+            if (!u.matches(".*[?&]username=[^&]+.*")) return "Dirección incompleta: falta el usuario después de username=";
+            if (!u.matches(".*[?&]password=[^&]+.*")) return "Dirección incompleta: falta la contraseña después de password=";
+        }
+        return null;
+    }
+
     static boolean isLive(String url) {
         String u = url.toLowerCase(Locale.ROOT);
         if (!u.startsWith("http://") && !u.startsWith("https://")) return false;

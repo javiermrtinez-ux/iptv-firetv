@@ -21,6 +21,11 @@ public class ParserTest {
         StringWriter w = new StringWriter(); M3uParser.write(l, w);
         List<Channel> again = M3uParser.parse(new StringReader(w.toString()));
         eq(again.size(), 3); eq(again.get(0).key(), l.get(0).key()); eq(again.get(2).url, l.get(2).url);
+        String b = "http://h:1/get.php?username=";
+        eq(M3uParser.problem(b).contains("usuario"), true);
+        eq(M3uParser.problem(b + "u&password=&type=m3u_plus").contains("contraseña"), true);
+        eq(M3uParser.problem(b + "u&password=p&type=m3u_plus&output=mpegts") == null, true);
+        eq(M3uParser.problem("https://h/lista.m3u") == null, true);
         StringBuilder big = new StringBuilder("#EXTM3U\n");
         for (int i = 0; i < 200000; i++) big.append("#EXTINF:-1 group-title=\"G").append(i % 90).append("\",C").append(i)
             .append("\nhttp://h/").append(i % 10 == 0 ? "" : "movie/").append("u/p/").append(i).append('\n');

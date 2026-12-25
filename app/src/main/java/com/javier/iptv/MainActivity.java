@@ -57,9 +57,10 @@ public class MainActivity extends Activity {
         channelList.setAdapter(channelAdapter);
 
         findViewById(R.id.save).setOnClickListener(v -> {
-            String u = url.getText().toString().trim();
-            if (!u.startsWith("http://") && !u.startsWith("https://")) {
-                toast("La dirección debe empezar por http:// o https://");
+            String u = url.getText().toString().replaceAll("\\s+", "");
+            String problem = M3uParser.problem(u);
+            if (problem != null) {
+                toast(problem);
                 return;
             }
             load(u, false);
@@ -145,8 +146,15 @@ public class MainActivity extends Activity {
                 if (result == null || result.isEmpty()) result = store.download(address);
             } catch (Store.UserError e) {
                 error = e.getMessage();
+            } catch (java.net.UnknownHostException e) {
+                error = "No se encuentra el servidor. Revisa la dirección o la conexión";
+            } catch (java.net.SocketTimeoutException e) {
+                error = "El servidor no responde a tiempo";
+            } catch (java.net.ConnectException e) {
+                error = "No se puede conectar con el servidor";
             } catch (Exception e) {
-                error = "No se pudo cargar la lista. Revisa la dirección y la conexión";
+                // Solo el tipo de error: el mensaje podría contener la dirección
+                error = "(" + e.getClass().getSimpleName() + ") No se pudo cargar la lista. Revisa la dirección y la conexión";
             } catch (OutOfMemoryError e) {
                 error = "La lista es demasiado grande para este dispositivo";
             }

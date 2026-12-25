@@ -63,7 +63,11 @@ final class Store {
                     url = new URL(url, c.getHeaderField("Location"));
                     continue;
                 }
-                if (code != 200) throw new UserError("El servidor respondió con el error " + code);
+                if (code != 200) {
+                    throw new UserError(code == 401 || code == 403
+                            ? "El servidor rechaza el acceso (error " + code + "). Revisa usuario, contraseña y caducidad"
+                            : "El servidor respondió con el error " + code);
+                }
                 List<Channel> list;
                 try (InputStream in = c.getInputStream()) {
                     list = M3uParser.parse(new InputStreamReader(in, StandardCharsets.UTF_8));
