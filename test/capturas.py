@@ -454,6 +454,22 @@ def tech(name, player="normal"):
     shot(name)
 
 
+def viewing():
+    return any((n.get("text") or "") == "▶ Viendo ahora" for n in nodes())
+
+
+def watch(channel, name=None):
+    """Un toque pone el canal en pequeño sin salir de la lista; otro en el mismo canal, a pantalla completa."""
+    if not viewing():
+        tap(channel)
+        find("▶ Viendo ahora")
+        find("En directo", 60)  # ya se ve en pequeño
+        if name:
+            time.sleep(3)
+            shot(name)
+    tap(channel)
+
+
 def light():
     """Si el fondo de la pantalla es claro: el punto del borde izquierdo, a media altura."""
     raw = adb("exec-out", "screencap")
@@ -478,6 +494,15 @@ def look(name, other, usual):
     assert light() == before, "el aspecto no ha vuelto"
 
 
+def mini_off():
+    """Al volver de pantalla completa el canal sigue en pequeño, y Atrás lo quita sin salir de la lista."""
+    find("En directo", 60)
+    assert viewing(), "el canal no sigue en pequeño al volver"
+    back()
+    find("Deportes Uno HD")
+    assert not viewing(), "Atrás no ha quitado el canal en pequeño"
+
+
 def players(name, first):
     """Los otros dos reproductores se eligen en Más y el canal se ve con cada uno: tienen que pintar imágenes."""
     now = first
@@ -490,7 +515,8 @@ def players(name, first):
         tap("Más")
         find("Reproductor: " + label)
         back()
-        tap("Deportes Uno HD")
+        find("En directo", 60)  # el canal en pequeño ha pasado al reproductor elegido
+        watch("Deportes Uno HD")
         time.sleep(12)
         tech(name + "-" + label.lower().replace(" ", "-"), label)
         back()
@@ -585,13 +611,14 @@ def main():
             time.sleep(1)
         shared = api("/api/admin/state", None, token)["lists"][0]["follow"]
         assert "Champions League" in shared and "Arsenal" in shared, shared
-        tap("Deportes Uno HD")
+        watch("Deportes Uno HD", "3b-mini")
         time.sleep(12)
         shot("4-reproductor")
         tech("4b-reproductor-datos", "VLC")  # en la tele, de entrada, VLC
         pause("4-reproductor-pausa")
         back()
         players("4c-reproductor", "VLC")
+        mini_off()
         update(folder)
         return
 
@@ -724,13 +751,14 @@ def main():
     back()
     notified("Arsenal")
     guide_phone()
-    tap("Deportes Uno HD")
+    watch("Deportes Uno HD", "14b-mini")
     time.sleep(12)
     shot("15-reproductor")
     tech("15b-reproductor-datos")
     pause("15-reproductor-pausa")
     back()
     players("15c-reproductor", "normal")
+    mini_off()
     update(folder)
 
 

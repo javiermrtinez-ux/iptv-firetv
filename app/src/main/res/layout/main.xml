@@ -132,6 +132,13 @@
             android:textColorHint="@color/muted"
             android:textSize="16sp"
             android:visibility="gone" />
+        <!-- El canal en pequeño: aquí con la pantalla en vertical, a la derecha de la lista si es ancha -->
+        <FrameLayout
+            android:id="@+id/miniTall"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:visibility="gone" />
         <HorizontalScrollView
             android:id="@+id/chipScroll"
             android:layout_width="match_parent"
@@ -182,6 +189,13 @@
                 android:listSelector="@drawable/row"
                 android:padding="6dp"
                 android:scrollbarStyle="outsideOverlay" />
+            <FrameLayout
+                android:id="@+id/miniWide"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginLeft="16dp"
+                android:layout_weight="3"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 

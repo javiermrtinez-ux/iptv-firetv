@@ -281,6 +281,12 @@ final class Store {
         return out;
     }
 
+    /** Lo que echan ahora y después en un canal, lo tenga la guía de España o la del país elegido. */
+    List<Programme> around(String url) {
+        List<Programme> found = GuideDb.get(context).around(url);
+        return found.isEmpty() ? GuideDb.other(context).around(url) : found;
+    }
+
     /** La guía que se enseña: la de España o la del país elegido. */
     GuideDb guide() { return home() ? GuideDb.get(context) : GuideDb.other(context); }
 

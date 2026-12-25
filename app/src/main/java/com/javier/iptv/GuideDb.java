@@ -165,6 +165,24 @@ final class GuideDb extends SQLiteOpenHelper {
         return out;
     }
 
+    /** Lo que echan ahora y después en un canal de la lista, por su dirección; vacío si la guía no lo tiene. */
+    List<Programme> around(String url) {
+        List<Programme> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT p.start, p.stop, p.title FROM link l JOIN programme p ON p.channel = l.channel"
+                + " WHERE l.url = ? AND p.stop > ? ORDER BY p.start LIMIT 2", new String[] {url, String.valueOf(System.currentTimeMillis())})) {
+            while (c.moveToNext()) {
+                Programme p = new Programme();
+                p.start = c.getLong(0);
+                p.stop = c.getLong(1);
+                p.title = c.getString(2);
+                out.add(p);
+            }
+        } catch (RuntimeException e) {
+            // La guía se está renovando: sin programa
+        }
+        return out;
+    }
+
     /** Los canales de la lista que corresponden a cada canal de la guía. */
     Map<String, List<Channel>> links() {
         Map<String, List<Channel>> out = new HashMap<>();

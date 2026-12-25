@@ -12,6 +12,7 @@ import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -41,6 +42,7 @@ public class MainActivity extends Activity {
     private LinearLayout chips;
     private Rows<String> groupRows;
     private Rows<Channel> channelRows;
+    private MiniPlayer mini;
     private List<String> groups = new ArrayList<>();
     private java.util.Map<String, Integer> sizes = new java.util.HashMap<>();
 
@@ -89,7 +91,9 @@ public class MainActivity extends Activity {
             String icon = icons.get(c.url);
             r.image = icon != null ? icon : c.logo;
             r.title = c.name;
-            r.detail = c.group;
+            Channel small = mini.channel();
+            r.active = small != null && small.url.equals(c.url);
+            r.detail = r.active ? "▶ Viendo ahora" : c.group;
             boolean fav = favorites.contains(c.key());
             r.badge = fav ? "★" : "☆";
             if (fav) {
@@ -98,6 +102,7 @@ public class MainActivity extends Activity {
             }
             r.badgeClick = () -> favorite(c);
         });
+        mini = new MiniPlayer(this, store, this::full, this::closeMini);
         arrange(getResources().getConfiguration());
         groupList.setAdapter(groupRows);
         channelList.setAdapter(channelRows);
@@ -142,9 +147,15 @@ public class MainActivity extends Activity {
             chooseGroup(groups.get(i));
             channelList.requestFocus();
         });
+        // Un toque pone el canal en pequeño sin salir de la lista; otro en el mismo, a pantalla completa
         channelList.setOnItemClickListener((p, v, i, id) -> {
-            Store.playing = new ArrayList<>(shown);
-            startActivity(new Intent(this, PlayerActivity.class).putExtra("index", i));
+            Channel small = mini.channel();
+            if (small != null && small.url.equals(shown.get(i).url)) {
+                full();
+            } else {
+                mini.show(shown, i);
+                placeMini();
+            }
         });
         channelList.setOnItemLongClickListener((p, v, i, id) -> {
             favorite(shown.get(i));
@@ -190,6 +201,12 @@ public class MainActivity extends Activity {
             startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
         }
         visible = true;
+        // El canal que había en pequeño sigue; si se vio otro a pantalla completa, con ese
+        if (mini.channel() != null) {
+            mini.resume(PlayerActivity.last);
+            placeMini();
+        }
+        PlayerActivity.last = null;
         loadIcons();
         // El país también se cambia desde la guía
         if (!everything.isEmpty() && !shownCountry.equals(store.country())) showChannels(everything);
@@ -202,6 +219,7 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         visible = false;
+        mini.pause();
         Vpn.listener = null;
         handler.removeCallbacks(poll);
     }
@@ -333,6 +351,40 @@ public class MainActivity extends Activity {
         setup.requestLayout();
         groupList.setVisibility(tall ? View.GONE : View.VISIBLE);
         findViewById(R.id.chipScroll).setVisibility(tall ? View.VISIBLE : View.GONE);
+        placeMini();
+    }
+
+    /** La tarjeta del canal en pequeño va sobre la lista si la pantalla está en vertical y a su derecha si es ancha. */
+    private void placeMini() {
+        boolean tall = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+        boolean on = mini.channel() != null;
+        ViewGroup tallSlot = findViewById(R.id.miniTall), wideSlot = findViewById(R.id.miniWide), to = tall ? tallSlot : wideSlot;
+        View card = mini.card();
+        if (card.getParent() != to) {
+            // La imagen no sobrevive a la mudanza: se corta y se vuelve a conectar en su sitio nuevo
+            if (on) mini.pause();
+            if (card.getParent() != null) ((ViewGroup) card.getParent()).removeView(card);
+            to.addView(card, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            if (on && visible) mini.resume(null);
+        }
+        tallSlot.setVisibility(on && tall ? View.VISIBLE : View.GONE);
+        wideSlot.setVisibility(on && !tall ? View.VISIBLE : View.GONE);
+        channelRows.notifyDataSetChanged(); // la fila del canal dice "Viendo ahora"
+    }
+
+    /** El canal en pequeño pasa a pantalla completa. Antes se corta aquí: muchos proveedores solo dan una conexión. */
+    private void full() {
+        if (mini.channel() == null) return;
+        Store.playing = new ArrayList<>(mini.list());
+        int i = mini.index();
+        mini.pause();
+        PlayerActivity.last = null;
+        startActivity(new Intent(this, PlayerActivity.class).putExtra("index", i));
+    }
+
+    private void closeMini() {
+        mini.close();
+        placeMini();
     }
 
     private void chooseGroup(String name) {
@@ -357,6 +409,7 @@ public class MainActivity extends Activity {
         setupCode.setVisibility(code.isEmpty() ? View.GONE : View.VISIBLE);
         setupTitle.setText(title);
         setupText.setText(text);
+        if (mini.channel() != null) closeMini();
         browser.setVisibility(View.GONE);
         if (setup.getVisibility() == View.VISIBLE) return;
         setup.setVisibility(View.VISIBLE);
@@ -558,6 +611,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Reproductor")
                 .setSingleChoiceItems(names, store.player(), (d, n) -> {
                     store.setPlayer(n);
+                    mini.resume(null); // el canal en pequeño, si lo hay, pasa al reproductor elegido
                     d.dismiss();
                     toast("Los canales se verán con el reproductor " + Store.PLAYERS[n]);
                 }).show();
@@ -591,7 +645,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (channelList.hasFocus() && groupList.getVisibility() == View.VISIBLE) {
+        if (mini.channel() != null) {
+            closeMini();
+        } else if (channelList.hasFocus() && groupList.getVisibility() == View.VISIBLE) {
             groupList.requestFocus();
         } else if (!store.adminToken().isEmpty()) {
             HomeActivity.watching = false;

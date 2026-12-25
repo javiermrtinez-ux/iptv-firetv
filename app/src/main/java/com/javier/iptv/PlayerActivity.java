@@ -35,6 +35,8 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     private int waits, reconnections, stalls;
     /** Hay un canal en pantalla: los trabajos pesados de fondo esperan, que en un Fire TV se notan en la imagen. */
     static volatile boolean showing;
+    /** El último canal que se ha visto aquí: al volver a la lista sigue en pequeño. */
+    static Channel last;
     private Playback player;
     private FrameLayout view;
     private TextView info, tech;
@@ -113,10 +115,21 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         tune(0);
     }
 
-    /** Al salir se cierra la conexión: muchos proveedores solo permiten una a la vez. */
+    /** Al volver a la lista el canal sigue allí en pequeño: la conexión se suelta ya, sin esperar a onStop. */
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (isFinishing()) close();
+    }
+
     @Override
     protected void onStop() {
         super.onStop();
+        close();
+    }
+
+    /** Al salir se cierra la conexión: muchos proveedores solo permiten una a la vez. */
+    private void close() {
         handler.removeCallbacksAndMessages(null);
         showing = false;
         if (player != null) {
@@ -182,7 +195,8 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         waits = reconnections = stalls = 0;
         hideTech.run();
         paused = false;
-        showInfo(Store.playing.get(index).name, true);
+        last = Store.playing.get(index);
+        showInfo(last.name, true);
         play();
     }
 
