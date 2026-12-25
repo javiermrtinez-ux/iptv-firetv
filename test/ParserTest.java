@@ -141,6 +141,7 @@ public class ParserTest {
     /** Próximas jornadas del calendario, sin repetir lo que ya trae la guía. */
     static void fixtures() throws Exception {
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm");
+        f.setTimeZone(java.util.TimeZone.getTimeZone("Europe/Madrid")); // las horas del calendario son las de cada liga
         long now = f.parse("2026-12-25 14:00").getTime();
         eq(Fixtures.season(now), "2026-27"); eq(Fixtures.season(f.parse("2027-07-01 10:00").getTime()), "2027-28");
         StringBuilder json = new StringBuilder("{\"name\": \"Liga\", \"matches\": [");
@@ -158,6 +159,7 @@ public class ParserTest {
         List<Match> known = new ArrayList<>();
         known.add(new Match(f.parse("2027-01-03 18:30").getTime(), f.parse("2027-01-03 20:30").getTime(), "LaLiga: R. Racing Club vs Athletic Club", "Athletic Club"));
         java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("ddMM HH:mm");
+        day.setTimeZone(f.getTimeZone());
         StringBuilder got = new StringBuilder();
         for (Match m : Fixtures.upcoming(files, Follow.selected(Arrays.asList("Fútbol · Equipos/Athletic Club", "Fútbol · Equipos/FC Barcelona",
                 "Fútbol · Torneos/LaLiga", "Mis equipos/Osasuna")), known, now)) {
