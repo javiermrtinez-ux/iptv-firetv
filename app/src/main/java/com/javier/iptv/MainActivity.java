@@ -105,7 +105,8 @@ public class MainActivity extends Activity {
                 options.add("Instalar versión " + store.latestName());
                 actions.add(() -> Update.start(this));
             }
-            new AlertDialog.Builder(this).setItems(options.toArray(new String[0]), (d, n) -> actions.get(n).run()).show();
+            new AlertDialog.Builder(this).setTitle("Mi IPTV " + Update.installedName(this))
+                    .setItems(options.toArray(new String[0]), (d, n) -> actions.get(n).run()).show();
         });
         // Entrada discreta para que el administrador entre en un dispositivo que ya ve canales
         findViewById(R.id.more).setOnLongClickListener(v -> {

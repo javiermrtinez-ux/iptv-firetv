@@ -91,11 +91,11 @@ MemoryMax=256M
 UNIT
 cat >/etc/systemd/system/mi-iptv-apk.timer <<UNIT
 [Unit]
-Description=Mi IPTV: buscar versiones nuevas cada media hora
+Description=Mi IPTV: buscar versiones nuevas cada 5 minutos
 
 [Timer]
-OnCalendar=*:0/30
-RandomizedDelaySec=5min
+OnCalendar=*:0/5
+RandomizedDelaySec=30s
 Persistent=true
 
 [Install]

@@ -485,6 +485,7 @@ def main():
         # Este dispositivo no es del administrador: en Más no sale nada de administración
         tap("Más")
         find("Actualizar lista")
+        find(r"Mi IPTV 0\.3\.\d+") # la versión instalada, para saber cuál tiene cada aparato
         seen = [n.get("text") for n in nodes()]
         assert "Administración" not in seen and "Compartir nombres de canales" not in seen, seen
         shot("2c-mas")

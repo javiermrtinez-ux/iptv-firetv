@@ -37,6 +37,15 @@ final class Update {
         }
     }
 
+    /** "0.3.48", para enseñarla en Más. */
+    static String installedName(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        }
+    }
+
     /** Aviso en el móvil, una vez por versión. En la tele se avisa al abrir la app. */
     static void notifyOnce(Context c) {
         Store store = new Store(c);
