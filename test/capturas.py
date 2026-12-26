@@ -544,13 +544,23 @@ def crash(name):
     find("Deportes Uno HD", 60)
 
 
-def smoke(folder):
+def folder(name="Todos los canales"):
+    """En el móvil los canales van en carpetas: se abre una, y la app la recuerda para la próxima vez."""
+    find(name, 90)
+    shot("0-carpetas")
+    tap(name)
+
+
+def smoke(folder_):
     """En un Android reciente, como el de los móviles de verdad: cada pantalla se abre y un canal se ve.
 
     No repite el recorrido entero: es para cazar lo que cambia de un Android a otro (la 0.3.85 no abría en Android 17)."""
     token = api("/api/login", {"password": PASSWORD})["token"]
     lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL}, token)
     api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
+    find("DEPORTES", 90)  # las carpetas van agrupadas por tipo, con su rótulo
+    find(r"5 canales.*")
+    folder()
     find("Deportes Uno HD", 90)
     find(r"hasta \d{1,2}:\d{2}", 90)  # debajo del canal, lo que echa ahora
     shot("1-canales")
@@ -604,7 +614,7 @@ def smoke(folder):
     time.sleep(4)
     find("Deportes Uno HD")
     crash("6-fallo")
-    update(folder)
+    update(folder_)
 
 
 def players(name, first, language):
@@ -964,6 +974,7 @@ def main():
     api("/api/admin/list/alerts", {"id": lists["Lista casa"], "when": "1440,10:00,180,15", "follow": "Fútbol · Equipos/Arsenal"}, token)
     back()
     tap("Ver TV")
+    folder()
     find("Deportes Uno HD")
     # La estrella de cada fila lo pone en favoritos; mantener pulsado sigue valiendo
     tap("☆")

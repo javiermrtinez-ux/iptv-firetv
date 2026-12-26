@@ -39,7 +39,12 @@ public class MainActivity extends Activity {
     private Button countryButton;
     private TextView status, setupTitle, setupText, setupCode;
     private ListView groupList, channelList;
-    private LinearLayout chips;
+    private android.widget.Button folderBack;
+    /** En el móvil: hay una carpeta abierta y se ven sus canales; si no, el listado de carpetas. */
+    private boolean opened;
+    /** Canales de cada carpeta que echan algo en directo ahora mismo. */
+    private Map<String, Integer> lives = new HashMap<>();
+    private static final String[] KINDS = {"Deportes", "Tele", "Cine y series", "Noticias", "Infantil", "Documentales", "Música", "Otros"};
     private Rows<String> groupRows;
     private Rows<Channel> channelRows;
     private MiniPlayer mini;
@@ -88,12 +93,25 @@ public class MainActivity extends Activity {
         status = findViewById(R.id.status);
         groupList = findViewById(R.id.groups);
         channelList = findViewById(R.id.channels);
-        chips = findViewById(R.id.chips);
+        folderBack = findViewById(R.id.folderBack);
+        folderBack.setOnClickListener(v -> {
+            opened = false;
+            store.setFolder("");
+            search.setText(""); // también actualiza la lista
+        });
+        opened = !store.folder().isEmpty();
+        if (opened) group = store.folder();
         groupRows = new Rows<>(this, (name, r) -> {
-            r.title = name;
-            r.active = name.equals(group);
-            Integer n = sizes.get(name);
-            if (n != null) r.badge = String.valueOf(n);
+            if (name.startsWith(KIND)) { // un rótulo: "DEPORTES"
+                r.title = name.substring(1).toUpperCase(Locale.ROOT);
+                r.label = true;
+                return;
+            }
+            r.title = label(name);
+            r.active = name.equals(group) && (opened || groupList.getVisibility() == View.VISIBLE && channelList.getVisibility() == View.VISIBLE);
+            r.icon = icon(name);
+            Integer n = name.equals(FAV) ? Integer.valueOf(favoritesShown()) : sizes.get(name), live = lives.get(name);
+            if (n != null) r.detail = (n == 1 ? "1 canal" : n + " canales") + (live == null ? "" : " · " + live + " en directo");
         });
         channelRows = new Rows<>(this, (c, r) -> {
             r.tile = Rows.initials(c.name);
@@ -166,6 +184,7 @@ public class MainActivity extends Activity {
             return true;
         });
         groupList.setOnItemClickListener((p, v, i, id) -> {
+            if (groups.get(i).startsWith(KIND)) return;
             chooseGroup(groups.get(i));
             channelList.requestFocus();
         });
@@ -377,9 +396,71 @@ public class MainActivity extends Activity {
         findViewById(R.id.root).setPadding(side, edge, side, edge);
         setup.getLayoutParams().width = tall ? LinearLayout.LayoutParams.MATCH_PARENT : (int) (420 * dp);
         setup.requestLayout();
-        groupList.setVisibility(tall ? View.GONE : View.VISIBLE);
-        findViewById(R.id.chipScroll).setVisibility(tall ? View.VISIBLE : View.GONE);
+        layout();
         placeMini();
+    }
+
+    /**
+     * Móvil en vertical: o el listado de carpetas, o los canales de la carpeta abierta (o los que se buscan) con un
+     * botón para volver a las carpetas. Tele y móvil apaisado: las dos columnas a la vez.
+     */
+    private void layout() {
+        boolean tall = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+        boolean folders = tall && !opened && search.getText().toString().trim().isEmpty();
+        groupList.setVisibility(!tall || folders ? View.VISIBLE : View.GONE);
+        channelList.setVisibility(folders ? View.GONE : View.VISIBLE);
+        folderBack.setVisibility(tall && !folders ? View.VISIBLE : View.GONE);
+        folderBack.setText(opened ? "‹  Carpetas  ·  " + label(group) : "‹  Carpetas");
+        ((LinearLayout.LayoutParams) groupList.getLayoutParams()).rightMargin =
+                tall ? 0 : (int) (16 * getResources().getDisplayMetrics().density);
+        groupList.requestLayout();
+    }
+
+    private static final String KIND = "\u0001";
+
+    /** El nombre de una carpeta sin lo que le pone el proveedor delante: "ES| M+ LALIGA" es "M+ LALIGA". */
+    private static String label(String name) {
+        if (name.equals(FAV)) return "Favoritos";
+        String clean = name.replaceFirst("^\\p{Lu}{2,3}\\s*[|:]\\s*|^\\p{Lu}{2}\\s+-\\s+", "").trim();
+        return clean.isEmpty() ? name : clean;
+    }
+
+    private int icon(String name) {
+        if (name.equals(FAV)) return R.drawable.ic_star;
+        if (name.equals(ALL)) return R.drawable.ic_folder;
+        String n = name.toLowerCase(Locale.ROOT);
+        switch (Texts.category(name)) {
+            case 0:
+                return n.contains("basket") || n.contains("baloncesto") || n.contains("acb") || n.contains("nba") ? R.drawable.sport_basketball
+                        : n.contains("f1") || n.contains("formula") || n.contains("moto") ? R.drawable.sport_motorsports
+                        : n.contains("tenis") || n.contains("tennis") ? R.drawable.sport_tennis : R.drawable.sport_soccer;
+            case 1:
+                return R.drawable.ic_tv;
+            case 2:
+                return R.drawable.ic_film;
+            default:
+                return R.drawable.ic_folder;
+        }
+    }
+
+    private int favoritesShown() {
+        int n = 0;
+        for (Channel c : all) if (favorites.contains(c.key())) n++;
+        return n;
+    }
+
+    /** Cuántos canales de cada carpeta echan ahora algo en directo, según la guía. */
+    private void countLive() {
+        Map<String, Integer> found = new HashMap<>();
+        long time = System.currentTimeMillis();
+        for (Channel c : all) {
+            Programme p = onAir.get(c.url);
+            if (p == null || !p.live || p.stop <= time) continue;
+            for (String g : new String[] {c.group, ALL}) found.put(g, found.containsKey(g) ? found.get(g) + 1 : 1);
+            if (favorites.contains(c.key())) found.put(FAV, found.containsKey(FAV) ? found.get(FAV) + 1 : 1);
+        }
+        lives = found;
+        groupRows.notifyDataSetChanged();
     }
 
     /** La tarjeta del canal en pequeño va sobre la lista si la pantalla está en vertical y a su derecha si es ancha. */
@@ -417,22 +498,20 @@ public class MainActivity extends Activity {
 
     private void chooseGroup(String name) {
         group = name;
+        opened = true;
+        store.setFolder(name);
         search.setText(""); // también actualiza la lista
         channelList.setSelection(0);
     }
 
     private void showGroups(java.util.Collection<String> names) {
         // La lista se vuelve a recibir a menudo con los mismos grupos: sus botones no se hacen otra vez
-        if (new ArrayList<>(names).equals(groups) && chips.getChildCount() == groups.size()) {
+        if (new ArrayList<>(names).equals(groups)) {
             groupRows.notifyDataSetChanged();
             return;
         }
         groups = new ArrayList<>(names);
         groupRows.set(groups);
-        chips.removeAllViews();
-        for (String name : groups) {
-            Ui.chip(chips, name, v -> chooseGroup(name));
-        }
     }
 
     private void showSetup(String title, String text) { showSetup(title, text, ""); }
@@ -587,6 +666,7 @@ public class MainActivity extends Activity {
                 if (!shown.isEmpty() || !onAir.isEmpty()) {
                     onAir = shown;
                     channelRows.notifyDataSetChanged();
+                    countLive();
                 }
                 handler.postDelayed(air, 60000);
             });
@@ -628,8 +708,15 @@ public class MainActivity extends Activity {
         Set<String> names = new LinkedHashSet<>();
         names.add(FAV);
         names.add(ALL);
-        names.addAll(sorted);
-        if (!names.contains(group)) group = ALL;
+        int before = -1;
+        for (String g : sorted) { // con un rótulo delante de cada tipo de carpeta
+            if (kind.get(g) != before) names.add(KIND + KINDS[before = kind.get(g)]);
+            names.add(g);
+        }
+        if (!names.contains(group) || group.startsWith(KIND)) {
+            group = ALL;
+            opened = false;
+        }
         sizes = new java.util.HashMap<>();
         for (Channel c : all) {
             Integer n = sizes.get(c.group);
@@ -655,7 +742,7 @@ public class MainActivity extends Activity {
         }
         channelRows.set(shown);
         groupRows.notifyDataSetChanged();
-        for (int i = 0; i < chips.getChildCount(); i++) chips.getChildAt(i).setActivated(groups.get(i).equals(group));
+        layout();
         status.setMaxLines(everything.isEmpty() ? 4 : 1);
         if (everything.isEmpty()) {
             boolean vpn = findViewById(R.id.vpnButton).getVisibility() == View.VISIBLE;

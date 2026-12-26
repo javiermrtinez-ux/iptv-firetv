@@ -156,6 +156,11 @@ final class Store {
         else prefs.edit().putInt("player", which).apply();
     }
 
+    /** La carpeta de canales que estaba abierta en el móvil, o vacío si se veía el listado de carpetas. */
+    String folder() { return prefs.getString("folder", ""); }
+
+    void setFolder(String name) { prefs.edit().putString("folder", name).apply(); }
+
     /** Si el reproductor lo ha elegido a mano: entonces no se cambia solo. */
     boolean playerChosen() { return prefs.contains("player"); }
 

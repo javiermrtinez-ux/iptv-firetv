@@ -25,6 +25,8 @@ final class Rows<T> extends BaseAdapter {
         int icon;
         int badgeText = R.color.muted, badgeBack = R.color.hover;
         boolean active, child, header;
+        /** Un rótulo entre filas ("DEPORTES"): no se pulsa. */
+        boolean label;
         /** Con esto la etiqueta es un botón: la estrella de favorito. */
         Runnable badgeClick;
     }
@@ -63,6 +65,15 @@ final class Rows<T> extends BaseAdapter {
     @Override public T getItem(int i) { return items.get(i); }
 
     @Override public long getItemId(int i) { return i; }
+
+    @Override public boolean areAllItemsEnabled() { return false; }
+
+    @Override
+    public boolean isEnabled(int i) {
+        Row r = new Row();
+        maker.fill(items.get(i), r);
+        return !r.label;
+    }
 
     @Override
     public View getView(int i, View old, ViewGroup parent) {
@@ -105,6 +116,8 @@ final class Rows<T> extends BaseAdapter {
         TextView title = v.findViewById(R.id.title);
         if (title.getTag() == null) title.setTag(title.getTypeface());
         title.setTypeface(r.header ? badge.getTypeface() : (android.graphics.Typeface) title.getTag());
+        title.setTextSize(r.label ? 12 : 16);
+        title.setTextColor(context.getResources().getColor(r.label ? R.color.muted : R.color.fg));
         return v;
     }
 

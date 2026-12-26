@@ -190,7 +190,7 @@ final class GuideDb extends SQLiteOpenHelper {
     Map<String, Programme> now() {
         Map<String, Programme> out = new HashMap<>();
         long time = System.currentTimeMillis();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT l.url, p.start, p.stop, p.title FROM programme p JOIN link l ON l.channel = p.channel"
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT l.url, p.start, p.stop, p.title, p.live FROM programme p JOIN link l ON l.channel = p.channel"
                 + " WHERE p.start <= ? AND p.start > ? AND p.stop > ? ORDER BY p.start",
                 new String[] {String.valueOf(time), String.valueOf(time - 12 * 3600000L), String.valueOf(time)})) {
             while (c.moveToNext()) {
@@ -198,6 +198,7 @@ final class GuideDb extends SQLiteOpenHelper {
                 p.start = c.getLong(1);
                 p.stop = c.getLong(2);
                 p.title = c.getString(3);
+                p.live = c.getInt(4) == 1;
                 out.put(c.getString(0), p);
             }
         } catch (RuntimeException e) {
