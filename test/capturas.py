@@ -538,7 +538,7 @@ def smoke(folder):
     lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL}, token)
     api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
     find("Deportes Uno HD", 90)
-    time.sleep(2)
+    find(r"hasta \d{1,2}:\d{2}", 90)  # debajo del canal, lo que echa ahora
     shot("1-canales")
     tap("Guía")
     find("Ver ahora", 90)
@@ -771,6 +771,7 @@ def main():
         api("/api/admin/list", {"id": lists["lists"][0]["id"], "name": "Lista casa", "url": LIST_URL}, token)
         find("Deportes Uno HD", 60)
         logos()
+        find(r"hasta \d{1,2}:\d{2}", 90)  # debajo del canal, lo que echa ahora
         shot("2-canales")
         vpn("2b-vpn-conectada")
         # Este dispositivo no es del administrador: en Más no sale nada de administración
@@ -909,6 +910,7 @@ def main():
     time.sleep(4)
     assert sum(1 for n in nodes() if n.get("text") == "★") == 2, "favoritos"
     logos()
+    find(r"hasta \d{1,2}:\d{2}", 90)  # debajo del canal, lo que echa ahora
     shot("08-canales")
     # La lupa abre el buscador y, al pulsarla otra vez, lo cierra y lo vacía
     tap("Buscar canal")

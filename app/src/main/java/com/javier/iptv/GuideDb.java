@@ -183,6 +183,29 @@ final class GuideDb extends SQLiteOpenHelper {
         return out;
     }
 
+    /**
+     * Lo que echa ahora cada canal de la lista, por su dirección. Si dos programas se pisan vale el último que
+     * empieza, como en la guía. No mira más de doce horas atrás, para no recorrer todo lo ya emitido.
+     */
+    Map<String, Programme> now() {
+        Map<String, Programme> out = new HashMap<>();
+        long time = System.currentTimeMillis();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT l.url, p.start, p.stop, p.title FROM programme p JOIN link l ON l.channel = p.channel"
+                + " WHERE p.start <= ? AND p.start > ? AND p.stop > ? ORDER BY p.start",
+                new String[] {String.valueOf(time), String.valueOf(time - 12 * 3600000L), String.valueOf(time)})) {
+            while (c.moveToNext()) {
+                Programme p = new Programme();
+                p.start = c.getLong(1);
+                p.stop = c.getLong(2);
+                p.title = c.getString(3);
+                out.put(c.getString(0), p);
+            }
+        } catch (RuntimeException e) {
+            // La guía se está renovando: sin programa
+        }
+        return out;
+    }
+
     /** Los canales de la lista que corresponden a cada canal de la guía. */
     Map<String, List<Channel>> links() {
         Map<String, List<Channel>> out = new HashMap<>();

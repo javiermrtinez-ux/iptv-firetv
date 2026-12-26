@@ -7,6 +7,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +16,9 @@ import java.util.List;
 final class Rows<T> extends BaseAdapter {
     static final class Row {
         String tile = "", title = "", title2 = "", detail = "", badge = "";
+        /** En las filas de canales, hasta cuándo dura lo que echan ("hasta 19:25") y cuánto lleva, de 0 a 1000. */
+        String until = "";
+        int progress = -1;
         Bitmap logo, logo2;
         /** En las filas de canales, la dirección de su logo, o vacío si no tiene: el recuadro es más ancho. */
         String image;
@@ -68,7 +72,13 @@ final class Rows<T> extends BaseAdapter {
         text(v, R.id.tile, r.tile);
         text(v, R.id.title, r.title);
         text(v, R.id.title2, r.title2);
-        text(v, R.id.detail, r.detail);
+        TextView detail = text(v, R.id.detail, r.detail);
+        // El programa que echan se lee más que el grupo del canal
+        detail.setTextColor(context.getResources().getColor(r.progress >= 0 ? R.color.fg : R.color.muted));
+        text(v, R.id.until, r.until);
+        ProgressBar bar = v.findViewById(R.id.progress);
+        bar.setVisibility(r.progress >= 0 ? View.VISIBLE : View.GONE);
+        bar.setProgress(Math.max(0, r.progress));
         image(v, R.id.logo, r.logo, r.icon);
         image(v, R.id.logo2, r.logo2, 0);
         TextView badge = text(v, R.id.badge, r.badge);

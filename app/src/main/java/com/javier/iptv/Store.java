@@ -303,6 +303,13 @@ final class Store {
         return out;
     }
 
+    /** Lo que echa ahora cada canal de la lista, por su dirección, lo tenga la guía de España o la del país elegido. */
+    Map<String, Programme> onAir() {
+        Map<String, Programme> out = new HashMap<>(GuideDb.other(context).now());
+        out.putAll(GuideDb.get(context).now());
+        return out;
+    }
+
     /** Lo que queda por acabar en un canal, lo tenga la guía de España o la del país elegido. */
     List<Programme> around(String url) {
         List<Programme> found = GuideDb.get(context).around(url);

@@ -48,6 +48,8 @@ public class MainActivity extends Activity {
 
     private List<Channel> everything = new ArrayList<>(); // toda la lista
     private Map<String, String> icons = new HashMap<>(); // el logo de cada canal, por su dirección
+    private Map<String, Programme> onAir = new HashMap<>(); // lo que echa ahora cada canal, por su dirección
+    private boolean airBusy;
     private boolean guideBusy, guideAgain;
     private List<Channel> all = new ArrayList<>(); // los del país elegido
     private List<Channel> shown = new ArrayList<>();
@@ -59,6 +61,7 @@ public class MainActivity extends Activity {
     private boolean reload, vpnOn;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::sync;
+    private final Runnable air = this::loadAir;
 
     @Override
     protected void attachBaseContext(Context base) { super.attachBaseContext(Look.wrap(base)); }
@@ -98,7 +101,17 @@ public class MainActivity extends Activity {
             r.image = icon != null ? icon : c.logo;
             r.title = c.name;
             r.active = mini.shows(c);
-            r.detail = r.active ? "▶ Viendo ahora" : c.group;
+            Programme now = onAir.get(c.url);
+            long time = System.currentTimeMillis();
+            if (r.active) {
+                r.detail = "▶ Viendo ahora";
+            } else if (now != null && now.stop > time) {
+                r.detail = now.title;
+                r.until = "hasta " + Times.hour(now.stop);
+                r.progress = (int) (1000 * (time - now.start) / Math.max(1, now.stop - now.start));
+            } else {
+                r.detail = c.group;
+            }
             boolean fav = favorites.contains(c.key());
             r.badge = fav ? "★" : "☆";
             if (fav) {
@@ -202,6 +215,7 @@ public class MainActivity extends Activity {
         }
         PlayerActivity.last = null;
         loadIcons();
+        loadAir();
         // El país también se cambia desde la guía
         if (!everything.isEmpty() && !shownCountry.equals(store.country())) showChannels(everything);
         Vpn.listener = this::showVpn;
@@ -216,6 +230,7 @@ public class MainActivity extends Activity {
         mini.pause();
         Vpn.listener = null;
         handler.removeCallbacks(poll);
+        handler.removeCallbacks(air);
     }
 
     /** Para ajustar la búsqueda en la guía: un archivo con los nombres y grupos de los canales, sin sus direcciones. */
@@ -516,7 +531,10 @@ public class MainActivity extends Activity {
                 if (listed && store.homeGuideOld()) {
                     store.refreshMatches(false, false);
                     Map<String, String> fresh = store.icons();
-                    runOnUiThread(() -> showIcons(fresh));
+                    runOnUiThread(() -> {
+                        showIcons(fresh);
+                        loadAir();
+                    });
                 }
             } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
                 // Se queda con la guía y los logos que hubiera; se intenta otra vez al volver a esta pantalla
@@ -527,6 +545,36 @@ public class MainActivity extends Activity {
                 guideAgain = false;
             });
         }, "logos-guia");
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    /**
+     * Debajo del nombre de cada canal, lo que echa ahora. Se vuelve a mirar cada minuto mientras la pantalla está
+     * delante, para que cambie el programa y avance su barra.
+     */
+    private void loadAir() {
+        handler.removeCallbacks(air);
+        if (!visible || airBusy) return;
+        airBusy = true;
+        Thread t = new Thread(() -> {
+            Map<String, Programme> found = new HashMap<>();
+            try {
+                found = store.onAir();
+            } catch (RuntimeException | OutOfMemoryError e) {
+                // Sin guía que leer: las filas se quedan con el grupo del canal
+            }
+            Map<String, Programme> shown = found;
+            runOnUiThread(() -> {
+                airBusy = false;
+                if (isDestroyed() || !visible) return;
+                if (!shown.isEmpty() || !onAir.isEmpty()) {
+                    onAir = shown;
+                    channelRows.notifyDataSetChanged();
+                }
+                handler.postDelayed(air, 60000);
+            });
+        }, "ahora");
         t.setPriority(Thread.MIN_PRIORITY);
         t.start();
     }
