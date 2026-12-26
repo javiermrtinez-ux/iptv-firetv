@@ -107,6 +107,9 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         findViewById(R.id.previous).setOnClickListener(v -> tune(-1));
         findViewById(R.id.next).setOnClickListener(v -> tune(1));
         findViewById(R.id.tracks).setOnClickListener(v -> chooseTracks());
+        // Los botones son para el dedo: ImageButton se pone a sí mismo el foco aunque el diseño diga que no, y entonces OK
+        // con el mando pulsaba «canal anterior» en vez de pausar o reintentar
+        for (int id : new int[] {R.id.previous, R.id.playPause, R.id.next, R.id.tracks}) findViewById(id).setFocusable(false);
         gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
