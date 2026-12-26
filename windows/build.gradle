@@ -7,7 +7,7 @@ java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
 def compartidos = ['Channel', 'Texts', 'M3uParser', 'Finder', 'Guide', 'GuideDb', 'Programme', 'Match', 'Teams', 'Times',
-                   'Follow', 'Fixtures', 'Store', 'Server']
+                   'Follow', 'Fixtures', 'Folders', 'Store', 'Server']
 def compartir = tasks.register('compartir', Sync) {
     from('../app/src/main/java') { compartidos.each { include "com/javier/iptv/${it}.java" } }
     into layout.buildDirectory.dir('compartido')

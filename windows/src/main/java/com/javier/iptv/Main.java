@@ -29,6 +29,8 @@ public final class Main {
 
     private Main() {}
 
+    static MainWindow window;
+
     public static void main(String[] args) throws Exception {
         String local = System.getenv("LOCALAPPDATA");
         folder = new File(System.getProperty("datos", local != null ? local + "\\Lemonade" : System.getProperty("user.home") + "/.lemonade"));
@@ -46,7 +48,7 @@ public final class Main {
                 if (!wake()) JOptionPane.showMessageDialog(null, "Lemonade ya está abierta. Búscala en la barra de tareas.", "Lemonade", JOptionPane.INFORMATION_MESSAGE);
                 System.exit(0);
             }
-            MainWindow window = new MainWindow(context, folder);
+            window = new MainWindow(context, folder);
             window.open(args.length > 0 && args[0].equals("--fondo"));
             listen(window::front);
         });

@@ -137,7 +137,7 @@ final class ChannelList extends JList<Channel> {
                 Theme.draw(g, until, Theme.text(12), Theme.muted, x + wide - right, 43, right + 2);
                 Ui.bar(g, x, 51, wide, (time - now.start) / (double) Math.max(1, now.stop - now.start));
             } else {
-                Theme.draw(g, c.group, Theme.text(13), Theme.muted, x, 48, wide);
+                Theme.draw(g, Folders.label(c.group), Theme.text(13), Theme.muted, x, 48, wide);
             }
             boolean fav = favorites.contains(c.key());
             int sx = w - STAR + 4, sy = (TALL - 36) / 2;

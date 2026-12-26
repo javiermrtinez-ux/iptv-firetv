@@ -30,6 +30,8 @@ public final class Cursor implements AutoCloseable {
         }
     }
 
+    public int getInt(int column) { return (int) getLong(column); }
+
     public long getLong(int column) {
         try {
             return rows.getLong(column + 1);

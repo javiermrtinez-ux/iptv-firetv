@@ -15,15 +15,12 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.text.Collator;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.swing.BorderFactory;
@@ -47,7 +44,7 @@ import uk.co.caprica.vlcj.player.embedded.fullscreen.adaptive.AdaptiveFullScreen
 
 /** La ventana: canales o guía a la izquierda y el canal que se ve a la derecha, o solo el canal a pantalla completa. */
 final class MainWindow {
-    private static final String ALL = "Todos los canales", FAV = "★ Favoritos";
+    static final String ALL = "Todos los canales", FAV = "★ Favoritos";
 
     private final Context context;
     private final Store store;
@@ -58,7 +55,7 @@ final class MainWindow {
     private final FullScreenStrategy fullScreen;
     private final GuideView guide;
     private final ChannelList channels;
-    private final GroupList groups = new GroupList(this::groupChosen);
+    private final GroupList groups = new GroupList(this::groupChosen, this::starFolder);
     private final JTextField search = new JTextField();
     private final Btn channelsTab, guideTab, country;
     private final JPanel top = Ui.clear(null), setup, browser = Ui.clear(new BorderLayout(14, 0));
@@ -72,7 +69,9 @@ final class MainWindow {
 
     private List<Channel> everything = new ArrayList<>(), mine = new ArrayList<>();
     private Map<String, Integer> sizes = new HashMap<>();
-    private Set<String> favorites;
+    private Set<String> favorites, starred;
+    private Folders folders = new Folders(new ArrayList<>(), false);
+    private boolean beginning = true;
     private String group = ALL, problem = "";
     private boolean syncing, loading, full, guideShown, setupShown = true, filling, guideBusy;
     private volatile long guideTried;
@@ -95,6 +94,7 @@ final class MainWindow {
         Pictures.context = context;
         store = new Store(context);
         favorites = store.favorites();
+        starred = store.starred();
         player = new Player(context, store, this::playerChanged);
         vpn = new Vpn(store, folder, new Vpn.Host() {
             @Override
@@ -620,6 +620,8 @@ final class MainWindow {
 
     private void showChannels(List<Channel> list) {
         everything = list;
+        String[] start = beginning && !list.isEmpty() ? store.start() : null;
+        if (start != null) store.setCountry(start[0]);
         String where = store.country();
         mine = new ArrayList<>();
         for (Channel c : list) if (where.equals(Store.ALL_COUNTRIES) || c.country.equals(where)) mine.add(c);
@@ -629,25 +631,55 @@ final class MainWindow {
             mine = new ArrayList<>(list);
         }
         country.setText(where);
-        Map<String, Integer> kind = new HashMap<>();
+        folders = new Folders(mine, !where.equals(Store.ALL_COUNTRIES));
         sizes = new HashMap<>();
-        for (Channel c : mine) {
-            sizes.merge(c.group, 1, Integer::sum);
-            kind.computeIfAbsent(c.group, Texts::category);
-        }
-        List<String> sorted = new ArrayList<>(kind.keySet());
-        sorted.sort((a, b) -> !kind.get(a).equals(kind.get(b)) ? kind.get(a) - kind.get(b) : a.compareToIgnoreCase(b));
-        Set<String> names = new LinkedHashSet<>(List.of(FAV, ALL));
-        names.addAll(sorted);
-        if (!names.contains(group)) group = ALL;
+        for (String f : folders.names()) sizes.put(f, folders.size(f));
         sizes.put(ALL, mine.size());
         countFavorites();
-        filling = true;
-        groups.show(new ArrayList<>(names), sizes, group);
-        filling = false;
+        if (start != null && !start[1].isEmpty()) group = start[1];
+        showGroups();
         showBrowser();
         refresh();
         top.revalidate();
+        if (list.isEmpty()) return;
+        beginning = false;
+        // Abierta solo junto al reloj no se pone nada
+        if (start == null || start[2].isEmpty() || !frame.isVisible() || player.channel() != null) return;
+        for (int i = 0; i < channels.channels.size(); i++) {
+            if (!channels.channels.get(i).key().equals(start[2])) continue;
+            player.play(channels.channels, i);
+            return;
+        }
+    }
+
+    /** Favoritos, todos, las carpetas con estrella y el resto por tipos, primero los tipos con estrella. */
+    private void showGroups() {
+        List<String> names = new ArrayList<>(List.of(FAV, ALL));
+        for (String f : folders.names()) {
+            if (!starred.contains(f)) continue;
+            if (names.size() == 2) names.add(GroupList.HEADER + "Destacadas");
+            names.add(f);
+        }
+        for (boolean first : new boolean[] {true, false}) {
+            int before = -1;
+            for (String f : folders.names()) {
+                int kind = folders.kindOf(f);
+                if (starred.contains(f) || starred.contains(Folders.KINDS[kind]) != first) continue;
+                if (kind != before) names.add(GroupList.HEADER + Folders.KINDS[before = kind]);
+                names.add(f);
+            }
+        }
+        if (!names.contains(group)) group = ALL;
+        filling = true;
+        groups.show(names, sizes, starred, group);
+        filling = false;
+    }
+
+    /** La estrella de una carpeta o de un tipo entero: sale arriba. */
+    private void starFolder(String folder) {
+        store.star(folder);
+        starred = store.starred();
+        showGroups();
     }
 
     private void countFavorites() {
@@ -675,7 +707,7 @@ final class MainWindow {
         for (Channel c : mine) {
             // Al buscar se mira en todos los grupos, con acentos o sin ellos
             boolean match = !q.isEmpty() ? c.name.toLowerCase(Locale.ROOT).contains(q) || !plain.isEmpty() && Texts.norm(c.name).contains(plain)
-                    : group.equals(ALL) || (group.equals(FAV) ? favorites.contains(c.key()) : c.group.equals(group));
+                    : group.equals(ALL) || (group.equals(FAV) ? favorites.contains(c.key()) : folders.of(c).equals(group));
             if (match) shown.add(c);
         }
         channels.favorites = favorites;
@@ -840,39 +872,40 @@ final class MainWindow {
     // Menús
 
     private void chooseCountry() {
-        TreeMap<String, Integer> count = new TreeMap<>(Collator.getInstance(new Locale("es")));
-        for (Channel c : everything) count.merge(c.country, 1, Integer::sum);
-        List<String> names = new ArrayList<>(count.keySet());
-        if (names.remove(Texts.OTHER)) names.add(Texts.OTHER);
-        names.add(0, Store.ALL_COUNTRIES);
-        String[] labels = new String[names.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = names.get(i) + " (" + (i == 0 ? everything.size() : count.get(names.get(i))) + ")";
-        javax.swing.JList<String> list = new javax.swing.JList<>(labels);
-        list.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
-        list.setFixedCellHeight(34);
-        list.setBackground(Theme.card);
-        list.setSelectionBackground(Theme.fg);
-        list.setSelectionForeground(Theme.onFg);
-        list.setSelectedIndex(names.indexOf(store.country()));
-        list.setName("Países");
         JPopupMenu menu = new JPopupMenu();
-        JScrollPane scroll = Ui.scroll(list, 34);
-        scroll.setPreferredSize(new Dimension(280, Math.min(names.size() * 34 + 4, 460)));
-        menu.add(scroll);
-        list.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                int i = list.locationToIndex(e.getPoint());
-                if (i < 0) return;
-                menu.setVisible(false);
-                store.setCountry(names.get(i));
-                group = ALL;
-                showChannels(everything);
-                if (guideShown) guide.country();
-            }
+        CountryList list = new CountryList(everything, store.country(), name -> {
+            menu.setVisible(false);
+            store.setCountry(name);
+            group = ALL;
+            showChannels(everything);
+            if (guideShown) guide.country();
         });
-        menu.show(country, country.getWidth() - 288, country.getHeight() + 6);
-        list.ensureIndexIsVisible(Math.max(0, list.getSelectedIndex()));
+        JScrollPane scroll = Ui.scroll(list, CountryList.TALL);
+        scroll.setPreferredSize(new Dimension(300, 460));
+        menu.add(scroll);
+        menu.show(country, country.getWidth() - 308, country.getHeight() + 6);
+        list.reveal();
+    }
+
+    /** Con qué se abre Lemonade en este equipo: se elige entre lo que se está viendo ahora. */
+    private javax.swing.JMenu startMenu() {
+        String[] now = store.start();
+        String where = store.country(), folder = group.equals(ALL) || group.equals(FAV) ? group : Folders.label(group);
+        javax.swing.JMenu menu = new javax.swing.JMenu("Al abrir: " + (now == null ? "todos los canales" : now[3]));
+        menu.add(startItem("Todos los canales", null));
+        if (!where.equals(Store.HOME)) menu.add(startItem(Store.HOME + " (sugerido)", new String[] {Store.HOME, "", "", Store.HOME}));
+        menu.add(startItem("El país: " + where, new String[] {where, "", "", where}));
+        if (!group.equals(ALL)) menu.add(startItem("La carpeta: " + folder, new String[] {where, group, "", folder + " (" + where + ")"}));
+        Channel c = player.channel();
+        if (c != null) {
+            boolean here = where.equals(Store.ALL_COUNTRIES) || c.country.equals(where);
+            menu.add(startItem("El canal: " + c.name, new String[] {here ? where : c.country, ALL, c.key(), c.name}));
+        }
+        return menu;
+    }
+
+    private JMenuItem startItem(String text, String[] start) {
+        return Ui.item(text, java.util.Arrays.equals(start, store.start()), () -> store.setStart(start));
     }
 
     private void more(Component from) {
@@ -880,6 +913,7 @@ final class MainWindow {
         if (!store.url().isEmpty()) {
             menu.add(Ui.item("Actualizar la lista", false, () -> load(store.url(), false)));
             menu.add(Ui.item("Mis avisos", false, this::myAlerts));
+            if (!everything.isEmpty()) menu.add(startMenu());
         }
         if (!store.adminToken().isEmpty()) menu.add(Ui.item("Administración", false, () -> admin(true)));
         menu.addSeparator();

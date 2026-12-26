@@ -125,6 +125,21 @@ public final class Recorrido {
         click(at(named("Grupos"), 80, 62));
         until("todos otra vez", 5, () -> list().channels.size() == 16);
 
+        // Estrella en un tipo y en una carpeta: salen arriba
+        javax.swing.JList<?> folders = (javax.swing.JList<?>) named("Grupos");
+        until("los tipos", 5, () -> folders.getModel().getElementAt(2).equals("\u0001Deportes"));
+        click(at(folders, folders.getWidth() - 20, 42 * row(folders, "\u0001Noticias") + 20));
+        until("el tipo arriba", 5, () -> folders.getModel().getElementAt(2).equals("\u0001Noticias"));
+        click(at(folders, folders.getWidth() - 20, 42 * row(folders, "ES | Cine") + 20));
+        until("la carpeta arriba", 5, () -> folders.getModel().getElementAt(3).equals("ES | Cine"));
+        until("sin cambiar de carpeta", 5, () -> list().channels.size() == 16);
+        Thread.sleep(300);
+        shot("07b-estrellas");
+        click(at(folders, 80, 42 * 3 + 20));
+        until("los de cine", 5, () -> list().channels.size() == 3);
+        click(at(folders, 80, 62));
+        until("todos después", 5, () -> list().channels.size() == 16);
+
         // Buscar sin acento
         click(center(named("Buscar")));
         type("futbol");
@@ -183,6 +198,26 @@ public final class Recorrido {
         Thread.sleep(1200);
         shot("18-guia-oscuro");
         click(center(button("Canales")));
+
+        // Con qué se abre: el canal que se ve, aunque luego se cambie de país y de canal
+        click(center(named("Más")));
+        until("el menú", 5, () -> menu() != null);
+        SwingUtilities.invokeAndWait(() -> ((javax.swing.JMenu) find(c -> c instanceof javax.swing.JMenu)).getItem(2).doClick());
+        key(KeyEvent.VK_ESCAPE);
+        click(center(shown("Cerrar el canal")));
+        until("ya no se ve", 10, () -> get("/viendo").equals("0"));
+        java.lang.reflect.Field beginning = MainWindow.class.getDeclaredField("beginning"), all = MainWindow.class.getDeclaredField("everything");
+        java.lang.reflect.Method show = MainWindow.class.getDeclaredMethod("showChannels", java.util.List.class);
+        for (java.lang.reflect.AccessibleObject o : new java.lang.reflect.AccessibleObject[] {beginning, all, show}) o.setAccessible(true);
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                beginning.set(Main.window, true);
+                show.invoke(Main.window, all.get(Main.window));
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        plays("Deportes Uno HD");
 
         // La lista se descarga otra vez encima de la guardada
         click(center(named("Más")));
@@ -583,6 +618,11 @@ public final class Recorrido {
     private static Component screen() { return find(c -> c instanceof java.awt.Canvas); }
 
     private static Component bar() { return find(c -> c instanceof Window && "Barra del reproductor".equals(c.getName())); }
+
+    private static int row(javax.swing.JList<?> list, String name) {
+        for (int i = 0; i < list.getModel().getSize(); i++) if (name.equals(list.getModel().getElementAt(i))) return i;
+        throw new AssertionError("No está: " + name);
+    }
 
     private static Component menu() { return find(c -> c instanceof javax.swing.JPopupMenu && c.isShowing()); }
 

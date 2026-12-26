@@ -33,6 +33,8 @@ public final class SharedPreferences {
 
     public synchronized String getString(String key, String other) { return data.optString(key, other); }
 
+    public synchronized boolean contains(String key) { return data.has(key); }
+
     public synchronized int getInt(String key, int other) { return data.optInt(key, other); }
 
     public synchronized long getLong(String key, long other) { return data.optLong(key, other); }
