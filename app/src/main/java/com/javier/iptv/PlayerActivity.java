@@ -38,6 +38,8 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     private boolean moved, matchScreen;
     /** Para los datos técnicos: tropiezos desde que se puso el canal. */
     private int waits, reconnections, stalls;
+    /** Para los datos técnicos: cuándo se pidió el canal, lo que tardó en arrancar y el procesador gastado hasta entonces. */
+    private long opened, startup = -1, cpu;
     /** Hay un canal en pantalla: los trabajos pesados de fondo esperan, que en un Fire TV se notan en la imagen. */
     static volatile boolean showing;
     /** El último canal que se ha visto aquí: al volver a la lista sigue en pequeño. */
@@ -220,6 +222,9 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         handler.removeCallbacks(reconnect);
         if (player == null) return;
         moved = false;
+        opened = SystemClock.elapsedRealtime();
+        startup = -1;
+        cpu = android.os.Process.getElapsedCpuTime();
         player.open(Store.playing.get(index).url);
         frames = player.frames(); // desde aquí se cuenta si la imagen avanza
         handler.removeCallbacks(watch);
@@ -354,6 +359,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
 
     @Override
     public void onReady() {
+        if (startup < 0) startup = SystemClock.elapsedRealtime() - opened;
         if (!paused) showInfo(Store.playing.get(index).name, true);
     }
 
@@ -380,7 +386,13 @@ public class PlayerActivity extends Activity implements Playback.Listener {
      * sirven para saber qué falla en cada aparato sin tenerlo delante.
      */
     private void showTech() {
-        tech.setText(player.tech() + "\nPantalla a " + Math.round(getWindowManager().getDefaultDisplay().getRefreshRate()) + " Hz\nEsperas " + waits + " · reconexiones " + reconnections + " · imagen parada " + stalls);
+        // Lo que cuesta este reproductor en este aparato: lo que tardó en arrancar el canal, el procesador que gasta la app
+        // desde entonces (100 % es un núcleo entero) y la memoria que ocupa
+        long time = Math.max(1, SystemClock.elapsedRealtime() - opened);
+        String cost = "\nArranque " + (startup < 0 ? "…" : String.format(java.util.Locale.ROOT, "%.1f s", startup / 1000f))
+                + " · procesador " + (android.os.Process.getElapsedCpuTime() - cpu) * 100 / time + " %"
+                + " · memoria " + android.os.Debug.getPss() / 1024 + " MB";
+        tech.setText(player.tech() + "\nPantalla a " + Math.round(getWindowManager().getDefaultDisplay().getRefreshRate()) + " Hz" + cost + "\nEsperas " + waits + " · reconexiones " + reconnections + " · imagen parada " + stalls);
         tech.setVisibility(View.VISIBLE);
         handler.removeCallbacks(hideTech);
         handler.postDelayed(hideTech, 15000);

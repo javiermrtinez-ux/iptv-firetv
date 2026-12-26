@@ -449,9 +449,12 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             List<Channel> result = null;
             String error = null;
+            long began = android.os.SystemClock.elapsedRealtime();
+            boolean kept = false;
             try {
                 if (useCache) result = store.cached();
-                if (result == null || result.isEmpty()) result = store.download(address);
+                kept = result != null && !result.isEmpty();
+                if (!kept) result = store.download(address);
             } catch (Store.UserError e) {
                 error = e.getMessage();
             } catch (java.net.UnknownHostException e) {
@@ -468,6 +471,7 @@ public class MainActivity extends Activity {
             }
             final List<Channel> list = result;
             final String message = error;
+            final String timing = (kept ? "guardada" : "descargada") + ", " + (android.os.SystemClock.elapsedRealtime() - began) + " ms";
             runOnUiThread(() -> {
                 loading = false;
                 if (isDestroyed()) return;
@@ -488,7 +492,11 @@ public class MainActivity extends Activity {
                     return;
                 }
                 problem = "";
+                long painting = android.os.SystemClock.elapsedRealtime();
                 showChannels(list);
+                // Lo que tarda la lista, para medir la carga en cada aparato (adb logcat -s MiIPTV)
+                android.util.Log.i("MiIPTV", "lista de " + list.size() + " canales " + timing + "; en pantalla en "
+                        + (android.os.SystemClock.elapsedRealtime() - painting) + " ms");
                 Alerts.refresh(this);
             });
         }).start();

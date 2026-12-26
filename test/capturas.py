@@ -32,6 +32,7 @@ CHANNELS = [
     ("ES | Infantil", ["Peques TV", "Dibujos HD"]),
     ("UK | Sports", ["Sports One", "Sports Two"]),
 ]
+BIG = 8151  # canales de la lista grande
 OTHERS = ("Tele del salón", "Fire Stick dormitorio", "Tablet antigua", "Tele nueva")
 ADMIN = ""
 os.makedirs(OUT, exist_ok=True)
@@ -196,7 +197,11 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path == "/get.php":
+        if path == "/get.php" and "grande" in self.path:  # del tamaño de una lista de verdad, para medir la carga
+            data = "#EXTM3U\n" + "".join(
+                '#EXTINF:-1 tvg-id="" tvg-logo="http://10.0.2.2:9000/logo/%d.png" group-title="ES | Grupo %d",ES - Canal %d HD\nhttp://10.0.2.2:9000/live/%d.ts\n'
+                % (i % 900, i % 206, i, i) for i in range(BIG))
+        elif path == "/get.php":
             data = "#EXTM3U\n" + "".join(
                 '#EXTINF:-1 tvg-id="" group-title="%s",%s\nhttp://10.0.2.2:9000/live/%d.ts\n' % (g, n, i)
                 for g, names in CHANNELS for i, n in enumerate(names))
@@ -455,7 +460,8 @@ def tech(name, player="normal"):
     time.sleep(2)
     if not any(re.fullmatch(text, n.get("text") or "") for n in nodes()):
         adb("shell", "input tap 900 300")  # en el móvil, un toque: la primera tecla solo saca la pantalla del modo táctil
-    find(text)
+    seen = find(text).get("text")
+    print("DATOS", KIND, name, "|", " | ".join(seen.split("\n")), flush=True)
     shot(name)
 
 
@@ -650,6 +656,26 @@ def pause(name):
     shot(name.replace("pausa", "botones"))
 
 
+def measure(list_id, token):
+    """Lo que tarda la app con una lista del tamaño de una de verdad: al recibirla y al abrirse con ella ya guardada."""
+    adb("logcat", "-c")
+    api("/api/admin/list", {"id": list_id, "name": "Lista casa", "url": LIST_URL + "&grande=1"}, token)
+    find(r"%d canales.*" % BIG, 120)
+    adb("shell", "am force-stop com.javier.iptv")
+    opened = adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity").decode()
+    began = time.time()
+    find(r"%d canales.*" % BIG, 120)
+    print("CARGA", KIND, "abrir la app:", " ".join(re.findall(r"(?:TotalTime|WaitTime): \d+", opened)),
+          "| canales a la vista a los %.1f s (la prueba mira una vez por segundo)" % (time.time() - began), flush=True)
+    shot("carga-lista-grande")
+    for line in adb("logcat", "-d", "-s", "MiIPTV:I").decode(errors="replace").splitlines():
+        if "lista de" in line:
+            print("CARGA", KIND, line.split("MiIPTV", 1)[-1].strip(": "), flush=True)
+    print("CARGA", KIND, "memoria:", " ".join(adb("shell", "dumpsys meminfo com.javier.iptv | grep -E 'TOTAL( PSS)?:?' | head -1").decode().split()), flush=True)
+    api("/api/admin/list", {"id": list_id, "name": "Lista casa", "url": LIST_URL}, token)
+    find("Deportes Uno HD", 120)
+
+
 def update(folder):
     """Publica la versión 2 y comprueba que la app se actualiza sola a ella."""
     with open("/tmp/iptv-2.apk", "rb") as f:
@@ -801,6 +827,7 @@ def main():
         players("4c-reproductor", "VLC", language)
         mini_off()
         crash("4d-fallo")
+        measure(lists["lists"][0]["id"], token)
         update(folder)
         return
 
@@ -948,6 +975,7 @@ def main():
     players("15c-reproductor", "normal", language)
     mini_off()
     crash("15d-fallo")
+    measure(lists["Lista casa"], token)
     update(folder)
 
 
