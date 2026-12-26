@@ -203,9 +203,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
-        Update.resume(this);
+        // En el aparato del administrador se abre antes su pantalla de inicio, que taparía lo que se dijera aquí:
+        // lo de la actualización se retoma al volver de ella
         if (!HomeActivity.watching && !store.adminToken().isEmpty()) {
             startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } else {
+            Update.resume(this);
         }
         visible = true;
         // El canal que había en pequeño sigue; si se vio otro a pantalla completa, con ese

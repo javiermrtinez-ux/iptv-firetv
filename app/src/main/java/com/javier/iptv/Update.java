@@ -138,6 +138,12 @@ final class Update {
         }, 4000);
     }
 
+    /** Dice, si hay algo que decir, cómo acabó la última actualización. */
+    static void finished(Activity a) {
+        welcome(a);
+        tell(a);
+    }
+
     /** Al volver a la app, lo que se dejó a medias sigue solo. */
     static void resume(Activity a) {
         host = a;

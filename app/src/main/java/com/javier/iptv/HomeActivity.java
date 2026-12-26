@@ -33,6 +33,7 @@ public class HomeActivity extends Activity {
     protected void onStart() {
         super.onStart();
         if (new Store(this).adminToken().isEmpty()) finish(); // cerró la sesión
+        else Update.finished(this); // cómo acabó la actualización se dice en la primera pantalla que se ve
     }
 
     @Override
