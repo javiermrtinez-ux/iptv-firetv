@@ -37,6 +37,11 @@ final class Server {
         }
     }
 
+    /** Antes de solicitar acceso hay que decir quién lo pide: sin eso no se registra nada en el servidor. */
+    static final class NameNeeded extends Store.UserError {
+        NameNeeded() { super("Falta el nombre de quien pide acceso"); }
+    }
+
     private Server() {}
 
     static void init(Context c) {
@@ -90,7 +95,7 @@ final class Server {
             me = call("/api/me", store.deviceToken(), null);
         } catch (Refused e) {
             if (!e.code.equals("unknown_device")) throw e;
-            // Eliminado por el administrador: vuelve a la cola de pendientes
+            // Eliminado por el administrador: para volver a la cola de pendientes, que diga otra vez quién es
             store.forgetList();
             store.setDeviceToken("");
             register(store);
@@ -115,12 +120,30 @@ final class Server {
         return d;
     }
 
+    /**
+     * Entra como administrador; devuelve su sesión. El servidor aprueba el aparato donde entra, así que si aún no está
+     * registrado se registra con la contraseña ya comprobada y se entra otra vez, ahora con él.
+     */
+    static synchronized String login(Store store, String password) throws IOException {
+        String token = call("/api/login", "", json("password", password, "device", store.deviceToken())).optString("token");
+        if (!store.deviceToken().isEmpty()) return token;
+        store.setRequester("Administrador");
+        register(store);
+        String second = call("/api/login", "", json("password", password, "device", store.deviceToken())).optString("token");
+        call("/api/admin/logout", token, new JSONObject());
+        return second;
+    }
+
+    /** El nombre del aparato en Administración: quién lo pide y el modelo. */
     private static void register(Store store) throws IOException {
+        if (store.requester().isEmpty()) throw new NameNeeded();
         String model = Build.MODEL.startsWith(Build.MANUFACTURER) ? Build.MODEL : Build.MANUFACTURER + " " + Build.MODEL;
-        String token = call("/api/register", "", json("name", model.length() > 60 ? model.substring(0, 60) : model, "device", device))
+        String name = store.requester() + " · " + model;
+        String token = call("/api/register", "", json("name", name.length() > 60 ? name.substring(0, 60) : name, "device", device))
                 .optString("token");
         if (token.isEmpty()) throw new Store.UserError("Respuesta del servidor no válida");
         store.setDeviceToken(token);
+        store.setRequester("");
     }
 
     /** Pares clave, valor. */

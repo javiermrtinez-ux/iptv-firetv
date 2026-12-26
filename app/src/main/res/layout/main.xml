@@ -39,6 +39,24 @@
             android:textColor="@color/fg"
             android:textSize="38sp"
             android:textStyle="bold" />
+        <!-- Quién pide acceso, antes de registrar el aparato -->
+        <EditText
+            android:id="@+id/setupName"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/field"
+            android:hint="Tu nombre"
+            android:imeOptions="actionSend|flagNoExtractUi"
+            android:inputType="textPersonName|textCapWords"
+            android:maxLength="24"
+            android:maxLines="1"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:textColor="@color/fg"
+            android:textColorHint="@color/muted"
+            android:textSize="16sp"
+            android:visibility="gone" />
             <Button
                 android:id="@+id/retry" style="@style/Btn.Primary"
                 android:layout_width="match_parent"
