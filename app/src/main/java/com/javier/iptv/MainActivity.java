@@ -728,7 +728,7 @@ public class MainActivity extends Activity {
         browser.setVisibility(View.VISIBLE);
         refresh();
         groupList.requestFocus();
-        groupList.setSelection(groups.indexOf(group));
+        groupList.setSelection(opened || channelList.getVisibility() == View.VISIBLE ? groups.indexOf(group) : 0);
     }
 
     private void refresh() {

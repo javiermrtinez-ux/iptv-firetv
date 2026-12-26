@@ -524,7 +524,12 @@ def look(name, other, usual):
 def mini_off():
     """Al volver de pantalla completa el canal sigue en pequeño, y Atrás lo quita sin salir de la lista."""
     find("En directo", 60)
-    assert viewing(), "el canal no sigue en pequeño al volver"
+    end = time.time() + 20
+    while not viewing() and time.time() < end:  # con imagen en marcha, leer la pantalla falla a veces
+        time.sleep(2)
+    if not viewing():
+        shot("error")
+        raise SystemExit("el canal no sigue en pequeño al volver")
     back()
     find("Deportes Uno HD")
     assert not viewing(), "Atrás no ha quitado el canal en pequeño"
@@ -544,7 +549,7 @@ def crash(name):
     find("Deportes Uno HD", 60)
 
 
-def folder(name="Todos los canales"):
+def open_folder(name="Todos los canales"):
     """En el móvil los canales van en carpetas: se abre una, y la app la recuerda para la próxima vez."""
     find(name, 90)
     shot("0-carpetas")
@@ -560,7 +565,7 @@ def smoke(folder_):
     api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
     find("DEPORTES", 90)  # las carpetas van agrupadas por tipo, con su rótulo
     find(r"5 canales.*")
-    folder()
+    open_folder()
     find("Deportes Uno HD", 90)
     find(r"hasta \d{1,2}:\d{2}", 90)  # debajo del canal, lo que echa ahora
     shot("1-canales")
@@ -974,7 +979,7 @@ def main():
     api("/api/admin/list/alerts", {"id": lists["Lista casa"], "when": "1440,10:00,180,15", "follow": "Fútbol · Equipos/Arsenal"}, token)
     back()
     tap("Ver TV")
-    folder()
+    open_folder()
     find("Deportes Uno HD")
     # La estrella de cada fila lo pone en favoritos; mantener pulsado sigue valiendo
     tap("☆")
