@@ -393,9 +393,9 @@ public class MainActivity extends Activity {
                 if (visible) Update.offer(this);
                 if (store.matchesTime() == 0 && !loading && !everything.isEmpty()) Alerts.refresh(this); // avisos nuevos en la lista
                 if (device != null) apply(device);
-                if (!everything.isEmpty() && !starred.equals(store.starred())) showStars(); // puestas en otro aparato
                 // Sin servidor se sigue con la última lista recibida
                 else if (store.url().isEmpty()) showSetup("Sin conexión con el servidor", message);
+                if (!everything.isEmpty() && !starred.equals(store.starred())) showStars(); // puestas en otro aparato
                 if (visible) handler.postDelayed(poll, everything.isEmpty() ? 10000 : 30000);
             });
         }).start();
