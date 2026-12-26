@@ -5,11 +5,13 @@ import android.content.SharedPreferences;
 import com.sun.jna.NativeLibrary;
 import java.awt.Canvas;
 import java.awt.Color;
+import java.awt.Frame;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory;
 import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery;
@@ -28,6 +30,17 @@ final class Player {
     /** Lo que guarda antes de enseñar, para aguantar los tirones de la red. */
     private static final int CACHE = 2000;
     private static final int MAX_RETRIES = 5;
+    private static final String TUNING = "Optimizando el rendimiento…";
+
+    /** Una forma de reproducir: lo que se le pide a VLC al arrancar y en cada canal. */
+    record Mode(String[] start, String[] media) {}
+
+    /** Por orden: con la tarjeta gráfica, con el procesador, y con el procesador y la salida de vídeo más sencilla. */
+    static final Mode[] MODES = {
+        new Mode(new String[0], new String[0]),
+        new Mode(new String[0], new String[] {":avcodec-hw=none"}),
+        new Mode(new String[] {File.separatorChar == '\\' ? "--vout=directdraw" : "--vout=xcb_x11"}, new String[] {":avcodec-hw=none"}),
+    };
 
     static final class Track {
         final int id;
@@ -57,14 +70,19 @@ final class Player {
         return t;
     });
     private final Timer reconnect = new Timer(2000, e -> connect()), stable = new Timer(10000, e -> retries()),
-            watch = new Timer(2000, e -> watchPicture());
+            watch = new Timer(2000, e -> watchPicture()), notice = new Timer(8000, e -> endNotice());
     private List<Channel> list = new ArrayList<>();
     private int index = -1, retries, freezes;
     /** Cada conexión lleva su número: lo que VLC cuente de una anterior no vale. */
     private int turn;
     private volatile int live;
     private volatile boolean video;
-    private boolean started, moved;
+    private boolean started, moved, tuning;
+    private final Tuning modes;
+    /** El modo que fue bien en este equipo. */
+    private int saved;
+    /** Con qué se arrancó VLC: si el modo pide otra cosa, se arranca de nuevo. Solo en el hilo de VLC. */
+    private String[] startedWith;
     private long frames, lastFrame, lastFreeze;
     private MediaPlayerFactory factory;
     private volatile EmbeddedMediaPlayer vlc;
@@ -77,6 +95,10 @@ final class Player {
         screen.setBackground(Color.BLACK);
         reconnect.setRepeats(false);
         stable.setRepeats(false);
+        notice.setRepeats(false);
+        saved = prefs.getInt("modo", 0);
+        modes = new Tuning(MODES.length, saved);
+        saved = modes.mode;
     }
 
     Channel channel() { return index < 0 ? null : list.get(index); }
@@ -100,6 +122,7 @@ final class Player {
     void toggle() {
         if (index < 0) return;
         if (paused || failed) {
+            if (failed) modes.again(list.get(index).url);
             tune();
             return;
         }
@@ -120,6 +143,7 @@ final class Player {
         reconnect.stop();
         watch.stop();
         stable.stop();
+        notice.stop();
         work.execute(() -> {
             live = 0;
             if (vlc != null) vlc.controls().stop();
@@ -168,8 +192,10 @@ final class Player {
 
     private void tune() {
         retries = freezes = 0;
-        paused = failed = false;
+        paused = failed = tuning = false;
+        modes.channel(list.get(index).url);
         stable.stop();
+        notice.stop();
         message = "Conectando…";
         changed.run();
         connect();
@@ -180,23 +206,27 @@ final class Player {
         if (index < 0) return;
         int now = ++turn;
         String url = list.get(index).url;
+        Mode mode = MODES[modes.mode];
+        modes.connect(System.currentTimeMillis());
         started = moved = false;
         frames = 0;
         lastFrame = System.currentTimeMillis();
         work.execute(() -> {
             try {
-                open();
                 live = 0;
-                vlc.controls().stop();
+                if (vlc != null) vlc.controls().stop();
+                open(mode.start);
                 video = false;
                 live = now;
-                vlc.media().play(url, ":network-caching=" + CACHE, ":http-reconnect");
+                List<String> options = new ArrayList<>(List.of(":network-caching=" + CACHE, ":http-reconnect"));
+                options.addAll(List.of(mode.media));
+                vlc.media().play(url, options.toArray(new String[0]));
             } catch (RuntimeException | LinkageError e) {
                 Main.log("VLC no arranca", e);
                 Ui.later(() -> {
                     if (now != turn) return;
                     failed = true;
-                    message = "El reproductor VLC no arranca en este equipo";
+                    message = "El reproductor no arranca en este equipo";
                     changed.run();
                 });
             }
@@ -205,16 +235,23 @@ final class Player {
     }
 
     /** La primera vez, en el hilo de VLC: cargarlo tarda y no debe congelar la ventana. */
-    private void open() {
-        if (vlc != null) return;
+    private void open(String[] start) {
+        if (vlc != null && startedWith == start) return;
+        if (vlc != null) {
+            vlc.release();
+            factory.release();
+            vlc = null;
+        }
         File own = Main.vlcFolder();
         if (own != null) {
             NativeLibrary.addSearchPath("libvlccore", own.getPath());
             NativeLibrary.addSearchPath("libvlc", own.getPath());
         }
         // Las emisiones de IPTV traen a menudo el reloj mal y paquetes descolocados: sin fiarse de ellos va más suave
-        factory = new MediaPlayerFactory((NativeDiscovery) null, "--no-ts-trust-pcr", "--no-ts-cc-check", "--audio-time-stretch",
-                "--no-video-title-show", "--no-snapshot-preview", "--stats", "--quiet");
+        List<String> options = new ArrayList<>(List.of("--no-ts-trust-pcr", "--no-ts-cc-check", "--audio-time-stretch",
+                "--no-video-title-show", "--no-snapshot-preview", "--stats", "--quiet"));
+        options.addAll(List.of(start));
+        factory = new MediaPlayerFactory((NativeDiscovery) null, options);
         factory.application().setUserAgent(Store.USER_AGENT, Store.USER_AGENT);
         EmbeddedMediaPlayer p = factory.mediaPlayers().newEmbeddedMediaPlayer();
         p.videoSurface().set(factory.videoSurfaces().newVideoSurface(screen));
@@ -234,7 +271,7 @@ final class Player {
             public void buffering(MediaPlayer m, float full) {
                 tell(() -> {
                     if (paused) return;
-                    String say = full >= 100 ? "" : started ? "Cargando…" : "Conectando…";
+                    String say = tuning ? TUNING : full >= 100 ? notice.isRunning() ? message : "" : started ? "Cargando…" : "Conectando…";
                     if (full >= 100) started = true;
                     if (!say.equals(message)) {
                         message = say;
@@ -257,11 +294,13 @@ final class Player {
 
             @Override public void error(MediaPlayer m) { tell(() -> retry("el canal no responde")); }
         });
+        startedWith = start;
         vlc = p;
     }
 
     private void retry(String reason) {
         stable.stop();
+        tuning = false;
         if (paused) return;
         if (retries++ < MAX_RETRIES) {
             message = "Reconectando…";
@@ -285,14 +324,74 @@ final class Player {
             keepTracks();
             MediaStatistics s = vlc.media().info() == null ? null : vlc.media().info().statistics();
             boolean on = vlc.status().isPlaying() && video;
-            long painted = s == null ? 0 : s.picturesDisplayed();
+            boolean picture = vlc.media().info() != null && !vlc.media().info().videoTracks().isEmpty();
+            long painted = s == null ? 0 : s.picturesDisplayed(), lost = s == null ? 0 : s.picturesLost(), read = s == null ? 0 : s.demuxBytesRead();
             Ui.later(() -> {
-                if (from == turn && index >= 0 && !paused) still(on, painted);
+                if (from != turn || index < 0 || paused || failed) return;
+                if (!judge(painted, lost, read, picture)) still(on, painted, read);
             });
         });
     }
 
-    private void still(boolean on, long painted) {
+    /** true si se ha cambiado de modo o ya no hay nada más que hacer con esta conexión. */
+    private boolean judge(long painted, long lost, long read, boolean picture) {
+        if (tuning && painted > 0) {
+            tuning = false;
+            message = "";
+            changed.run();
+        }
+        boolean visible = screen.isShowing() && (SwingUtilities.getWindowAncestor(screen) instanceof Frame f && (f.getExtendedState() & Frame.ICONIFIED) == 0);
+        switch (modes.sample(System.currentTimeMillis(), read, painted, lost, picture && started, visible)) {
+            case GOOD -> {
+                if (saved != modes.mode) prefs.edit().putInt("modo", saved = modes.mode).apply();
+                return false;
+            }
+            case BAD -> {
+                return otherMode(painted > 0);
+            }
+            default -> {
+                return false;
+            }
+        }
+    }
+
+    /** Prueba el siguiente modo. Si ya se han probado todos, lo dice y se queda en el que mejor fue en este equipo. */
+    private boolean otherMode(boolean seen) {
+        boolean before = modes.mode != saved;
+        if (modes.next(list.get(index).url)) {
+            tuning = true;
+            message = TUNING;
+            changed.run();
+            connect();
+            return true;
+        }
+        modes.mode = saved;
+        tuning = false;
+        if (seen) {
+            message = "Este canal no va fluido en este equipo";
+            notice.restart();
+            if (before) connect();
+        } else {
+            failed = true;
+            watch.stop();
+            turn++;
+            message = "No se puede reproducir (este equipo no puede con el vídeo)";
+            work.execute(() -> {
+                live = 0;
+                if (vlc != null) vlc.controls().stop();
+            });
+        }
+        changed.run();
+        return true;
+    }
+
+    private void endNotice() {
+        if (index < 0 || paused || failed || tuning) return;
+        message = "";
+        changed.run();
+    }
+
+    private void still(boolean on, long painted, long read) {
         long now = System.currentTimeMillis();
         boolean still = painted == frames;
         frames = painted;
@@ -304,6 +403,10 @@ final class Player {
         if (now - lastFrame < 4000) return;
         if (now - lastFreeze > 60000) freezes = 0;
         lastFreeze = lastFrame = now;
+        if (modes.froze(read)) {
+            otherMode(true);
+            return;
+        }
         if (freezes++ >= 3) return;
         message = "Recuperando la imagen…";
         changed.run();

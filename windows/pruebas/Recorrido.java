@@ -194,6 +194,36 @@ public final class Recorrido {
         click(row(0, 200));
         plays("Deportes Uno HD");
 
+        // El reproductor falla en este equipo: se pasa solo al siguiente modo, se dice y se recuerda
+        decisions();
+        Player.Mode good = Player.MODES[0], broken = new Player.Mode(good.start(), new String[] {":codec=none"});
+        Player.MODES[0] = broken;
+        click(row(3, 200));
+        until("optimizando", 40, () -> text("Estado del canal").equals("Optimizando el rendimiento…"));
+        shot("20-optimizando");
+        plays("Fútbol 24h");
+        until("se recuerda el modo", 60, () -> prefs().getInt("modo", 0) == 1);
+        click(row(4, 200));
+        plays("Ajeno Sport 3");
+
+        // Ningún modo puede: se dice y no se sigue probando
+        Player.Mode soft = Player.MODES[1], third = Player.MODES[2];
+        Player.MODES[1] = broken;
+        Player.MODES[2] = new Player.Mode(third.start(), broken.media());
+        click(row(5, 200));
+        until("ningún modo puede", 90, () -> text("Estado del canal").startsWith("No se puede reproducir (este equipo"));
+        until("sin conexión tras rendirse", 10, () -> get("/viendo").equals("0"));
+        shot("21-ningun-modo");
+        Player.MODES[1] = soft;
+        Player.MODES[2] = new Player.Mode(third.start(), third.media());
+        // El tercero, con otra salida de vídeo: se arranca VLC de nuevo en la misma ventana
+        Player.MODES[1] = broken;
+        click(row(6, 200));
+        until("el tercer modo", 40, () -> text("Estado del canal").equals("Optimizando el rendimiento…"));
+        plays("Canal Dos");
+        Player.MODES[0] = good;
+        Player.MODES[1] = soft;
+
         // El administrador cambia la lista por una del tamaño de la de verdad
         get("/grande");
         until("la lista grande", 90, () -> list().channels.size() == 8151);
@@ -203,13 +233,13 @@ public final class Recorrido {
         SwingUtilities.invokeAndWait(() -> {});
         System.out.println("Lista grande: saltar al final " + (System.nanoTime() - began) / 1000000 + " ms");
         moving("con la lista grande");
-        shot("20-lista-grande");
+        shot("22-lista-grande");
 
         // Bloqueado: se corta y no queda nada
         get("/bloquear");
         until("el bloqueo", 60, () -> text("Aviso").equals("Equipo bloqueado"));
         until("sin conexión", 10, () -> get("/viendo").equals("0"));
-        shot("21-bloqueado");
+        shot("23-bloqueado");
 
         System.out.println("RECORRIDO BIEN");
         Window w = SwingUtilities.getWindowAncestor(list());
@@ -217,6 +247,33 @@ public final class Recorrido {
     }
 
     // Comprobaciones
+
+    private static android.content.SharedPreferences prefs() {
+        return Pictures.context.getSharedPreferences("iptv", android.content.Context.MODE_PRIVATE);
+    }
+
+    /** Lo que cuesta provocar de verdad: imágenes perdidas, parones y fallos que no son del equipo. */
+    private static void decisions() {
+        Tuning t = new Tuning(3, 0);
+        t.channel("a");
+        t.connect(0);
+        need(t.sample(60000, 0, 0, 0, true, true) == Tuning.Verdict.NOTHING, "sin datos no se culpa al equipo");
+        need(t.sample(60000, 9, 0, 0, false, true) == Tuning.Verdict.NOTHING, "una radio no cuenta como fallo");
+        t.connect(0);
+        t.sample(2000, 10, 50, 0, true, true);
+        need(t.sample(32000, 99, 850, 100, true, true) == Tuning.Verdict.GOOD, "perder un 11 % se aguanta");
+        t.sample(34000, 100, 900, 100, true, true);
+        need(t.sample(64000, 200, 1500, 250, true, true) == Tuning.Verdict.BAD, "perder un 20 % no");
+        t.connect(0);
+        t.sample(2000, 10, 50, 0, true, true);
+        t.sample(30000, 99, 60, 500, true, false);
+        need(t.sample(34000, 100, 160, 505, true, true) == Tuning.Verdict.NOTHING, "minimizada no cuenta");
+        need(!t.froze(100), "un parón sin datos es de la red");
+        need(!t.froze(200) && t.froze(300), "al segundo parón con datos se cambia");
+        need(t.next("a") && t.mode == 1 && t.next("a") && t.mode == 2 && !t.next("a"), "prueba cada modo una vez");
+        t.channel("a");
+        need(!t.froze(400) && !t.froze(500), "no vuelve a empezar con ese canal");
+    }
 
     /** El canal está puesto, sin avisos, y en la pantalla se ve una imagen que se mueve. */
     private static void plays(String name) throws Exception {
