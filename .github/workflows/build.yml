@@ -43,16 +43,21 @@ jobs:
         run: |
           python3 -m pip install --quiet --break-system-packages pillow
           python3 herramientas/logos.py
-      - run: gradle assembleDebug --no-daemon
+      - run: gradle assembleRelease --no-daemon
       - name: Comprobar que la APK lleva esa firma
         run: |
           want="$(keytool -exportcert -keystore "$MI_IPTV_FIRMA" -storepass mi-iptv -alias mi-iptv | sha256sum | cut -d' ' -f1)"
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee /tmp/firma
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee /tmp/firma
           grep -q "$want" /tmp/firma
+      - name: Comprobar que no es una compilación de depuración
+        run: |
+          if "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt" dump badging app/build/outputs/apk/release/app-release.apk | grep -q application-debuggable; then
+            echo "La APK es depurable: no se publica"; exit 1
+          fi
       - name: Publicar
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk iptv.apk
+          cp app/build/outputs/apk/release/app-release.apk iptv.apk
           printf '{"code": %s, "name": "0.3.%s", "sha256": "%s"}\n' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$(sha256sum iptv.apk | cut -d' ' -f1)" >version.json
           gh release create "v0.3.${{ github.run_number }}" iptv.apk version.json --target "$GITHUB_SHA" --latest --notes "Compilación automática"

@@ -38,6 +38,10 @@ android {
             keyPassword 'mi-iptv'
         }
     }
+    // La que se publica es la de entrega, con la misma firma: la de depuración deja a cualquiera con un cable leer los
+    // datos de la app y pegarle un depurador, y es de las cosas que hacen desconfiar a Play Protect
+    buildTypes { release { signingConfig signingConfigs.debug } }
+    lint { checkReleaseBuilds false }
     // El motor arranca OpenVPN como un programa, y para eso sus bibliotecas tienen que estar en disco
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
