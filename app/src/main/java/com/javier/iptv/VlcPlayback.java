@@ -13,6 +13,7 @@ import org.videolan.libvlc.LibVLC;
 import org.videolan.libvlc.Media;
 import org.videolan.libvlc.MediaPlayer;
 import org.videolan.libvlc.interfaces.IMedia;
+import org.videolan.libvlc.interfaces.IVLCVout;
 import org.videolan.libvlc.util.HWDecoderUtil;
 import org.videolan.libvlc.util.VLCVideoLayout;
 
@@ -77,15 +78,26 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
     public void move(ViewGroup to, Listener l) {
         listener = l;
         boolean waiting = wait.getVisibility() == View.VISIBLE;
-        // VLC solo pinta en la pantalla nueva si la imagen se apaga y se enciende otra vez; el sonido no se corta
-        int picture = player.getVideoTrack();
+        // VLC solo pinta en la pantalla nueva si la imagen se apaga y se enciende otra vez, y encenderla antes de que
+        // la pantalla nueva esté lista la deja en negro: se espera a que lo esté. El sonido no se corta
+        final int picture = player.getVideoTrack();
         player.setVideoTrack(-1);
         player.detachViews();
         into.removeView(view);
         into.removeView(wait);
         into = to;
+        if (picture >= 0) player.getVLCVout().addCallback(new IVLCVout.Callback() {
+            @Override
+            public void onSurfacesCreated(IVLCVout vout) {
+                vout.removeCallback(this);
+                player.setVideoTrack(picture);
+            }
+
+            @Override
+            public void onSurfacesDestroyed(IVLCVout vout) {
+            }
+        });
         place(waiting);
-        if (picture >= 0) player.setVideoTrack(picture);
     }
 
     @Override

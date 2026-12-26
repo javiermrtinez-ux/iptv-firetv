@@ -462,6 +462,8 @@ def tech(name, player="normal"):
         adb("shell", "input tap 900 300")  # en el móvil, un toque: la primera tecla solo saca la pantalla del modo táctil
     seen = find(text).get("text")
     print("DATOS", KIND, name, "|", " | ".join(seen.split("\n")), flush=True)
+    if "sin imagen" in seen:  # pasa si el reproductor heredado del canal en pequeño no llega a pintar en la pantalla nueva
+        sys.exit("El canal se oye pero no se ve: " + seen.split("\n")[0])
     shot(name)
 
 
