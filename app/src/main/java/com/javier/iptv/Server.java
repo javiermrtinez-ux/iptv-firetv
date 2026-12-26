@@ -216,7 +216,7 @@ final class Server {
         }
     }
 
-    private static String read(InputStream in) throws IOException {
+    static String read(InputStream in) throws IOException {
         if (in == null) return "";
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] b = new byte[8192];

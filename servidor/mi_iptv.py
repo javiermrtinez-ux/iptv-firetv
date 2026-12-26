@@ -257,6 +257,14 @@ class App:
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
+    def calendar(self, season, league):
+        """Calendario que deja apk.py. Es público: lo piden todas las apps y no lleva nada de nadie."""
+        try:
+            with open(os.path.join(self.web, "calendario", season, league + ".json"), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            raise Failure(404, "No existe")
+
     # Administrador
 
     def password_record(self):
@@ -492,6 +500,9 @@ def handler(app):
                 return {"ok": True}
             if method == "GET" and path == "/api/me":
                 return app.me(self.token(), self.headers.get("X-Device", ""))
+            calendar = re.fullmatch(r"/api/calendario/([0-9]{4}-[0-9]{2})/([a-z0-9.]{1,20})\.json", path)
+            if method == "GET" and calendar:
+                return app.calendar(*calendar.groups())
             if method == "GET" and path == "/api/vpn":
                 return app.vpn(self.token())
             if method == "POST" and path == "/api/alerts":

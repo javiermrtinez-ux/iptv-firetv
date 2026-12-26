@@ -20,6 +20,8 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -198,6 +200,8 @@ public class MainActivity extends Activity {
                 options.add("Buscar versión nueva");
                 actions.add(() -> Update.check(this));
             }
+            options.add("Licencias");
+            actions.add(this::licences);
             new AlertDialog.Builder(this).setTitle("Versión " + Update.installedName(this))
                     .setItems(options.toArray(new String[0]), (d, n) -> actions.get(n).run()).show();
         });
@@ -910,6 +914,20 @@ public class MainActivity extends Activity {
     }
 
     /** Claro u oscuro. La pantalla se vuelve a pintar con los colores nuevos. */
+    /** Licencias de lo que lleva dentro la app, primero la del motor de la VPN. */
+    private void licences() {
+        String[] names = {"OpenVPN", "GPL-2", "VLC", "Geist", "MaterialIcons", "Phosphor"};
+        new AlertDialog.Builder(this).setTitle("Licencias").setItems(names, (d, n) -> {
+            String text;
+            try (InputStream in = getAssets().open(names[n] + ".txt")) {
+                text = Server.read(in);
+            } catch (IOException e) {
+                text = "No se ha podido abrir";
+            }
+            new AlertDialog.Builder(this).setTitle(names[n]).setMessage(text).setPositiveButton("Cerrar", null).show();
+        }).show();
+    }
+
     private void chooseLook() {
         String[] names = {Ui.tv(this) ? "Automático (oscuro)" : "Automático (como el móvil)", "Claro", "Oscuro"};
         new AlertDialog.Builder(this).setTitle("Aspecto")

@@ -519,6 +519,11 @@ def look(name, other, usual):
     tap(usual)
     find("Deportes Uno HD")
     assert light() == before, "el aspecto no ha vuelto"
+    tap("Más")
+    tap("Licencias")
+    tap("OpenVPN")
+    find("(?s).*puede pedir el código fuente.*")  # la licencia del motor de la VPN obliga a decirlo
+    back()
 
 
 def mini_off():

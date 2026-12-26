@@ -43,6 +43,10 @@ jobs:
         run: |
           python3 -m pip install --quiet --break-system-packages pillow
           python3 herramientas/logos.py
+      # Con el repositorio privado, solo se baja identificándose
+      - name: Traer el motor de la VPN
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release download motor-vpn-0.7.69 -p openvpn.aar -D app/libs
       - run: gradle assembleRelease --no-daemon
       - name: Comprobar que la APK lleva esa firma
         run: |

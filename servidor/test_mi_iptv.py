@@ -324,6 +324,40 @@ class ServiceTest(unittest.TestCase):
             self.assertEqual(exe, f.read())
         self.assertEqual(7, self.call("/api/me", token=tv)[1]["app"]["code"])
 
+    def test_calendar(self):
+        files = {"/c?ref=main": json.dumps([{"name": n, "type": t} for n, t in (
+                     ("2024-25", "dir"), ("2025-26", "dir"), ("2026-27", "dir"), ("actualizar.py", "file"))]).encode(),
+                 "/c/2025-26/uefa.cl.json?ref=main": b'{"matches": [1]}',
+                 "/c/2026-27/uefa.cl.json?ref=main": b'{"matches": [2]}'}
+
+        class GitHub(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_response(200 if self.path in files else 404)
+                self.end_headers()
+                self.wfile.write(files.get(self.path, b""))
+
+        hub = ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
+        threading.Thread(target=hub.serve_forever, daemon=True).start()
+        self.addCleanup(hub.server_close)
+        self.addCleanup(hub.shutdown)
+        api = "http://127.0.0.1:%d/c" % hub.server_port
+        folder = os.path.join(self.tmp.name, "calendario")
+        os.mkdir(folder)
+        url = "/api/calendario/2026-27/uefa.cl.json"
+        self.assertEqual(404, self.call(url)[0])
+        self.assertTrue(apk.calendar(folder, "", api))
+        self.assertEqual((200, {"matches": [2]}), self.call(url)[:2])
+        self.assertEqual(404, self.call("/api/calendario/2024-25/uefa.cl.json")[0])
+        self.assertEqual(404, self.call("/api/calendario/../version.json")[0])
+        self.assertFalse(apk.calendar(folder, "", api))
+        # Uno roto no pisa al bueno
+        files["/c/2026-27/uefa.cl.json?ref=main"] = b'{"matches": []}'
+        self.assertRaises(ValueError, apk.calendar, folder, "", api, 0)
+        self.assertEqual({"matches": [2]}, self.call(url)[1])
+
     def test_same_device_after_reinstall(self):
         admin, a, b = self.admin(), "a" * 64, "b" * 64
         register = lambda hw: self.call("/api/register", {"name": "Tele", "device": hw})[1]["token"]
