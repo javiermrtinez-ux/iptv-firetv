@@ -51,7 +51,7 @@ final class MainWindow {
 
     private final Context context;
     private final Store store;
-    private final JFrame frame = new JFrame("Mi IPTV");
+    private final JFrame frame = new JFrame("Lemonade");
     private final Player player;
     private final SidePanel side;
     private final Overlay overlay;
@@ -368,7 +368,7 @@ final class MainWindow {
                 if (list == null || list.isEmpty()) {
                     if (everything.isEmpty()) refresh();
                     else JOptionPane.showMessageDialog(frame, "No se pudo actualizar la lista: " + message + ".\nSigues con la que tenías.",
-                            "Mi IPTV", JOptionPane.WARNING_MESSAGE);
+                            "Lemonade", JOptionPane.WARNING_MESSAGE);
                     return;
                 }
                 showChannels(list);
@@ -513,7 +513,7 @@ final class MainWindow {
         overlay.controls.update(fav);
         if (c != last) {
             last = c;
-            frame.setTitle(c == null ? "Mi IPTV" : c.name + " · Mi IPTV");
+            frame.setTitle(c == null ? "Lemonade" : c.name + " · Lemonade");
             overlay.guide(new Programme[2]);
             showProgramme();
             channels.reveal();

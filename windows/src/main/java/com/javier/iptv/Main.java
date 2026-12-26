@@ -27,7 +27,7 @@ public final class Main {
 
     public static void main(String[] args) throws Exception {
         String local = System.getenv("LOCALAPPDATA");
-        folder = new File(System.getProperty("datos", local != null ? local + "\\Mi IPTV" : System.getProperty("user.home") + "/.mi-iptv"));
+        folder = new File(System.getProperty("datos", local != null ? local + "\\Lemonade" : System.getProperty("user.home") + "/.lemonade"));
         folder.mkdirs();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> log("Fallo en " + t.getName(), e));
         lock = FileChannel.open(new File(folder, "abierta").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).tryLock();
@@ -39,7 +39,7 @@ public final class Main {
             JPopupMenu.setDefaultLightWeightPopupEnabled(false);
             ToolTipManager.sharedInstance().setLightWeightPopupEnabled(false);
             if (lock == null) {
-                JOptionPane.showMessageDialog(null, "Mi IPTV ya está abierta. Búscala en la barra de tareas.", "Mi IPTV", JOptionPane.INFORMATION_MESSAGE);
+                JOptionPane.showMessageDialog(null, "Lemonade ya está abierta. Búscala en la barra de tareas.", "Lemonade", JOptionPane.INFORMATION_MESSAGE);
                 System.exit(0);
             }
             new MainWindow(context).open();

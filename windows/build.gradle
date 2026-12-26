@@ -1,4 +1,4 @@
-// Mi IPTV para Windows. Usa tal cual la lógica de la app de Android: lo que se arregle allí vale también aquí.
+// Lemonade para Windows. Usa tal cual la lógica de la app de Android: lo que se arregle allí vale también aquí.
 plugins { id 'java' }
 
 repositories { mavenCentral() }
@@ -34,7 +34,7 @@ processResources {
 def compilacion = project.findProperty('compilacion') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '0'
 version = "0.1.$compilacion"
 jar {
-    archiveFileName = 'mi-iptv.jar'
+    archiveFileName = 'lemonade.jar'
     manifest { attributes 'Main-Class': 'com.javier.iptv.Main', 'Implementation-Version': project.version }
 }
 

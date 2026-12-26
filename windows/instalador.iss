@@ -1,10 +1,10 @@
-; Instalador de Mi IPTV para Windows (Inno Setup). Se instala solo para el usuario, sin pedir permisos de administrador.
+; Instalador de Lemonade para Windows (Inno Setup). Se instala solo para el usuario, sin pedir permisos de administrador.
 [Setup]
 AppId={{6C1B7A52-3A0E-4B0B-9C57-2F6D0B7E4A11}
-AppName=Mi IPTV
+AppName=Lemonade
 AppVersion={#Version}
-AppPublisher=Mi IPTV
-DefaultDirName={localappdata}\Programs\Mi IPTV
+AppPublisher=Lemonade
+DefaultDirName={localappdata}\Programs\Lemonade
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -12,9 +12,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=build
-OutputBaseFilename=Mi-IPTV-Windows
+OutputBaseFilename=Lemonade-Windows
 SetupIconFile=build\icono.ico
-UninstallDisplayIcon={app}\Mi IPTV.exe
+UninstallDisplayIcon={app}\Lemonade.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -35,15 +35,15 @@ Type: filesandordirs; Name: "{app}\runtime"
 Type: filesandordirs; Name: "{app}\vlc"
 
 [Files]
-Source: "build\imagen\Mi IPTV\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "build\imagen\Lemonade\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{userprograms}\Mi IPTV"; Filename: "{app}\Mi IPTV.exe"
-Name: "{userdesktop}\Mi IPTV"; Filename: "{app}\Mi IPTV.exe"; Tasks: escritorio
+Name: "{userprograms}\Lemonade"; Filename: "{app}\Lemonade.exe"
+Name: "{userdesktop}\Lemonade"; Filename: "{app}\Lemonade.exe"; Tasks: escritorio
 
 [Run]
-Filename: "{app}\Mi IPTV.exe"; Description: "Abrir Mi IPTV"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Lemonade.exe"; Description: "Abrir Lemonade"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; Al desinstalar no queda nada de la lista, que lleva usuario y contraseña
-Type: filesandordirs; Name: "{localappdata}\Mi IPTV"
+Type: filesandordirs; Name: "{localappdata}\Lemonade"
