@@ -42,7 +42,7 @@ jobs:
           python -m pip install --quiet pillow cryptography
           python -c "from PIL import Image; Image.open('../app/src/main/res/drawable-nodpi/icon.png').convert('RGBA').save('build/icono.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])"
           version="0.1.$GITHUB_RUN_NUMBER"
-          jpackage --type app-image --name "Lemonade" --app-version "$version" --vendor "Lemonade" --description "Lemonade" --icon build/icono.ico \
+          jpackage --type app-image --name "Lemonade" --app-version "$version" --vendor "Lemonade" --description "Lemonade" --copyright "Lemonade" --icon build/icono.ico \
             --input build/programa --main-jar lemonade.jar --main-class com.javier.iptv.Main --dest build/imagen \
             --add-modules java.desktop,java.sql,java.naming,java.net.http,java.instrument,jdk.crypto.ec,jdk.crypto.mscapi,jdk.unsupported,jdk.localedata,jdk.charsets \
             --jlink-options "--strip-debug --no-header-files --no-man-pages --include-locales=es,en" \
@@ -79,6 +79,22 @@ jobs:
           if ($p.ExitCode -ne 0) { Get-Content build\instalar.log -Tail 40; exit 1 }
           Get-ChildItem "$env:LOCALAPPDATA\Programs\Lemonade"
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+      - name: Pasarle el antivirus de Windows al instalador y a lo instalado
+        shell: pwsh
+        run: |
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $mp) { Write-Output 'Esta máquina no tiene Defender'; exit 1 }
+          & $mp -SignatureUpdate | Out-Host
+          Get-MpComputerStatus | Format-List AMEngineVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          foreach ($what in "$PWD\build\Lemonade-Windows.exe", "$env:LOCALAPPDATA\Programs\Lemonade") {
+            & $mp -Scan -ScanType 3 -File $what -DisableRemediation | Out-Host
+            if ($LASTEXITCODE -ne 0) { Write-Output "Defender: código $LASTEXITCODE en $what"; exit 1 }
+          }
+          (Get-Item build\Lemonade-Windows.exe).VersionInfo | Format-List CompanyName, FileDescription, ProductName, FileVersion
+          (Get-Item "$env:LOCALAPPDATA\Programs\Lemonade\Lemonade.exe").VersionInfo | Format-List CompanyName, FileDescription, ProductName, FileVersion
+          # Quién firma lo que va dentro
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Lemonade" -Recurse -Include *.exe, *.dll, *.msi | Get-AuthenticodeSignature | Group-Object Status | Format-Table Name, Count
+          exit 0
       - name: Recorrer el programa instalado
         shell: pwsh
         run: |

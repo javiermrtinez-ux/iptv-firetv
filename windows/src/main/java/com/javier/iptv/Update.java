@@ -180,16 +180,12 @@ final class Update {
         return exe;
     }
 
-    /** El que instala no puede ser este programa, que se cierra: un encargo aparte espera, instala y lo vuelve a abrir. */
+    /** El instalador espera a que este programa se cierre, instala y lo vuelve a abrir (ver instalador.iss). */
     private void install(Version v, File exe) throws IOException {
-        String self = System.getProperty("jpackage.app-path");
-        if (self == null) throw new Store.UserError("Esta copia no está instalada");
-        File script = new File(folder, "instalar.cmd");
-        Files.writeString(script.toPath(), "@echo off\r\nchcp 65001 >nul\r\nping -n 4 127.0.0.1 >nul\r\n"
-                + "start \"\" /wait \"" + exe.getPath() + "\" /SILENT /SUPPRESSMSGBOXES /NORESTART /LOG=\"" + new File(folder.getParentFile(), "instalador.log").getPath() + "\"\r\n"
-                + "start \"\" \"" + self + "\"\r\n");
+        if (System.getProperty("jpackage.app-path") == null) throw new Store.UserError("Esta copia no está instalada");
         store.setUpdatingTo(v.code);
-        new ProcessBuilder("cmd", "/c", script.getPath()).directory(folder.getParentFile())
+        new ProcessBuilder(exe.getPath(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/actualiza=1",
+                "/LOG=" + new File(folder.getParentFile(), "instalador.log").getPath()).directory(folder.getParentFile())
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     }
 }
