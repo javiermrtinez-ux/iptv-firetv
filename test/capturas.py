@@ -664,7 +664,9 @@ def measure(list_id, token):
     adb("shell", "am force-stop com.javier.iptv")
     opened = adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity").decode()
     began = time.time()
-    find(r"%d canales.*" % BIG, 120)
+    if find(r"%d canales.*|Ver TV" % BIG, 120).get("text") == "Ver TV":  # en el móvil del administrador, su pantalla de inicio
+        tap("Ver TV")
+        find(r"%d canales.*" % BIG, 120)
     print("CARGA", KIND, "abrir la app:", " ".join(re.findall(r"(?:TotalTime|WaitTime): \d+", opened)),
           "| canales a la vista a los %.1f s (la prueba mira una vez por segundo)" % (time.time() - began), flush=True)
     shot("carga-lista-grande")
