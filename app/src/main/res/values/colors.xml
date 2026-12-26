@@ -28,4 +28,8 @@
         <item name="android:navigationBarColor">@color/bg</item>
     </style>
     <style name="BaseDialog" parent="android:Theme.Material.Light.Dialog.Alert" />
+    <!-- El icono de las carpetas: lima sobre negro, igual en claro y en oscuro -->
+    <color name="lime">#C3EE3D</color>
+    <color name="icon_bg">#151515</color>
+    <color name="icon_line">#151515</color>
 </resources>

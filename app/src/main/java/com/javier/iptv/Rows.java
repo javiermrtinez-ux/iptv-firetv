@@ -23,8 +23,8 @@ final class Rows<T> extends BaseAdapter {
         /** En las filas de canales, la dirección de su logo, o vacío si no tiene: el recuadro es más ancho. */
         String image;
         int icon;
-        /** El color del recuadro del icono, que entonces va en blanco; 0 para el recuadro gris de siempre. */
-        int iconBack;
+        /** El icono de una carpeta: lima sobre negro en vez de gris. */
+        boolean lime;
         int badgeText = R.color.muted, badgeBack = R.color.hover;
         boolean active, child, header;
         /** Un rótulo entre filas ("DEPORTES"): no se pulsa. */
@@ -93,14 +93,13 @@ final class Rows<T> extends BaseAdapter {
         bar.setVisibility(r.progress >= 0 ? View.VISIBLE : View.GONE);
         bar.setProgress(Math.max(0, r.progress));
         image(v, R.id.logo, r.logo, r.icon);
-        if (r.image == null && r.logo == null) { // el icono de un rótulo va más pequeño
+        if (r.image == null && r.logo == null) {
             ImageView logo = v.findViewById(R.id.logo);
-            int size = Ui.dp(context, r.label ? 22 : 36), edge = Ui.dp(context, r.label ? 4 : r.iconBack != 0 ? 7 : 4);
-            logo.getLayoutParams().width = logo.getLayoutParams().height = size;
+            int edge = Ui.dp(context, r.lime ? 7 : 4);
             logo.setPadding(edge, edge, edge, edge);
-            if (r.iconBack != 0) {
-                logo.getBackground().mutate().setTint(r.iconBack);
-                logo.setImageTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+            if (r.lime) {
+                logo.setBackgroundResource(R.drawable.tile_lime);
+                logo.setImageTintList(android.content.res.ColorStateList.valueOf(context.getResources().getColor(R.color.lime)));
             }
         }
         image(v, R.id.logo2, r.logo2, 0);
@@ -128,7 +127,7 @@ final class Rows<T> extends BaseAdapter {
         v.setMinimumHeight((int) ((r.label ? 32 : 56) * dp));
         TextView title = v.findViewById(R.id.title);
         if (title.getTag() == null) title.setTag(title.getTypeface());
-        title.setTypeface(r.header ? badge.getTypeface() : (android.graphics.Typeface) title.getTag());
+        title.setTypeface(r.header || r.label ? badge.getTypeface() : (android.graphics.Typeface) title.getTag());
         title.setTextSize(r.label ? 12 : 16);
         title.setTextColor(context.getResources().getColor(r.label ? R.color.muted : R.color.fg));
         return v;

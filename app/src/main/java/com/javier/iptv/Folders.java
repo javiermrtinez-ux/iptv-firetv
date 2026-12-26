@@ -66,8 +66,7 @@ public final class Folders {
         {SPORT, "ppv,evento*,event*"}, // lo último: en "DISNEY+ PPV" manda lo otro
     };
 
-    /** El color y el icono de cada tipo, en el orden de KINDS. Los iconos son los de res/drawable que empiezan por cat_. */
-    public static final int[] COLORS = {0xFF1F9D55, 0xFF2F6FED, 0xFF7A4FE0, 0xFFD6455D, 0xFFD9730D, 0xFF0F8F9C, 0xFFC2419B, 0xFFB58105, 0xFF6B7280};
+    /** El icono de cada tipo, en el orden de KINDS: los de res/drawable que empiezan por cat_. */
     public static final String[] ICONS =
             {"soccer_ball", "television_simple", "film_slate", "newspaper", "baby", "palette", "music_notes", "church", "folder"};
     /** Las carpetas de un tema tienen su propio icono: tipo, icono y palabras, como en WORDS. */

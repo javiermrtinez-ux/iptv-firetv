@@ -112,13 +112,13 @@ public class MainActivity extends Activity {
             if (name.startsWith(KIND)) { // un rótulo: "DEPORTES"
                 r.title = name.substring(1).toUpperCase(Locale.ROOT);
                 r.label = true;
-                icon(folders, name, r);
                 if (!name.equals(TOP)) starBadge(r, name.substring(1));
                 return;
             }
             r.title = label(name);
             r.active = name.equals(group) && (opened || groupList.getVisibility() == View.VISIBLE && channelList.getVisibility() == View.VISIBLE);
-            icon(folders, name, r);
+            r.icon = icon(folders, name);
+            r.lime = true;
             int n = name.equals(FAV) ? favoritesShown() : name.equals(ALL) ? all.size() : folders.size(name);
             Integer live = lives.get(name);
             if (!name.equals(FAV) && !name.equals(ALL)) starBadge(r, name);
@@ -483,12 +483,10 @@ public class MainActivity extends Activity {
 
     static String label(String name) { return name.equals(FAV) ? "Favoritos" : Folders.label(name); }
 
-    /** El icono de una carpeta o del rótulo de un tipo, en blanco sobre el color del tipo. */
-    static void icon(Folders folders, String name, Rows.Row r) {
-        int kind = name.startsWith(KIND) ? java.util.Arrays.asList(Folders.KINDS).indexOf(name.substring(1)) : folders.kindOf(name);
-        boolean star = name.equals(FAV) || name.equals(TOP);
-        r.icon = star ? R.drawable.cat_star : ICONS.get(name.equals(ALL) ? "folder" : name.startsWith(KIND) ? Folders.ICONS[kind] : Folders.icon(name, kind));
-        r.iconBack = Folders.COLORS[star ? Folders.FAITH : name.equals(ALL) ? Folders.OTHER : kind];
+    /** El icono de una carpeta, en el lima del limón. */
+    static int icon(Folders folders, String name) {
+        if (name.equals(FAV)) return R.drawable.cat_star;
+        return ICONS.get(name.equals(ALL) ? "folder" : Folders.icon(name, folders.kindOf(name)));
     }
 
     private static final java.util.Map<String, Integer> ICONS = new java.util.HashMap<>();
