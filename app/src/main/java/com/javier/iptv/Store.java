@@ -140,6 +140,18 @@ final class Store {
 
     void setFavorites(Set<String> f) { prefs.edit().putStringSet("fav", new HashSet<>(f)).apply(); }
 
+    /** Las carpetas y los tipos de carpeta (de Folders.KINDS) que salen arriba en este aparato. */
+    Set<String> starred() { return new HashSet<>(prefs.getStringSet("starred", new HashSet<String>())); }
+
+    /** La marca o la desmarca. Devuelve si queda marcada. */
+    boolean star(String folder) {
+        Set<String> all = starred();
+        boolean on = all.add(folder);
+        if (!on) all.remove(folder);
+        prefs.edit().putStringSet("starred", all).apply();
+        return on;
+    }
+
     static final String[] PLAYERS = {"normal", "VLC", "VLC por software"};
 
     /**

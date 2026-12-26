@@ -574,6 +574,31 @@ def country():
     find(r"16 canales.*")
 
 
+def stars(name):
+    """La estrella pone arriba un tipo de carpeta o una carpeta; con el mando, manteniendo pulsado."""
+    order = lambda: [n.get("text") for n in nodes() if n.get("text") in ("DESTACADAS", "DEPORTES", "TELE", "CINE Y SERIES", "NOTICIAS", "INFANTIL")]
+    if KIND == "movil":
+        back()
+    for hold, option, first in (("Generales", "☆ Poner arriba todo Tele", ["TELE", "DEPORTES"]),
+                                ("Cine", "☆ Poner arriba la carpeta Cine", ["DESTACADAS", "TELE"]),
+                                ("Cine", "★ Quitar de arriba la carpeta Cine", ["TELE", "DEPORTES"]),
+                                ("Generales", "★ Quitar de arriba todo Tele", ["DEPORTES", "TELE"])):
+        tap(hold, hold=True)
+        find(re.escape(option))
+        if option.startswith("☆ Poner arriba la carpeta"):
+            shot(name + "-opciones")
+        tap(re.escape(option))
+        time.sleep(1)
+        if first[0] == "DESTACADAS":
+            shot(name)
+        assert order()[:2] == first, "%s: %s" % (option, order())
+    if KIND == "movil":
+        tap("☆")  # la primera estrella es la del rótulo de deportes
+        find("★")
+        tap("★")
+        open_folder()
+
+
 def restart():
     adb("shell", "am force-stop com.javier.iptv")
     adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
@@ -936,6 +961,7 @@ def main():
         mini_off()
         crash("4d-fallo")
         start("7-al-abrir")
+        stars("8-estrellas")
         measure(lists["lists"][0]["id"], token)
         update(folder)
         return
@@ -1084,6 +1110,7 @@ def main():
     mini_off()
     crash("15d-fallo")
     start("19-al-abrir")
+    stars("20-estrellas")
     measure(lists["Lista casa"], token)
     update(folder)
 

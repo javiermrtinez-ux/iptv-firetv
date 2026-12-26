@@ -22,7 +22,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,7 +61,7 @@ public class MainActivity extends Activity {
     private boolean guideBusy, guideAgain;
     private List<Channel> all = new ArrayList<>(); // los del país elegido
     private List<Channel> shown = new ArrayList<>();
-    private Set<String> favorites;
+    private Set<String> favorites, starred;
     private String group = ALL, shownCountry = "";
     private boolean loading, syncing, visible;
     /** Por qué no hay canales, para decirlo donde iría el número, y si hay que volver a pedir la lista al acabar el intento en marcha. */
@@ -87,6 +86,7 @@ public class MainActivity extends Activity {
         setContentView(R.layout.main);
         store = new Store(this);
         favorites = store.favorites();
+        starred = store.starred();
         setup = findViewById(R.id.setup);
         browser = findViewById(R.id.browser);
         progress = findViewById(R.id.progress);
@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
                 r.title = name.substring(1).toUpperCase(Locale.ROOT);
                 r.label = true;
                 r.icon = kindIcon(name.substring(1));
+                if (!name.equals(TOP)) starBadge(r, name.substring(1));
                 return;
             }
             r.title = label(name);
@@ -117,6 +118,7 @@ public class MainActivity extends Activity {
             r.icon = icon(folders, name);
             int n = name.equals(FAV) ? favoritesShown() : name.equals(ALL) ? all.size() : folders.size(name);
             Integer live = lives.get(name);
+            if (!name.equals(FAV) && !name.equals(ALL)) starBadge(r, name);
             r.detail = (n == 1 ? "1 canal" : n + " canales") + (live == null ? "" : " · " + live + " en directo");
         });
         channelRows = new Rows<>(this, (c, r) -> {
@@ -199,6 +201,7 @@ public class MainActivity extends Activity {
             chooseGroup(groups.get(i));
             channelList.requestFocus();
         });
+        groupList.setOnItemLongClickListener((p, v, i, id) -> starMenu(groups.get(i)));
         // Un toque pone el canal en pequeño sin salir de la lista; otro en el mismo, a pantalla completa
         channelList.setOnItemClickListener((p, v, i, id) -> {
             if (mini.shows(shown.get(i))) {
@@ -430,6 +433,8 @@ public class MainActivity extends Activity {
     }
 
     private static final String KIND = "\u0001";
+    /** El rótulo de las carpetas con estrella. */
+    private static final String TOP = KIND + "Destacadas";
 
     static String label(String name) { return name.equals(FAV) ? "Favoritos" : Folders.label(name); }
 
@@ -448,7 +453,64 @@ public class MainActivity extends Activity {
     private static final int[] KIND_ICONS = {R.drawable.sport_soccer, R.drawable.ic_tv, R.drawable.ic_film, R.drawable.ic_news,
             R.drawable.ic_kids, R.drawable.ic_docs, R.drawable.ic_music, R.drawable.ic_faith, R.drawable.ic_folder};
 
-    private static int kindIcon(String kind) { return KIND_ICONS[java.util.Arrays.asList(Folders.KINDS).indexOf(kind)]; }
+    private static int kindIcon(String kind) {
+        int i = java.util.Arrays.asList(Folders.KINDS).indexOf(kind);
+        return i < 0 ? R.drawable.ic_star : KIND_ICONS[i];
+    }
+
+    private void starBadge(Rows.Row r, String folder) {
+        boolean on = starred.contains(folder);
+        r.badge = on ? "★" : "☆";
+        if (on) {
+            r.badgeText = R.color.warn;
+            r.badgeBack = R.color.warn_bg;
+        }
+        r.badgeClick = () -> star(folder);
+    }
+
+    /** La carpeta o el tipo entero pasa a salir arriba, o deja de hacerlo, sin mover la lista de donde está. */
+    private void star(String folder) {
+        boolean on = store.star(folder);
+        starred = store.starred();
+        int first = groupList.getFirstVisiblePosition();
+        View top = groupList.getChildAt(0);
+        int offset = top == null ? 0 : top.getTop() - groupList.getPaddingTop();
+        showGroups(names());
+        groupList.setSelectionFromTop(first, offset);
+        toast(label(folder) + (on ? " sale ahora arriba" : " vuelve a su sitio"));
+    }
+
+    /** Con el mando no se llega a la estrella: manteniendo pulsado OK, o con el botón de menú, se elige qué poner arriba. */
+    private boolean starMenu(String folder) {
+        if (folder.startsWith(KIND) || folder.equals(FAV) || folder.equals(ALL)) return false;
+        String kind = Folders.KINDS[folders.kindOf(folder)];
+        String[] both = {folder, kind}, options = {"la carpeta " + label(folder), "todo " + kind};
+        for (int i = 0; i < both.length; i++) options[i] = (starred.contains(both[i]) ? "★ Quitar de arriba " : "☆ Poner arriba ") + options[i];
+        new AlertDialog.Builder(this).setTitle(label(folder)).setItems(options, (d, i) -> star(both[i])).show();
+        return true;
+    }
+
+    /** El listado: favoritos, todos, las carpetas con estrella y el resto por tipos, primero los tipos con estrella. */
+    private List<String> names() {
+        List<String> names = new ArrayList<>();
+        names.add(FAV);
+        names.add(ALL);
+        for (String g : folders.names()) {
+            if (!starred.contains(g)) continue;
+            if (names.size() == 2) names.add(TOP);
+            names.add(g);
+        }
+        for (boolean first : new boolean[] {true, false}) {
+            int before = -1;
+            for (String g : folders.names()) { // con un rótulo delante de cada tipo de carpeta
+                int kind = folders.kindOf(g);
+                if (starred.contains(g) || starred.contains(Folders.KINDS[kind]) != first) continue;
+                if (kind != before) names.add(KIND + Folders.KINDS[before = kind]);
+                names.add(g);
+            }
+        }
+        return names;
+    }
 
     private int favoritesShown() {
         int n = 0;
@@ -732,18 +794,11 @@ public class MainActivity extends Activity {
         shownCountry = country;
         countryButton.setText(country);
         folders = new Folders(all, !country.equals(Store.ALL_COUNTRIES));
-        Set<String> names = new LinkedHashSet<>();
-        names.add(FAV);
-        names.add(ALL);
-        int before = -1;
-        for (String g : folders.names()) { // con un rótulo delante de cada tipo de carpeta
-            if (folders.kindOf(g) != before) names.add(KIND + Folders.KINDS[before = folders.kindOf(g)]);
-            names.add(g);
-        }
+        List<String> names = names();
         if (beginning && !list.isEmpty()) {
             // Al abrir la app, lo elegido en este aparato; sin elegir nada, o si ya no está en la lista, la primera carpeta
             beginning = false;
-            group = start != null && names.contains(start[1]) ? start[1] : folders.names().get(0);
+            group = start != null && names.contains(start[1]) ? start[1] : names.get(3); // tras favoritos, todos y el primer rótulo
             opened = true;
             if (start != null && !start[2].isEmpty()) {
                 for (Channel c : all) if (startChannel == null && c.key().equals(start[2])) startChannel = c;
@@ -834,6 +889,8 @@ public class MainActivity extends Activity {
             favorite(shown.get(i));
             return true;
         }
+        int g = groupList == null ? -1 : groupList.getSelectedItemPosition();
+        if (code == android.view.KeyEvent.KEYCODE_MENU && g >= 0 && g < groups.size() && groupList.hasFocus() && starMenu(groups.get(g))) return true;
         return super.onKeyDown(code, e);
     }
 

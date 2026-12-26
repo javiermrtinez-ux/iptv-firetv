@@ -118,9 +118,9 @@ final class Rows<T> extends BaseAdapter {
         badge.setOnClickListener(r.badgeClick == null ? null : b -> r.badgeClick.run());
         badge.setClickable(r.badgeClick != null);
         badge.setFocusable(false);
-        badge.setTextSize(r.badgeClick != null ? 20 : 12);
+        badge.setTextSize(r.badgeClick != null ? r.label ? 16 : 20 : 12);
         badge.setMinWidth(r.badgeClick != null ? (int) (44 * dp) : 0);
-        badge.setMinHeight(r.badgeClick != null ? (int) (40 * dp) : 0);
+        badge.setMinHeight(r.badgeClick != null ? (int) ((r.label ? 32 : 40) * dp) : 0);
         badge.setGravity(android.view.Gravity.CENTER);
         v.setPadding((int) ((r.child ? 34 : 12) * dp), (int) ((r.label ? 14 : 9) * dp), v.getPaddingRight(), (int) ((r.label ? 5 : 9) * dp));
         v.setMinimumHeight((int) ((r.label ? 32 : 56) * dp));
