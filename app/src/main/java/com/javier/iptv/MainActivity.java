@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         channelList = findViewById(R.id.channels);
         folderBack = findViewById(R.id.folderBack);
         folderBack.setOnClickListener(v -> closeFolder());
-        beginning = state == null || !begun;
+        beginning = state == null || !begun || state.getBoolean("beginning"); // Android puede rehacer la pantalla antes de que llegue la lista
         begun = true;
         if (!beginning) {
             opened = state.getBoolean("opened");
@@ -982,6 +982,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putBoolean("beginning", beginning);
         state.putBoolean("opened", opened);
         state.putString("group", group);
     }
