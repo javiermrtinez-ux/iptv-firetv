@@ -75,6 +75,15 @@ class ServiceTest(unittest.TestCase):
         status, out = self.call("/api/me", token=tv)
         self.assertEqual((401, "unknown_device"), (status, out["code"]))
 
+    def test_odd_names(self):
+        self.assertEqual(200, self.call("/api/register", raw=b'{"name": "Tele \\ud800\\u202e\\u0007 sal\\u00f3n"}')[0])
+        self.assertEqual(400, self.call("/api/register", raw=b'{"name": "\\ud800\\u200b"}')[0])
+        status, s = self.call("/api/admin/state", token=self.admin())
+        self.assertEqual((200, ["Tele salón"]), (status, [d["name"] for d in s["devices"]]))
+        # Uno guardado por una versión anterior tampoco deja al administrador sin entrar
+        next(iter(self.app.data["devices"].values()))["name"] = "\ud800"
+        self.assertEqual(200, self.call("/api/admin/state", token=self.admin())[0])
+
     def test_assign_many(self):
         a, b, c, admin = self.device("a"), self.device("b"), self.device("c"), self.admin()
         lists = {x["name"]: x["id"] for n in ("uno", "dos")

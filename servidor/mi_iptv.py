@@ -10,6 +10,7 @@ import secrets
 import sys
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from cryptography.fernet import Fernet
@@ -81,10 +82,13 @@ class Limiter:
 
 
 def text(body, key, limit):
+    """Un nombre de una línea. Lo puede escribir un desconocido: sin caracteres de control, invisibles ni a medias."""
     value = body.get(key)
-    if not isinstance(value, str) or not value.strip() or len(value) > limit:
-        raise Failure(400, "Falta un dato o es demasiado largo: " + key)
-    return " ".join(value.split())
+    if isinstance(value, str) and len(value) <= limit:
+        value = "".join(c for c in " ".join(value.split()) if unicodedata.category(c)[0] != "C")
+        if value.strip():
+            return " ".join(value.split())
+    raise Failure(400, "Falta un dato o es demasiado largo: " + key)
 
 
 def alerts(chosen, own=None):
@@ -527,7 +531,7 @@ def handler(app):
             except Exception as e:  # solo el tipo: el mensaje podría llevar datos
                 print("Error interno:", type(e).__name__, file=sys.stderr, flush=True)
                 status, out = 500, {"error": "Error del servidor", "code": ""}
-            data = json.dumps(out, ensure_ascii=False).encode()
+            data = json.dumps(out).encode()  # en ASCII: ningún texto guardado puede romper la respuesta
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
