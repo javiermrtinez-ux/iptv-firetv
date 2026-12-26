@@ -11,7 +11,7 @@ if (!motor.exists() || sum(motor) != motorSum) {
 }
 android {
     namespace 'com.javier.iptv'
-    compileSdk 34
+    compileSdk 36
     defaultConfig {
         applicationId 'com.javier.iptv'
         minSdk 22
