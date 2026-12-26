@@ -574,8 +574,18 @@ def country():
     find(r"16 canales.*")
 
 
-def stars(name):
-    """La estrella pone arriba un tipo de carpeta o una carpeta; con el mando, manteniendo pulsado."""
+def stars(name, chosen, token):
+    """La estrella pone arriba un tipo de carpeta o una carpeta; con el mando, manteniendo pulsado. Vale para toda la lista."""
+    other = api("/api/register", {"name": "Otro de la lista"})["token"]
+    other_id = next(d["id"] for d in api("/api/admin/state", None, token)["devices"] if d["name"] == "Otro de la lista")
+    api("/api/admin/device", {"id": other_id, "status": "approved", "list": chosen}, token)
+
+    def until(what, ready):
+        end = time.time() + 60  # la app pregunta al servidor cada 30 s
+        while not ready():
+            assert time.time() < end, what
+            time.sleep(1)
+
     order = lambda: [n.get("text") for n in nodes() if n.get("text") in ("DESTACADAS", "DEPORTES", "TELE", "CINE Y SERIES", "NOTICIAS", "INFANTIL")]
     if KIND == "movil":
         back()
@@ -592,6 +602,14 @@ def stars(name):
         if first[0] == "DESTACADAS":
             shot(name)
         assert order()[:2] == first, "%s: %s" % (option, order())
+        if option == "☆ Poner arriba todo Tele":
+            until("La estrella no llega a los demás", lambda: api("/api/me", None, other)["stars"] == "Tele")
+    until("Quitar la estrella no llega a los demás", lambda: api("/api/me", None, other)["stars"] == "")
+    api("/api/stars", {"on": "Noticias"}, other)
+    until("La estrella de otro aparato no llega", lambda: order()[:1] == ["NOTICIAS"])
+    api("/api/stars", {"off": "Noticias"}, other)
+    until("La estrella que quita otro aparato no se va", lambda: order()[:1] == ["DEPORTES"])
+    api("/api/admin/device/delete", {"id": other_id}, token)
     if KIND == "movil":
         tap("☆")  # la primera estrella es la del rótulo de deportes
         find("★")
@@ -993,7 +1011,7 @@ def main():
         mini_off()
         crash("4d-fallo")
         start("7-al-abrir")
-        stars("8-estrellas")
+        stars("8-estrellas", lists["lists"][0]["id"], token)
         measure(lists["lists"][0]["id"], token)
         update(folder)
         return
@@ -1142,7 +1160,7 @@ def main():
     mini_off()
     crash("15d-fallo")
     start("19-al-abrir")
-    stars("20-estrellas")
+    stars("20-estrellas", lists["Lista casa"], token)
     measure(lists["Lista casa"], token)
     update(folder)
 
