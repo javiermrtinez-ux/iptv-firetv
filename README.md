@@ -9,7 +9,7 @@ Reproductor de listas M3U para Fire TV con Fire OS y móviles Android. No incluy
   La de España se guarda en el dispositivo una vez al día; la de otro país solo se descarga cuando se elige ese país en la guía.
   "Todos los canales" enseña qué echan, con filtros, búsqueda y campana; "Lo que sigo", los partidos de tus equipos y torneos
   y, debajo, las jornadas que la guía todavía no trae, sacadas del calendario abierto [football.json](https://github.com/openfootball/football.json).
-  La Champions, que ahí no está, sale de `calendario/`, que se actualiza a mano con cada ronda desde la web de la UEFA.
+  La Champions, que ahí no está, sale de `calendario/`, que se pone al día sola cada mañana desde [football-data.org](https://www.football-data.org/) (`calendario/actualizar.py`, con la clave gratuita guardada en el secreto `FOOTBALL_DATA_KEY`).
   Si un canal de la guía no se reconoce en la lista, se elige a mano en el partido y se recuerda.
 - **Avisos:** el administrador elige para cada lista cuándo avisar y de qué equipos, en Administración, Listas, Avisos, y puede poner otros
   a un solo dispositivo. Cada móvil puede cambiar cuándo le avisan, en Guía, Lo que sigo, Avisos. En la tele, la campana avisa en pantalla con la app abierta.
