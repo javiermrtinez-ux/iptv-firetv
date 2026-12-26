@@ -419,6 +419,11 @@ public class MainActivity extends Activity {
     }
 
     private void showGroups(java.util.Collection<String> names) {
+        // La lista se vuelve a recibir a menudo con los mismos grupos: sus botones no se hacen otra vez
+        if (new ArrayList<>(names).equals(groups) && chips.getChildCount() == groups.size()) {
+            groupRows.notifyDataSetChanged();
+            return;
+        }
         groups = new ArrayList<>(names);
         groupRows.set(groups);
         chips.removeAllViews();
@@ -640,10 +645,9 @@ public class MainActivity extends Activity {
         String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         shown = new ArrayList<>();
         for (Channel c : all) {
-            boolean fav = favorites.contains(c.key());
             // Al buscar se mira en todos los grupos
             boolean match = !q.isEmpty() ? c.name.toLowerCase(Locale.ROOT).contains(q)
-                    : group.equals(ALL) || (group.equals(FAV) ? fav : c.group.equals(group));
+                    : group.equals(ALL) || (group.equals(FAV) ? favorites.contains(c.key()) : c.group.equals(group));
             if (match) shown.add(c);
         }
         channelRows.set(shown);

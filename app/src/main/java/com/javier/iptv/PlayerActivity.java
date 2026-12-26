@@ -39,7 +39,17 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     /** Para los datos técnicos: tropiezos desde que se puso el canal. */
     private int waits, reconnections, stalls;
     /** Para los datos técnicos: cuándo se pidió el canal, lo que tardó en arrancar y el procesador gastado hasta entonces. */
-    private long opened, startup = -1, cpu;
+    private long opened, startup = -1, cpu, base;
+    /** Mira diez veces por segundo si ya se ha pintado la primera imagen del canal, para saber lo que tarda en arrancar. */
+    private final Runnable first = new Runnable() {
+        @Override
+        public void run() {
+            long now = SystemClock.elapsedRealtime();
+            if (player == null || now - opened > 60000) return;
+            if (player.frames() > base) startup = now - opened;
+            else handler.postDelayed(this, 100);
+        }
+    };
     /** Hay un canal en pantalla: los trabajos pesados de fondo esperan, que en un Fire TV se notan en la imagen. */
     static volatile boolean showing;
     /** El último canal que se ha visto aquí: al volver a la lista sigue en pequeño. */
@@ -226,6 +236,9 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         startup = -1;
         cpu = android.os.Process.getElapsedCpuTime();
         player.open(Store.playing.get(index).url);
+        base = player.frames();
+        handler.removeCallbacks(first);
+        handler.postDelayed(first, 100);
         frames = player.frames(); // desde aquí se cuenta si la imagen avanza
         handler.removeCallbacks(watch);
         handler.postDelayed(watch, 4000);
@@ -359,7 +372,6 @@ public class PlayerActivity extends Activity implements Playback.Listener {
 
     @Override
     public void onReady() {
-        if (startup < 0) startup = SystemClock.elapsedRealtime() - opened;
         if (!paused) showInfo(Store.playing.get(index).name, true);
     }
 
