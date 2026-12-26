@@ -7,15 +7,15 @@
    "round": "Jornada 1",
    "date": "2026-09-08",
    "time": "18:45",
-   "team1": "Club Brugge KV",
-   "team2": "Aston Villa FC"
+   "team1": "AEK Athens",
+   "team2": "LASK"
   },
   {
    "round": "Jornada 1",
    "date": "2026-09-08",
    "time": "18:45",
-   "team1": "PAE AEK",
-   "team2": "LASK Linz"
+   "team1": "Club Brugge",
+   "team2": "Aston Villa FC"
   },
   {
    "round": "Jornada 1",
@@ -35,7 +35,7 @@
    "round": "Jornada 1",
    "date": "2026-09-08",
    "time": "21:00",
-   "team1": "Lille OSC",
+   "team1": "Lille",
    "team2": "Real Betis"
   },
   {
@@ -50,14 +50,14 @@
    "date": "2026-09-09",
    "time": "18:45",
    "team1": "FC Barcelona",
-   "team2": "Feyenoord Rotterdam"
+   "team2": "Feyenoord"
   },
   {
    "round": "Jornada 1",
    "date": "2026-09-09",
    "time": "18:45",
    "team1": "VfB Stuttgart",
-   "team2": "Viking FK"
+   "team2": "Viking"
   },
   {
    "round": "Jornada 1",
@@ -71,7 +71,7 @@
    "date": "2026-09-09",
    "time": "21:00",
    "team1": "Paris Saint-Germain",
-   "team2": "ŠK Slovan Bratislava"
+   "team2": "Slovan Bratislava"
   },
   {
    "round": "Jornada 1",
@@ -85,13 +85,13 @@
    "date": "2026-09-09",
    "time": "21:00",
    "team1": "Sporting CP",
-   "team2": "Galatasaray SK"
+   "team2": "Galatasaray"
   },
   {
    "round": "Jornada 1",
    "date": "2026-09-10",
    "time": "18:45",
-   "team1": "Fenerbahçe SK",
+   "team1": "Fenerbahçe",
    "team2": "AS Roma"
   },
   {
@@ -99,7 +99,7 @@
    "date": "2026-09-10",
    "time": "18:45",
    "team1": "PSV",
-   "team2": "FK Shakhtar Donetsk"
+   "team2": "Shakhtar Donetsk"
   },
   {
    "round": "Jornada 1",
@@ -120,35 +120,35 @@
    "date": "2026-09-10",
    "time": "21:00",
    "team1": "Manchester United FC",
-   "team2": "Sabah FK"
+   "team2": "Sabah"
   },
   {
    "round": "Jornada 1",
    "date": "2026-09-10",
    "time": "21:00",
-   "team1": "SK Slavia Praha",
-   "team2": "Racing Club de Lens"
+   "team1": "Slavia Praha",
+   "team2": "Lens"
   },
   {
    "round": "Jornada 2",
    "date": "2026-10-13",
    "time": "18:45",
-   "team1": "Racing Club de Lens",
+   "team1": "Lens",
    "team2": "Sporting CP"
   },
   {
    "round": "Jornada 2",
    "date": "2026-10-13",
    "time": "18:45",
-   "team1": "Sabah FK",
-   "team2": "SK Slavia Praha"
+   "team1": "Sabah",
+   "team2": "Slavia Praha"
   },
   {
    "round": "Jornada 2",
    "date": "2026-10-13",
    "time": "21:00",
    "team1": "Arsenal FC",
-   "team2": "Lille OSC"
+   "team2": "Lille"
   },
   {
    "round": "Jornada 2",
@@ -161,7 +161,7 @@
    "round": "Jornada 2",
    "date": "2026-10-13",
    "time": "21:00",
-   "team1": "Galatasaray SK",
+   "team1": "Galatasaray",
    "team2": "FC Barcelona"
   },
   {
@@ -169,7 +169,7 @@
    "date": "2026-10-13",
    "time": "21:00",
    "team1": "Inter",
-   "team2": "Club Brugge KV"
+   "team2": "Club Brugge"
   },
   {
    "round": "Jornada 2",
@@ -182,7 +182,7 @@
    "round": "Jornada 2",
    "date": "2026-10-13",
    "time": "21:00",
-   "team1": "Viking FK",
+   "team1": "Viking",
    "team2": "Bayern München"
   },
   {
@@ -196,14 +196,14 @@
    "round": "Jornada 2",
    "date": "2026-10-14",
    "time": "18:45",
-   "team1": "Feyenoord Rotterdam",
+   "team1": "Feyenoord",
    "team2": "Como 1907"
   },
   {
    "round": "Jornada 2",
    "date": "2026-10-14",
    "time": "18:45",
-   "team1": "LASK Linz",
+   "team1": "LASK",
    "team2": "Liverpool FC"
   },
   {
@@ -218,7 +218,7 @@
    "date": "2026-10-14",
    "time": "21:00",
    "team1": "Aston Villa FC",
-   "team2": "Fenerbahçe SK"
+   "team2": "Fenerbahçe"
   },
   {
    "round": "Jornada 2",
@@ -226,13 +226,6 @@
    "time": "21:00",
    "team1": "Bodø/Glimt",
    "team2": "Borussia Dortmund"
-  },
-  {
-   "round": "Jornada 2",
-   "date": "2026-10-14",
-   "time": "21:00",
-   "team1": "FK Shakhtar Donetsk",
-   "team2": "PAE AEK"
   },
   {
    "round": "Jornada 2",
@@ -252,21 +245,28 @@
    "round": "Jornada 2",
    "date": "2026-10-14",
    "time": "21:00",
-   "team1": "ŠK Slovan Bratislava",
+   "team1": "Shakhtar Donetsk",
+   "team2": "AEK Athens"
+  },
+  {
+   "round": "Jornada 2",
+   "date": "2026-10-14",
+   "time": "21:00",
+   "team1": "Slovan Bratislava",
    "team2": "VfB Stuttgart"
   },
   {
    "round": "Jornada 3",
    "date": "2026-10-20",
    "time": "18:45",
-   "team1": "Fenerbahçe SK",
-   "team2": "SK Slavia Praha"
+   "team1": "Fenerbahçe",
+   "team2": "Slavia Praha"
   },
   {
    "round": "Jornada 3",
    "date": "2026-10-20",
    "time": "18:45",
-   "team1": "Sabah FK",
+   "team1": "Sabah",
    "team2": "Borussia Dortmund"
   },
   {
@@ -274,7 +274,7 @@
    "date": "2026-10-20",
    "time": "21:00",
    "team1": "AS Roma",
-   "team2": "ŠK Slovan Bratislava"
+   "team2": "Slovan Bratislava"
   },
   {
    "round": "Jornada 3",
@@ -295,7 +295,7 @@
    "date": "2026-10-20",
    "time": "21:00",
    "team1": "Manchester City FC",
-   "team2": "PAE AEK"
+   "team2": "AEK Athens"
   },
   {
    "round": "Jornada 3",
@@ -329,15 +329,15 @@
    "round": "Jornada 3",
    "date": "2026-10-21",
    "time": "18:45",
-   "team1": "Lille OSC",
-   "team2": "Galatasaray SK"
+   "team1": "Lille",
+   "team2": "Galatasaray"
   },
   {
    "round": "Jornada 3",
    "date": "2026-10-21",
    "time": "21:00",
    "team1": "Aston Villa FC",
-   "team2": "Viking FK"
+   "team2": "Viking"
   },
   {
    "round": "Jornada 3",
@@ -350,22 +350,22 @@
    "round": "Jornada 3",
    "date": "2026-10-21",
    "time": "21:00",
-   "team1": "Club Brugge KV",
-   "team2": "Racing Club de Lens"
+   "team1": "Club Brugge",
+   "team2": "Lens"
   },
   {
    "round": "Jornada 3",
    "date": "2026-10-21",
    "time": "21:00",
    "team1": "Inter",
-   "team2": "FK Shakhtar Donetsk"
+   "team2": "Shakhtar Donetsk"
   },
   {
    "round": "Jornada 3",
    "date": "2026-10-21",
    "time": "21:00",
    "team1": "Real Betis",
-   "team2": "Feyenoord Rotterdam"
+   "team2": "Feyenoord"
   },
   {
    "round": "Jornada 3",
@@ -379,21 +379,21 @@
    "date": "2026-10-21",
    "time": "21:00",
    "team1": "Sporting CP",
-   "team2": "LASK Linz"
+   "team2": "LASK"
   },
   {
    "round": "Jornada 4",
    "date": "2026-11-03",
    "time": "18:45",
-   "team1": "FK Shakhtar Donetsk",
-   "team2": "Sporting CP"
-  },
-  {
-   "round": "Jornada 4",
-   "date": "2026-11-03",
-   "time": "18:45",
-   "team1": "Galatasaray SK",
+   "team1": "Galatasaray",
    "team2": "VfB Stuttgart"
+  },
+  {
+   "round": "Jornada 4",
+   "date": "2026-11-03",
+   "time": "18:45",
+   "team1": "Shakhtar Donetsk",
+   "team2": "Sporting CP"
   },
   {
    "round": "Jornada 4",
@@ -407,7 +407,7 @@
    "date": "2026-11-03",
    "time": "21:00",
    "team1": "Bodø/Glimt",
-   "team2": "Lille OSC"
+   "team2": "Lille"
   },
   {
    "round": "Jornada 4",
@@ -420,15 +420,15 @@
    "round": "Jornada 4",
    "date": "2026-11-03",
    "time": "21:00",
-   "team1": "Feyenoord Rotterdam",
+   "team1": "Feyenoord",
    "team2": "Inter"
   },
   {
    "round": "Jornada 4",
    "date": "2026-11-03",
    "time": "21:00",
-   "team1": "LASK Linz",
-   "team2": "ŠK Slovan Bratislava"
+   "team1": "LASK",
+   "team2": "Slovan Bratislava"
   },
   {
    "round": "Jornada 4",
@@ -448,15 +448,15 @@
    "round": "Jornada 4",
    "date": "2026-11-04",
    "time": "18:45",
-   "team1": "Fenerbahçe SK",
-   "team2": "Liverpool FC"
+   "team1": "AEK Athens",
+   "team2": "Real Madrid CF"
   },
   {
    "round": "Jornada 4",
    "date": "2026-11-04",
    "time": "18:45",
-   "team1": "PAE AEK",
-   "team2": "Real Madrid CF"
+   "team1": "Fenerbahçe",
+   "team2": "Liverpool FC"
   },
   {
    "round": "Jornada 4",
@@ -483,42 +483,42 @@
    "round": "Jornada 4",
    "date": "2026-11-04",
    "time": "21:00",
-   "team1": "PSV",
-   "team2": "Club Brugge KV"
-  },
-  {
-   "round": "Jornada 4",
-   "date": "2026-11-04",
-   "time": "21:00",
-   "team1": "Racing Club de Lens",
+   "team1": "Lens",
    "team2": "Como 1907"
   },
   {
    "round": "Jornada 4",
    "date": "2026-11-04",
    "time": "21:00",
-   "team1": "SK Slavia Praha",
+   "team1": "PSV",
+   "team2": "Club Brugge"
+  },
+  {
+   "round": "Jornada 4",
+   "date": "2026-11-04",
+   "time": "21:00",
+   "team1": "Slavia Praha",
    "team2": "Arsenal FC"
   },
   {
    "round": "Jornada 4",
    "date": "2026-11-04",
    "time": "21:00",
-   "team1": "Viking FK",
-   "team2": "Sabah FK"
+   "team1": "Viking",
+   "team2": "Sabah"
   },
   {
    "round": "Jornada 5",
    "date": "2026-11-24",
    "time": "18:45",
    "team1": "Bodø/Glimt",
-   "team2": "LASK Linz"
+   "team2": "LASK"
   },
   {
    "round": "Jornada 5",
    "date": "2026-11-24",
    "time": "18:45",
-   "team1": "Galatasaray SK",
+   "team1": "Galatasaray",
    "team2": "Aston Villa FC"
   },
   {
@@ -533,13 +533,13 @@
    "date": "2026-11-24",
    "time": "21:00",
    "team1": "Como 1907",
-   "team2": "PAE AEK"
+   "team2": "AEK Athens"
   },
   {
    "round": "Jornada 5",
    "date": "2026-11-24",
    "time": "21:00",
-   "team1": "Feyenoord Rotterdam",
+   "team1": "Feyenoord",
    "team2": "FC Porto"
   },
   {
@@ -547,7 +547,7 @@
    "date": "2026-11-24",
    "time": "21:00",
    "team1": "Leipzig",
-   "team2": "Racing Club de Lens"
+   "team2": "Lens"
   },
   {
    "round": "Jornada 5",
@@ -567,43 +567,36 @@
    "round": "Jornada 5",
    "date": "2026-11-24",
    "time": "21:00",
-   "team1": "ŠK Slovan Bratislava",
+   "team1": "Slovan Bratislava",
    "team2": "Real Betis"
   },
   {
    "round": "Jornada 5",
    "date": "2026-11-25",
    "time": "18:45",
-   "team1": "SK Slavia Praha",
-   "team2": "Villarreal CF"
+   "team1": "Sabah",
+   "team2": "FC Barcelona"
   },
   {
    "round": "Jornada 5",
    "date": "2026-11-25",
    "time": "18:45",
-   "team1": "Sabah FK",
-   "team2": "FC Barcelona"
+   "team1": "Slavia Praha",
+   "team2": "Villarreal CF"
   },
   {
    "round": "Jornada 5",
    "date": "2026-11-25",
    "time": "21:00",
    "team1": "Atlético de Madrid",
-   "team2": "Viking FK"
+   "team2": "Viking"
   },
   {
    "round": "Jornada 5",
    "date": "2026-11-25",
    "time": "21:00",
-   "team1": "Club Brugge KV",
+   "team1": "Club Brugge",
    "team2": "Liverpool FC"
-  },
-  {
-   "round": "Jornada 5",
-   "date": "2026-11-25",
-   "time": "21:00",
-   "team1": "FK Shakhtar Donetsk",
-   "team2": "Fenerbahçe SK"
   },
   {
    "round": "Jornada 5",
@@ -616,7 +609,7 @@
    "round": "Jornada 5",
    "date": "2026-11-25",
    "time": "21:00",
-   "team1": "Lille OSC",
+   "team1": "Lille",
    "team2": "Bayern München"
   },
   {
@@ -630,6 +623,13 @@
    "round": "Jornada 5",
    "date": "2026-11-25",
    "time": "21:00",
+   "team1": "Shakhtar Donetsk",
+   "team2": "Fenerbahçe"
+  },
+  {
+   "round": "Jornada 5",
+   "date": "2026-11-25",
+   "time": "21:00",
    "team1": "Sporting CP",
    "team2": "Manchester United FC"
   },
@@ -637,15 +637,22 @@
    "round": "Jornada 6",
    "date": "2026-12-08",
    "time": "18:45",
-   "team1": "Viking FK",
-   "team2": "Feyenoord Rotterdam"
+   "team1": "Viking",
+   "team2": "Feyenoord"
   },
   {
    "round": "Jornada 6",
    "date": "2026-12-08",
    "time": "18:45",
    "team1": "Villarreal CF",
-   "team2": "Sabah FK"
+   "team2": "Sabah"
+  },
+  {
+   "round": "Jornada 6",
+   "date": "2026-12-08",
+   "time": "21:00",
+   "team1": "AEK Athens",
+   "team2": "Galatasaray"
   },
   {
    "round": "Jornada 6",
@@ -666,7 +673,7 @@
    "date": "2026-12-08",
    "time": "21:00",
    "team1": "Bayern München",
-   "team2": "SK Slavia Praha"
+   "team2": "Slavia Praha"
   },
   {
    "round": "Jornada 6",
@@ -686,15 +693,8 @@
    "round": "Jornada 6",
    "date": "2026-12-08",
    "time": "21:00",
-   "team1": "PAE AEK",
-   "team2": "Galatasaray SK"
-  },
-  {
-   "round": "Jornada 6",
-   "date": "2026-12-08",
-   "time": "21:00",
    "team1": "SSC Napoli",
-   "team2": "Club Brugge KV"
+   "team2": "Club Brugge"
   },
   {
    "round": "Jornada 6",
@@ -707,8 +707,8 @@
    "round": "Jornada 6",
    "date": "2026-12-09",
    "time": "18:45",
-   "team1": "ŠK Slovan Bratislava",
-   "team2": "FK Shakhtar Donetsk"
+   "team1": "Slovan Bratislava",
+   "team2": "Shakhtar Donetsk"
   },
   {
    "round": "Jornada 6",
@@ -728,8 +728,15 @@
    "round": "Jornada 6",
    "date": "2026-12-09",
    "time": "21:00",
-   "team1": "LASK Linz",
-   "team2": "Fenerbahçe SK"
+   "team1": "LASK",
+   "team2": "Fenerbahçe"
+  },
+  {
+   "round": "Jornada 6",
+   "date": "2026-12-09",
+   "time": "21:00",
+   "team1": "Lens",
+   "team2": "Bodø/Glimt"
   },
   {
    "round": "Jornada 6",
@@ -749,15 +756,8 @@
    "round": "Jornada 6",
    "date": "2026-12-09",
    "time": "21:00",
-   "team1": "Racing Club de Lens",
-   "team2": "Bodø/Glimt"
-  },
-  {
-   "round": "Jornada 6",
-   "date": "2026-12-09",
-   "time": "21:00",
    "team1": "VfB Stuttgart",
-   "team2": "Lille OSC"
+   "team2": "Lille"
   },
   {
    "round": "Jornada 7",
@@ -770,8 +770,15 @@
    "round": "Jornada 7",
    "date": "2027-01-19",
    "time": "18:45",
-   "team1": "Galatasaray SK",
-   "team2": "Feyenoord Rotterdam"
+   "team1": "Galatasaray",
+   "team2": "Feyenoord"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-19",
+   "time": "21:00",
+   "team1": "AEK Athens",
+   "team2": "AS Roma"
   },
   {
    "round": "Jornada 7",
@@ -785,7 +792,7 @@
    "date": "2027-01-19",
    "time": "21:00",
    "team1": "FC Porto",
-   "team2": "SK Slavia Praha"
+   "team2": "Slavia Praha"
   },
   {
    "round": "Jornada 7",
@@ -798,42 +805,35 @@
    "round": "Jornada 7",
    "date": "2027-01-19",
    "time": "21:00",
-   "team1": "Lille OSC",
-   "team2": "ŠK Slovan Bratislava"
-  },
-  {
-   "round": "Jornada 7",
-   "date": "2027-01-19",
-   "time": "21:00",
-   "team1": "PAE AEK",
-   "team2": "AS Roma"
+   "team1": "Lille",
+   "team2": "Slovan Bratislava"
   },
   {
    "round": "Jornada 7",
    "date": "2027-01-19",
    "time": "21:00",
    "team1": "Real Madrid CF",
-   "team2": "LASK Linz"
+   "team2": "LASK"
   },
   {
    "round": "Jornada 7",
    "date": "2027-01-19",
    "time": "21:00",
    "team1": "VfB Stuttgart",
-   "team2": "Club Brugge KV"
+   "team2": "Club Brugge"
   },
   {
    "round": "Jornada 7",
    "date": "2027-01-20",
    "time": "18:45",
-   "team1": "Fenerbahçe SK",
+   "team1": "Fenerbahçe",
    "team2": "Villarreal CF"
   },
   {
    "round": "Jornada 7",
    "date": "2027-01-20",
    "time": "18:45",
-   "team1": "Sabah FK",
+   "team1": "Sabah",
    "team2": "SSC Napoli"
   },
   {
@@ -848,7 +848,14 @@
    "date": "2027-01-20",
    "time": "21:00",
    "team1": "Leipzig",
-   "team2": "FK Shakhtar Donetsk"
+   "team2": "Shakhtar Donetsk"
+  },
+  {
+   "round": "Jornada 7",
+   "date": "2027-01-20",
+   "time": "21:00",
+   "team1": "Lens",
+   "team2": "Manchester City FC"
   },
   {
    "round": "Jornada 7",
@@ -856,13 +863,6 @@
    "time": "21:00",
    "team1": "Manchester United FC",
    "team2": "Bayern München"
-  },
-  {
-   "round": "Jornada 7",
-   "date": "2027-01-20",
-   "time": "21:00",
-   "team1": "Racing Club de Lens",
-   "team2": "Manchester City FC"
   },
   {
    "round": "Jornada 7",
@@ -882,7 +882,7 @@
    "round": "Jornada 7",
    "date": "2027-01-20",
    "time": "21:00",
-   "team1": "Viking FK",
+   "team1": "Viking",
    "team2": "PSV"
   },
   {
@@ -890,21 +890,21 @@
    "date": "2027-01-27",
    "time": "21:00",
    "team1": "AS Roma",
-   "team2": "Lille OSC"
+   "team2": "Lille"
   },
   {
    "round": "Jornada 8",
    "date": "2027-01-27",
    "time": "21:00",
    "team1": "Arsenal FC",
-   "team2": "Sabah FK"
+   "team2": "Sabah"
   },
   {
    "round": "Jornada 8",
    "date": "2027-01-27",
    "time": "21:00",
    "team1": "Atlético de Madrid",
-   "team2": "Fenerbahçe SK"
+   "team2": "Fenerbahçe"
   },
   {
    "round": "Jornada 8",
@@ -918,13 +918,13 @@
    "date": "2027-01-27",
    "time": "21:00",
    "team1": "Borussia Dortmund",
-   "team2": "PAE AEK"
+   "team2": "AEK Athens"
   },
   {
    "round": "Jornada 8",
    "date": "2027-01-27",
    "time": "21:00",
-   "team1": "Club Brugge KV",
+   "team1": "Club Brugge",
    "team2": "Bodø/Glimt"
   },
   {
@@ -938,21 +938,14 @@
    "round": "Jornada 8",
    "date": "2027-01-27",
    "time": "21:00",
-   "team1": "FK Shakhtar Donetsk",
-   "team2": "Real Madrid CF"
-  },
-  {
-   "round": "Jornada 8",
-   "date": "2027-01-27",
-   "time": "21:00",
-   "team1": "Feyenoord Rotterdam",
+   "team1": "Feyenoord",
    "team2": "Leipzig"
   },
   {
    "round": "Jornada 8",
    "date": "2027-01-27",
    "time": "21:00",
-   "team1": "LASK Linz",
+   "team1": "LASK",
    "team2": "FC Porto"
   },
   {
@@ -960,7 +953,7 @@
    "date": "2027-01-27",
    "time": "21:00",
    "team1": "Liverpool FC",
-   "team2": "Racing Club de Lens"
+   "team2": "Lens"
   },
   {
    "round": "Jornada 8",
@@ -981,21 +974,35 @@
    "date": "2027-01-27",
    "time": "21:00",
    "team1": "Paris Saint-Germain",
-   "team2": "Galatasaray SK"
-  },
-  {
-   "round": "Jornada 8",
-   "date": "2027-01-27",
-   "time": "21:00",
-   "team1": "SK Slavia Praha",
-   "team2": "Aston Villa FC"
+   "team2": "Galatasaray"
   },
   {
    "round": "Jornada 8",
    "date": "2027-01-27",
    "time": "21:00",
    "team1": "SSC Napoli",
-   "team2": "Viking FK"
+   "team2": "Viking"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Shakhtar Donetsk",
+   "team2": "Real Madrid CF"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Slavia Praha",
+   "team2": "Aston Villa FC"
+  },
+  {
+   "round": "Jornada 8",
+   "date": "2027-01-27",
+   "time": "21:00",
+   "team1": "Slovan Bratislava",
+   "team2": "Inter"
   },
   {
    "round": "Jornada 8",
@@ -1003,13 +1010,6 @@
    "time": "21:00",
    "team1": "Villarreal CF",
    "team2": "Manchester United FC"
-  },
-  {
-   "round": "Jornada 8",
-   "date": "2027-01-27",
-   "time": "21:00",
-   "team1": "ŠK Slovan Bratislava",
-   "team2": "Inter"
   }
  ]
 }
