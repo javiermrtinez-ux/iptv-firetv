@@ -122,6 +122,10 @@ server {
         types { application/vnd.android.package-archive apk; }
         add_header Content-Disposition 'attachment; filename="iptv.apk"';
     }
+    location /windows/ {
+        root /var/www/mi-iptv;
+        default_type application/octet-stream;
+    }
     location /api/ {
         proxy_pass http://127.0.0.1:$port;
         proxy_set_header X-Real-IP \$remote_addr;
@@ -136,6 +140,18 @@ NGINX
     echo "nginx no acepta el sitio nuevo: lo he quitado. El resto de proyectos sigue igual."; exit 1
   fi
   systemctl reload nginx
+fi
+# Los servidores de antes de la versión de Windows no tienen de dónde servirla: se añade a su sitio, y si nginx no lo
+# acepta se deja como estaba
+if ! grep -q 'location /windows/' "$site"; then
+  cp -p "$site" /root/mi-iptv-nginx.antes
+  sed -i '0,/^[[:space:]]*location \/api\/ {/s||    location /windows/ {\n        root /var/www/mi-iptv;\n        default_type application/octet-stream;\n    }\n&|' "$site"
+  if grep -q 'location /windows/' "$site" && nginx -t; then
+    systemctl reload nginx
+  else
+    cat /root/mi-iptv-nginx.antes >"$site"
+    echo "No he podido añadir la descarga de Windows a nginx; el resto sigue igual y Lemonade la bajará de GitHub."
+  fi
 fi
 # Pide un certificado solo para este subdominio
 certbot --nginx --redirect --keep-until-expiring -d "$domain"
