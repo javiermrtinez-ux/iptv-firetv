@@ -131,10 +131,6 @@ server {
         root /var/www/mi-iptv;
         default_type application/octet-stream;
     }
-    location /windows/ {
-        root /var/www/mi-iptv;
-        default_type application/octet-stream;
-    }
     location /api/ {
         proxy_pass http://127.0.0.1:$port;
         proxy_set_header X-Real-IP \$remote_addr;
