@@ -16,16 +16,19 @@
         <ImageView
             android:layout_width="44dp"
             android:layout_height="44dp"
+            android:layout_gravity="center_horizontal"
             android:contentDescription="@string/app_name"
             android:src="@drawable/logo" />
         <TextView
             android:id="@+id/setupTitle"
             style="@style/Title"
-            android:layout_marginTop="18dp" />
+            android:layout_marginTop="18dp"
+            android:gravity="center_horizontal" />
         <TextView
             android:id="@+id/setupText"
             style="@style/Muted"
             android:layout_marginTop="6dp"
+            android:gravity="center_horizontal"
             android:textSize="16sp" />
         <TextView
             android:id="@+id/setupCode"
