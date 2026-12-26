@@ -70,10 +70,10 @@ final class CountryPicker {
         }
     }
 
-    /** Los de un continente que están en la lista, por orden alfabético; lo que no se sabe de dónde es, al final. */
+    /** Los de un continente que están en la lista, sin España, que ya está arriba, por orden alfabético; lo que no se sabe de dónde es, al final. */
     private List<String> countries(String continent) {
         List<String> mine = new ArrayList<>();
-        for (String c : count.keySet()) if (Texts.continent(c).equals(continent)) mine.add(c);
+        for (String c : count.keySet()) if (!c.equals(Store.HOME) && Texts.continent(c).equals(continent)) mine.add(c);
         if (mine.remove(Texts.OTHER)) mine.add(Texts.OTHER);
         return mine;
     }
@@ -92,7 +92,6 @@ final class CountryPicker {
         }
         r.title = name;
         r.detail = channels(name.equals(Store.ALL_COUNTRIES) ? total : count.get(name));
-        // España también sale en su continente: con sangría solo ahí
         r.child = !name.equals(Store.ALL_COUNTRIES) && !name.equals(Store.HOME);
         r.active = name.equals(current);
     }
