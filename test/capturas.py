@@ -637,6 +637,31 @@ def start(name):
     find("Deportes Uno HD")
 
 
+def ask_access():
+    """Quien pide acceso dice su nombre; hasta entonces el aparato no llega al servidor."""
+    if KIND != "tele":  # en la tele la casilla ya tiene el foco y el teclado sale solo
+        tap("Tu nombre")
+    write("Ana Prueba")
+    keys("66")  # la tecla de enviar del teclado
+    find("Pendiente de aprobar", 60)
+
+
+def unnamed(app):
+    """El administrador entra sin dar nombre y su aparato queda aprobado; si se elimina, hay que decir quién es."""
+    tap("Soy el administrador")
+    tap("Contraseña")
+    write(PASSWORD)
+    tap("(?i)entrar")
+    find("Ver TV", 60)
+    devices = app.state()["devices"]
+    assert [d["status"] for d in devices] == ["approved"] and devices[0]["name"].startswith("Administrador · "), devices
+    tap("Administración")
+    tap("Cerrar sesión")
+    find("Dispositivo aprobado", 60)
+    app.delete_device({"id": devices[0]["id"]})
+    find("¿Quién eres\\?", 60)
+
+
 def smoke(folder_):
     """En un Android reciente, como el de los móviles de verdad: cada pantalla se abre y un canal se ve.
 
@@ -908,7 +933,14 @@ def main():
         # La primera vez que una app se pone a pantalla completa, Android lo explica en una ventana que se queda con Atrás
         adb("shell", "settings put secure immersive_mode_confirmations confirmed")
     adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
-    find("Pendiente de aprobar", 90)
+    find("¿Quién eres\\?", 90)
+    assert not app.state()["devices"], "el aparato se ha registrado sin decir quién lo pide"
+    if KIND == "arranque":
+        unnamed(app)
+    shot({"movil": "00-quien-eres", "tele": "0-quien-eres"}.get(KIND, "0b-quien-eres"))
+    ask_access()
+    device = app.state()["devices"][0]["name"]
+    assert device.startswith("Ana Prueba · "), device
     time.sleep(1)
     if KIND == "arranque":
         print("Android", adb("shell", "getprop", "ro.build.version.release").decode().strip(), flush=True)

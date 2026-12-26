@@ -128,6 +128,11 @@ final class Store {
 
     void setDeviceToken(String t) { prefs.edit().putString("device", t).commit(); }
 
+    /** Quién pide acceso con este aparato: lo escribe una vez y se olvida al quedar registrado. */
+    String requester() { return prefs.getString("requester", ""); }
+
+    void setRequester(String name) { prefs.edit().putString("requester", name).commit(); }
+
     String adminToken() { return prefs.getString("admin", ""); }
 
     void setAdminToken(String t) { prefs.edit().putString("admin", t).apply(); }

@@ -33,7 +33,8 @@ public class MainActivity extends Activity {
 
     private Store store;
     private View setup, browser, progress;
-    private EditText search;
+    private EditText search, setupName;
+    private Button retry;
     private Button countryButton;
     private TextView status, setupTitle, setupText, setupCode;
     private ListView groupList, channelList;
@@ -93,6 +94,8 @@ public class MainActivity extends Activity {
         setupTitle = findViewById(R.id.setupTitle);
         setupText = findViewById(R.id.setupText);
         setupCode = findViewById(R.id.setupCode);
+        setupName = findViewById(R.id.setupName);
+        retry = findViewById(R.id.retry);
         search = findViewById(R.id.search);
         status = findViewById(R.id.status);
         groupList = findViewById(R.id.groups);
@@ -151,7 +154,14 @@ public class MainActivity extends Activity {
         groupList.setAdapter(groupRows);
         channelList.setAdapter(channelRows);
 
-        findViewById(R.id.retry).setOnClickListener(v -> sync());
+        retry.setOnClickListener(v -> {
+            if (setupName.getVisibility() == View.VISIBLE) request();
+            else sync();
+        });
+        setupName.setOnEditorActionListener((v, action, key) -> {
+            request();
+            return true;
+        });
         findViewById(R.id.admin).setOnClickListener(v -> openAdmin());
         countryButton = findViewById(R.id.country);
         countryButton.setOnClickListener(v -> chooseCountry());
@@ -357,9 +367,12 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             Server.Device result = null;
             String error = null;
+            boolean nameless = false;
             try {
                 result = Server.sync(store);
                 AdminJob.check(getApplicationContext());
+            } catch (Server.NameNeeded e) {
+                nameless = true;
             } catch (Store.UserError e) {
                 error = e.getMessage();
             } catch (Exception e) {
@@ -367,9 +380,15 @@ public class MainActivity extends Activity {
             }
             final Server.Device device = result;
             final String message = error;
+            final boolean ask = nameless;
             runOnUiThread(() -> {
                 syncing = false;
                 if (isDestroyed()) return;
+                if (ask) {
+                    if (store.requester().isEmpty()) askName();
+                    else sync(); // lo ha escrito mientras se preguntaba
+                    return;
+                }
                 showVpn();
                 if (visible) Update.offer(this);
                 if (store.matchesTime() == 0 && !loading && !everything.isEmpty()) Alerts.refresh(this); // avisos nuevos en la lista
@@ -379,6 +398,31 @@ public class MainActivity extends Activity {
                 if (visible) handler.postDelayed(poll, everything.isEmpty() ? 10000 : 30000);
             });
         }).start();
+    }
+
+    /** Aparato sin registrar: antes de solicitar acceso, quién lo pide. No se consulta más hasta que lo escriba. */
+    private void askName() {
+        if (setupName.getVisibility() == View.VISIBLE) return;
+        everything = new ArrayList<>();
+        Store.playing = new ArrayList<>();
+        showSetup("¿Quién eres?", "Escribe tu nombre para que el administrador sepa quién pide acceso.");
+        retry.setText("Solicitar acceso");
+        setupName.setVisibility(View.VISIBLE);
+        setupName.requestFocus();
+    }
+
+    private void request() {
+        if (setupName.getVisibility() != View.VISIBLE) return; // la tecla Intro llega dos veces: al bajar y al soltar
+        String name = setupName.getText().toString().trim().replaceAll("\\s+", " ");
+        if (name.length() < 2) {
+            toast("Escribe tu nombre");
+            return;
+        }
+        ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(setupName.getWindowToken(), 0);
+        store.setRequester(name);
+        retry.requestFocus();
+        showSetup("Conectando…", "Un momento");
+        sync();
     }
 
     private void apply(Server.Device d) {
@@ -606,13 +650,15 @@ public class MainActivity extends Activity {
     private void showSetup(String title, String text, String code) {
         setupCode.setText(code);
         setupCode.setVisibility(code.isEmpty() ? View.GONE : View.VISIBLE);
+        setupName.setVisibility(View.GONE);
+        retry.setText("Reintentar");
         setupTitle.setText(title);
         setupText.setText(text);
         if (mini.channel() != null) closeMini();
         browser.setVisibility(View.GONE);
         if (setup.getVisibility() == View.VISIBLE) return;
         setup.setVisibility(View.VISIBLE);
-        findViewById(R.id.retry).requestFocus();
+        retry.requestFocus();
     }
 
     private void load(String address, boolean useCache) {
