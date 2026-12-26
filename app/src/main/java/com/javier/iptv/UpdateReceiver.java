@@ -25,7 +25,9 @@ public class UpdateReceiver extends BroadcastReceiver {
         if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
             // Si la canceló en la ventana de Android también se dice: que no quede la duda de si se instaló
             if (Update.cancelled()) Update.close();
-            else Update.result(c, "No se ha actualizado", "Motivo: se canceló en la ventana de Android." + installed);
+            else Update.result(c, "No se ha actualizado", "Motivo: se canceló en la ventana de Android." + installed
+                    + "\n\nSi te salió el aviso «Aplicación dañina bloqueada» de Google Play Protect, pulsa Reintentar y en ese aviso "
+                    + "toca «Instalar de todas formas», no «Entendido».");
             return;
         }
         // El motivo, dicho claro: sin él no hay forma de saber qué arreglar

@@ -237,6 +237,7 @@ final class Update {
             pending = ask;
         }
         stage(CONFIRM, "Android te pregunta si quieres actualizar Mi IPTV: pulsa Actualizar (o Instalar) en su ventana. "
+                + "Si después sale un aviso de Google Play Protect, toca «Instalar de todas formas».\n\n"
                 + "Si no ves la pregunta, pulsa el botón de abajo.");
     }
 
