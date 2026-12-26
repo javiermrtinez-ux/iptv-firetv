@@ -33,9 +33,10 @@ jobs:
         run: |
           # En el Android reciente se prueba la compilación de entrega, la que se publica; las otras dos pruebas miran
           # dentro de la app con run-as, que solo deja la de depuración
-          tipo=debug; [ "${{ matrix.tipo }}" = arranque ] && tipo=release
+          tipo=debug; tarea=assembleDebug
+          if [ "${{ matrix.tipo }}" = arranque ]; then tipo=release; tarea=assembleRelease; fi
           for n in 2 1; do
-            gradle assemble$tipo --no-daemon -Pservidor=http://10.0.2.2:8787 -Pguia=http://10.0.2.2:9000/guia.xml -Pcalendario=http://10.0.2.2:9000/calendario/ -PcalendarioPropio=http://10.0.2.2:9000/calendario/ -Pabis=x86,x86_64 -Pcompilacion=$n
+            gradle $tarea --no-daemon -Pservidor=http://10.0.2.2:8787 -Pguia=http://10.0.2.2:9000/guia.xml -Pcalendario=http://10.0.2.2:9000/calendario/ -PcalendarioPropio=http://10.0.2.2:9000/calendario/ -Pabis=x86,x86_64 -Pcompilacion=$n
             cp app/build/outputs/apk/$tipo/app-$tipo.apk "/tmp/iptv-$n.apk"
           done
       - name: Arrancar Android
