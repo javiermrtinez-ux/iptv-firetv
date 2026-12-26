@@ -112,13 +112,13 @@ public class MainActivity extends Activity {
             if (name.startsWith(KIND)) { // un rótulo: "DEPORTES"
                 r.title = name.substring(1).toUpperCase(Locale.ROOT);
                 r.label = true;
-                r.icon = kindIcon(name.substring(1));
+                icon(folders, name, r);
                 if (!name.equals(TOP)) starBadge(r, name.substring(1));
                 return;
             }
             r.title = label(name);
             r.active = name.equals(group) && (opened || groupList.getVisibility() == View.VISIBLE && channelList.getVisibility() == View.VISIBLE);
-            r.icon = icon(folders, name);
+            icon(folders, name, r);
             int n = name.equals(FAV) ? favoritesShown() : name.equals(ALL) ? all.size() : folders.size(name);
             Integer live = lives.get(name);
             if (!name.equals(FAV) && !name.equals(ALL)) starBadge(r, name);
@@ -483,24 +483,41 @@ public class MainActivity extends Activity {
 
     static String label(String name) { return name.equals(FAV) ? "Favoritos" : Folders.label(name); }
 
-    static int icon(Folders folders, String name) {
-        if (name.equals(FAV)) return R.drawable.ic_star;
-        if (name.equals(ALL)) return R.drawable.ic_folder;
-        int kind = folders.kindOf(name);
-        String n = name.toLowerCase(Locale.ROOT);
-        if (kind != Folders.SPORT) return KIND_ICONS[kind];
-        return n.contains("basket") || n.contains("baloncesto") || n.contains("acb") || n.contains("nba") ? R.drawable.sport_basketball
-                : n.contains("f1") || n.contains("formula") || n.contains("moto") ? R.drawable.sport_motorsports
-                : n.contains("tenis") || n.contains("tennis") ? R.drawable.sport_tennis : R.drawable.sport_soccer;
+    /** El icono de una carpeta o del rótulo de un tipo, en blanco sobre el color del tipo. */
+    static void icon(Folders folders, String name, Rows.Row r) {
+        int kind = name.startsWith(KIND) ? java.util.Arrays.asList(Folders.KINDS).indexOf(name.substring(1)) : folders.kindOf(name);
+        boolean star = name.equals(FAV) || name.equals(TOP);
+        r.icon = star ? R.drawable.cat_star : ICONS.get(name.equals(ALL) ? "folder" : name.startsWith(KIND) ? Folders.ICONS[kind] : Folders.icon(name, kind));
+        r.iconBack = Folders.COLORS[star ? Folders.FAITH : name.equals(ALL) ? Folders.OTHER : kind];
     }
 
-    /** El de cada tipo de carpeta, en el orden de Folders.KINDS. */
-    private static final int[] KIND_ICONS = {R.drawable.sport_soccer, R.drawable.ic_tv, R.drawable.ic_film, R.drawable.ic_news,
-            R.drawable.ic_kids, R.drawable.ic_docs, R.drawable.ic_music, R.drawable.ic_faith, R.drawable.ic_folder};
-
-    private static int kindIcon(String kind) {
-        int i = java.util.Arrays.asList(Folders.KINDS).indexOf(kind);
-        return i < 0 ? R.drawable.ic_star : KIND_ICONS[i];
+    private static final java.util.Map<String, Integer> ICONS = new java.util.HashMap<>();
+    static {
+        ICONS.put("soccer_ball", R.drawable.cat_soccer_ball);
+        ICONS.put("television_simple", R.drawable.cat_television_simple);
+        ICONS.put("film_slate", R.drawable.cat_film_slate);
+        ICONS.put("newspaper", R.drawable.cat_newspaper);
+        ICONS.put("baby", R.drawable.cat_baby);
+        ICONS.put("palette", R.drawable.cat_palette);
+        ICONS.put("music_notes", R.drawable.cat_music_notes);
+        ICONS.put("church", R.drawable.cat_church);
+        ICONS.put("folder", R.drawable.cat_folder);
+        ICONS.put("trophy", R.drawable.cat_trophy);
+        ICONS.put("basketball", R.drawable.cat_basketball);
+        ICONS.put("flag_checkered", R.drawable.cat_flag_checkered);
+        ICONS.put("tennis_ball", R.drawable.cat_tennis_ball);
+        ICONS.put("boxing_glove", R.drawable.cat_boxing_glove);
+        ICONS.put("golf", R.drawable.cat_golf);
+        ICONS.put("bicycle", R.drawable.cat_bicycle);
+        ICONS.put("hockey", R.drawable.cat_hockey);
+        ICONS.put("football", R.drawable.cat_football);
+        ICONS.put("baseball", R.drawable.cat_baseball);
+        ICONS.put("ticket", R.drawable.cat_ticket);
+        ICONS.put("map_trifold", R.drawable.cat_map_trifold);
+        ICONS.put("popcorn", R.drawable.cat_popcorn);
+        ICONS.put("leaf", R.drawable.cat_leaf);
+        ICONS.put("cooking_pot", R.drawable.cat_cooking_pot);
+        ICONS.put("radio", R.drawable.cat_radio);
     }
 
     private void starBadge(Rows.Row r, String folder) {

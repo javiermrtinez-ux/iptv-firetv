@@ -23,6 +23,8 @@ final class Rows<T> extends BaseAdapter {
         /** En las filas de canales, la dirección de su logo, o vacío si no tiene: el recuadro es más ancho. */
         String image;
         int icon;
+        /** El color del recuadro del icono, que entonces va en blanco; 0 para el recuadro gris de siempre. */
+        int iconBack;
         int badgeText = R.color.muted, badgeBack = R.color.hover;
         boolean active, child, header;
         /** Un rótulo entre filas ("DEPORTES"): no se pulsa. */
@@ -91,14 +93,14 @@ final class Rows<T> extends BaseAdapter {
         bar.setVisibility(r.progress >= 0 ? View.VISIBLE : View.GONE);
         bar.setProgress(Math.max(0, r.progress));
         image(v, R.id.logo, r.logo, r.icon);
-        if (r.image == null && r.logo == null) { // el icono de un rótulo va más pequeño y sin recuadro
+        if (r.image == null && r.logo == null) { // el icono de un rótulo va más pequeño
             ImageView logo = v.findViewById(R.id.logo);
-            int size = Ui.dp(context, r.label ? 18 : 36), edge = Ui.dp(context, r.label ? 0 : 4);
+            int size = Ui.dp(context, r.label ? 22 : 36), edge = Ui.dp(context, r.label ? 4 : r.iconBack != 0 ? 7 : 4);
             logo.getLayoutParams().width = logo.getLayoutParams().height = size;
             logo.setPadding(edge, edge, edge, edge);
-            if (r.label) {
-                logo.setBackground(null);
-                logo.setImageTintList(android.content.res.ColorStateList.valueOf(context.getResources().getColor(R.color.muted)));
+            if (r.iconBack != 0) {
+                logo.getBackground().mutate().setTint(r.iconBack);
+                logo.setImageTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
             }
         }
         image(v, R.id.logo2, r.logo2, 0);

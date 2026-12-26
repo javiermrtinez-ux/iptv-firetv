@@ -71,7 +71,7 @@ final class StartPicker {
         names.addAll(folders.names());
         Rows<String> rows = new Rows<>(activity, (name, r) -> {
             r.title = MainActivity.label(name);
-            r.icon = MainActivity.icon(folders, name);
+            MainActivity.icon(folders, name, r);
             if (folders.size(name) > 0) r.detail = CountryPicker.channels(folders.size(name));
         });
         rows.set(names);

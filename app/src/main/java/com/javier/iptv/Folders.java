@@ -66,6 +66,42 @@ public final class Folders {
         {SPORT, "ppv,evento*,event*"}, // lo último: en "DISNEY+ PPV" manda lo otro
     };
 
+    /** El color y el icono de cada tipo, en el orden de KINDS. Los iconos son los de res/drawable que empiezan por cat_. */
+    public static final int[] COLORS = {0xFF1F9D55, 0xFF2F6FED, 0xFF7A4FE0, 0xFFD6455D, 0xFFD9730D, 0xFF0F8F9C, 0xFFC2419B, 0xFFB58105, 0xFF6B7280};
+    public static final String[] ICONS =
+            {"soccer_ball", "television_simple", "film_slate", "newspaper", "baby", "palette", "music_notes", "church", "folder"};
+    /** Las carpetas de un tema tienen su propio icono: tipo, icono y palabras, como en WORDS. */
+    private static final Object[][] TOPICS = {
+        {SPORT, "basketball", "basket*,balonces*,koszyk*,nba,acb,euroliga,euroleague"},
+        {SPORT, "flag_checkered", "f1,formula 1,formula1,moto*,nascar,racing"},
+        {SPORT, "tennis_ball", "tennis*,tenis*,padel"},
+        {SPORT, "boxing_glove", "ufc,wwe,mma,fight*,box*,kickbox*,wrestling"},
+        {SPORT, "golf", "golf*"},
+        {SPORT, "bicycle", "cycling,ciclismo"},
+        {SPORT, "hockey", "hockey*,hokej*,nhl"},
+        {SPORT, "football", "nfl,rugby*"},
+        {SPORT, "baseball", "mlb"},
+        {SPORT, "trophy", "champions,campeones,copa,cup,olympic*,olimpi*"},
+        {SPORT, "ticket", "ppv,event*"},
+        {TV, "map_trifold", "autonomic*,regiona*,local*,lokal*"},
+        {CINEMA, "popcorn", "netflix*,hbo*,prime video,paramount*"},
+        {DOCS, "leaf", "natur*,animal*,wild*,hunt*,caza,pesca,fishing*"},
+        {DOCS, "cooking_pot", "cocina*,kitchen*,cuisine*,gourmet*,food*,cook*"},
+        {MUSIC, "radio", "radio*"},
+    };
+
+    /** El icono de una carpeta de ese tipo: el de su tema si lo tiene, o el del tipo. */
+    public static String icon(String folder, int kind) {
+        String n = Texts.norm(label(folder));
+        for (Object[] t : TOPICS) {
+            if ((Integer) t[0] != kind) continue;
+            for (String w : ((String) t[2]).split(",")) {
+                if (n.contains(w.endsWith("*") ? " " + w.substring(0, w.length() - 1) : " " + w + " ")) return (String) t[1];
+            }
+        }
+        return ICONS[kind];
+    }
+
     /** Cada palabra con su puesto en WORDS: las enteras, los principios de palabra y las de idiomas sin espacios. */
     private static final Map<String, Integer> WHOLE = new HashMap<>(), START = new HashMap<>(), INSIDE = new HashMap<>();
     /** Las de varias palabras, con el espacio de delante y, si no son un principio, el de detrás. */

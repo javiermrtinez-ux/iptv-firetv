@@ -117,6 +117,9 @@ public class ParserTest {
         for (String[] n : names) for (int i = 1; i < n.length; i++) {
             if (!Folders.KINDS[Folders.kind(n[i])].equals(n[0])) throw new AssertionError(n[i] + " -> " + Folders.KINDS[Folders.kind(n[i])]);
         }
+        String[][] icons = {{"ES| M+ LALIGA", "soccer_ball"}, {"ES| M+ LIGA DE CAMPEONES", "trophy"}, {"ES| DANZ F1  MOTO GP", "flag_checkered"}, {"ES| LIGA ACB BASKET", "basketball"},
+            {"ES| PPV EVENT", "ticket"}, {"ES| AUTONOMICOS", "map_trifold"}, {"ES| TDT ESPANA", "television_simple"}, {"ES| SPAIN NETFLIX", "popcorn"}, {"ES| CINE & SERIES", "film_slate"}, {"VARIOS", "folder"}};
+        for (String[] i : icons) eq(Folders.icon(i[0], Folders.kind(i[0])), i[1]);
         StringBuilder m = new StringBuilder();
         String[] shows = {"BG - RING SPORT", "BG - KINO NOVA", "BG - BTV", "BG - NOVA TV", "BG - NICK JR"};
         for (int i = 0; i < 40; i++) m.append("#EXTINF:-1 group-title=\"EU| BULGARIA\",").append(shows[i % 5]).append(' ').append(i).append("\nhttp://h/").append(i).append('\n');
