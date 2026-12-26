@@ -182,6 +182,25 @@ if ! grep -q 'location /windows/' "$site"; then
 fi
 # Pide un certificado solo para este subdominio
 certbot --nginx --redirect --keep-until-expiring -d "$domain"
+# Solo para este subdominio: quien ya entró por HTTPS no vuelve a bajar nada sin cifrar, y nginx no dice su versión.
+# Si nginx no lo acepta, el sitio se queda como estaba
+snippet=/etc/nginx/mi-iptv-seguro.conf
+if ! grep -q "include $snippet;" "$site"; then
+  cat >"$snippet" <<'NGINX'
+server_tokens off;
+add_header Strict-Transport-Security "max-age=31536000" always;
+add_header X-Content-Type-Options nosniff always;
+NGINX
+  cp -p "$site" /root/mi-iptv-nginx.antes
+  sed -i -E "s|^([[:space:]]*)server_name [^;]*;.*|&\\n\\1include $snippet;|; s|^([[:space:]]*)add_header Content-Disposition .*|&\\n\\1include $snippet;|" "$site"
+  if nginx -t; then
+    systemctl reload nginx
+  else
+    cat /root/mi-iptv-nginx.antes >"$site"
+    rm -f "$snippet"
+    echo "No he podido reforzar nginx: el sitio sigue como estaba."
+  fi
+fi
 curl -fsS "https://$domain/api/health" >/dev/null
 systemctl enable --now mi-iptv-apk.timer
 if systemctl start mi-iptv-apk.service; then

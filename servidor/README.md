@@ -12,6 +12,7 @@ Un proceso de Python sin base de datos, detrás de nginx. No pasa vídeo por aqu
 - **Repositorio privado:** crea en GitHub un token de acceso detallado, solo para este repositorio y solo con lectura de "Contents", y ejecuta `sudo ./acceso.sh`: lo pide sin enseñarlo, lo guarda en `/etc/mi-iptv-github`, sirve también para `git pull` y comprueba que funciona. `sudo ./acceso.sh comprobar` lo repite sin pedirlo. Si caduca, dejan de llegar versiones: crea otro y repite.
 - **Calendario:** el mismo temporizador trae `calendario/` cada seis horas y el servicio lo sirve en `/api/calendario/`.
 - **Quitar:** `sudo systemctl disable --now mi-iptv mi-iptv-apk.timer`, borrar `/etc/nginx/sites-enabled/mi-iptv` y recargar nginx.
+- **Revisar la seguridad del servidor:** `sudo ./revisar.sh tv.ejemplo.com`. Solo mira: ni cambia nada ni enseña claves.
 - **Probar:** `python3 test_mi_iptv.py` (necesita `python3-cryptography`).
 
 La dirección que usa la app está en `gradle.properties` (`servidor=`).

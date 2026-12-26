@@ -84,6 +84,17 @@ class ServiceTest(unittest.TestCase):
         next(iter(self.app.data["devices"].values()))["name"] = "\ud800"
         self.assertEqual(200, self.call("/api/admin/state", token=self.admin())[0])
 
+    def test_login_not_locked_out(self):
+        tv, other = self.device(), self.device("Otro")
+        self.call("/api/login", {"password": PASSWORD, "device": tv})
+        self.app.all_logins = mi_iptv.Limiter(0, 900)  # agotado por otros
+        self.assertEqual(429, self.call("/api/login", {"password": PASSWORD})[0])
+        self.assertEqual(429, self.call("/api/login", {"password": PASSWORD, "device": other})[0])
+        self.assertEqual(200, self.call("/api/login", {"password": PASSWORD, "device": tv})[0])
+        for _ in range(6):
+            status = self.call("/api/login", {"password": "no es esta", "device": tv})[0]
+        self.assertEqual(429, status)
+
     def test_assign_many(self):
         a, b, c, admin = self.device("a"), self.device("b"), self.device("c"), self.admin()
         lists = {x["name"]: x["id"] for n in ("uno", "dos")
