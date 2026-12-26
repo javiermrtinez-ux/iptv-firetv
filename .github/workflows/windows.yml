@@ -1,5 +1,6 @@
 name: Lemonade para Windows
 # Compila el programa, lo instala en un Windows de verdad y lo recorre con un servidor y canales de ejemplo.
+# Cada pasada gasta minutos de Actions: solo corre si el último commit del envío lleva [publicar] en su mensaje.
 # Si todo pasa, y solo desde la rama de Windows, publica el instalador en la etiqueta fija "windows", aparte de la APK:
 # no cambia releases/latest. De ahí se actualiza Lemonade sola (y de tv.dutifri.com, que guarda una copia).
 on:
@@ -12,6 +13,7 @@ concurrency: { group: "windows-${{ github.ref }}", cancel-in-progress: true }
 env: { VLC: 3.0.24, OPENVPN: 2.7.10-I001 }
 jobs:
   windows:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publicar]')
     runs-on: windows-2022
     timeout-minutes: 30
     defaults: { run: { shell: bash, working-directory: windows } }
@@ -127,10 +129,10 @@ jobs:
           path: |
             windows/build/capturas
             windows/build/*.log
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: Lemonade-Windows, path: windows/build/Lemonade-Windows.exe, retention-days: 30, compression-level: 0 }
+        with: { name: Lemonade-Windows, path: windows/build/Lemonade-Windows.exe, retention-days: 1, compression-level: 0 }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: piezas
@@ -209,7 +211,7 @@ jobs:
           path: |
             windows/build/capturas
             windows/build/*.log
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: ignore
 
   publicar:
