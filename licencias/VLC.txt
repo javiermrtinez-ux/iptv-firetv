@@ -1,4 +1,4 @@
-LibVLC para Android (org.videolan.android:libvlc-all 3.6.5)
+LibVLC para Android (org.videolan.android:libvlc-all 3.7.8)
 Copyright (C) VideoLAN y los autores de VLC
 
 Lemonade usa LibVLC sin modificarlo, tal como se publica en Maven Central, como segundo reproductor.

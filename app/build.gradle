@@ -5,13 +5,11 @@ def motor = file('libs/openvpn.aar')
 def motorSum = 'f197558bf08a2a378d9844e13d18a2e73fbf07b97ed28ccd6c1ffac2a0441e76'
 def sum = { f -> java.security.MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
 if (!motor.exists() || sum(motor) != motorSum) {
-    motor.parentFile.mkdirs()
-    new URL('https://github.com/javiermrtinez-ux/iptv-firetv/releases/download/motor-vpn-0.7.69/openvpn.aar').withInputStream { i -> motor.withOutputStream { it << i } }
-    if (sum(motor) != motorSum) throw new GradleException('El motor de la VPN descargado no es el esperado')
+    throw new GradleException('Falta el motor de la VPN o no es el esperado: gh release download motor-vpn-0.7.69 -p openvpn.aar -D app/libs --clobber')
 }
 android {
     namespace 'com.javier.iptv'
-    compileSdk 34
+    compileSdk 36
     defaultConfig {
         applicationId 'com.javier.iptv'
         minSdk 22
@@ -24,7 +22,7 @@ android {
         resValue 'string', 'open_guide', project.findProperty('guia') ?: 'https://raw.githubusercontent.com/davidmuma/EPG_dobleM/master/guiatv_sincolor.xml.gz'
         // Calendario de las ligas (openfootball, dominio público), para las jornadas que la guía aún no trae
         resValue 'string', 'calendar', project.findProperty('calendario') ?: 'https://raw.githubusercontent.com/openfootball/football.json/master/'
-        resValue 'string', 'own_calendar', project.findProperty('calendarioPropio') ?: 'https://raw.githubusercontent.com/javiermrtinez-ux/iptv-firetv/main/calendario/'
+        resValue 'string', 'own_calendar', project.findProperty('calendarioPropio') ?: project.property('servidor') + '/api/calendario/'
         // Móviles y Fire TV son ARM; los emuladores de las pruebas, x86
         ndk { abiFilters(*((project.findProperty('abis') ?: 'armeabi-v7a,arm64-v8a').split(','))) }
     }
@@ -42,6 +40,8 @@ android {
     // datos de la app y pegarle un depurador, y es de las cosas que hacen desconfiar a Play Protect
     buildTypes { release { signingConfig signingConfigs.debug } }
     lint { checkReleaseBuilds false }
+    // Las licencias van dentro de la app (☰ > Licencias): la del motor de la VPN lo exige
+    sourceSets.main.assets.srcDirs += '../licencias'
     // El motor arranca OpenVPN como un programa, y para eso sus bibliotecas tienen que estar en disco
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
@@ -57,5 +57,5 @@ dependencies {
     implementation files(motor)
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.5.0' // lo usa el motor
     // Segundo reproductor, para los aparatos en los que ExoPlayer se atasca con algunas emisiones (LGPL 2.1)
-    implementation 'org.videolan.android:libvlc-all:3.6.5'
+    implementation 'org.videolan.android:libvlc-all:3.7.8'
 }

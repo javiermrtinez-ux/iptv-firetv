@@ -4,6 +4,9 @@ https://github.com/schwabe/ics-openvpn, versión 0.7.69 (aef23e1).
 Se distribuye bajo la GNU GPL versión 2 con términos adicionales: ver doc/LICENSE.txt en ese repositorio.
 Incluye OpenVPN, OpenSSL, LZO y LZ4, cada uno con su licencia, que están en el mismo repositorio.
 
-El motor se compila sin cambios en su funcionamiento con la rama `motor-vpn` de este repositorio
-(.github/workflows/motor-vpn.yml), que deja el resultado en la versión `motor-vpn-0.7.69`.
-Por usar este motor, el código de esta aplicación se ofrece bajo la misma licencia a quien reciba la APK.
+El texto de la licencia está en GPL-2.txt. El motor se compila sin cambios en su funcionamiento.
+
+Por usar este motor, el código de Lemonade para Android se ofrece bajo la misma licencia. Quien haya recibido la app
+puede pedir el código fuente completo de su versión, con lo necesario para compilarla, a quien se la dio o a quien
+administra su servidor. Se entrega sin cobrar más que el coste del envío, durante al menos tres años desde que
+recibió la app.
