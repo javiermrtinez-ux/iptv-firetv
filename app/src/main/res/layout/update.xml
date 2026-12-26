@@ -11,8 +11,9 @@
         android:id="@+id/updateStep"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:lineSpacingExtra="6dp"
         android:textColor="@color/fg"
-        android:textSize="16sp" />
+        android:textSize="15sp" />
     <ProgressBar
         android:id="@+id/updateBar"
         style="?android:attr/progressBarStyleHorizontal"

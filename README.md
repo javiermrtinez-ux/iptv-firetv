@@ -22,7 +22,7 @@ Reproductor de listas M3U para Fire TV con Fire OS y móviles Android. No incluy
   (GPLv2, ver `licencias/OpenVPN.txt`).
 - **Aspecto:** claro u oscuro, se elige en Más. Sin elegir, oscuro en la tele y el del móvil en el móvil.
 - **Canal en pequeño:** un toque (u OK en la tele) pone el canal en pequeño dentro de la lista, con lo que echan ahora y después, y se sigue viendo mientras se elige otro. Otro toque en el mismo canal lo pasa a pantalla completa; al volver sigue en pequeño. Atrás, o el aspa en el móvil, lo quita. Solo hay una conexión a la vez.
-- **Versiones nuevas:** la app avisa al abrirla y en Más. Al actualizar sale una ventana con una barra: megas descargados, y después la instalación, que Android pide confirmar. Se puede cancelar mientras descarga.
+- **Versiones nuevas:** la app avisa al abrirla y en Más. Al actualizar, una ventana enseña los cinco pasos y por cuál va (buscar la versión, descargarla, comprobarla, confirmar en la ventana de Android e instalar). Al acabar lo dice en otra ventana que hay que cerrar: "Actualización terminada" con la versión, o "No se ha actualizado" con el motivo. Se puede cancelar.
 - **Si la app se cierra por un fallo:** sale una pantalla con el motivo (versión, aparato y dónde falló, sin direcciones ni claves) para hacerle una foto, y un botón para abrirla de nuevo.
 - **Reproductor:** en Más se elige entre el normal (ExoPlayer), el de VLC, para los aparatos en los que el primero se atasca con
   algunas emisiones, y el de VLC por software, que no usa el descodificador del aparato. En la tele, mientras no se elija otro, VLC. Con OK o un toque sobre el canal salen arriba sus datos técnicos: formato, imágenes perdidas, esperas y

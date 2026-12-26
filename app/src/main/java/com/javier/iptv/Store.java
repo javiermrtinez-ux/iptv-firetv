@@ -87,6 +87,11 @@ final class Store {
 
     void setUpdatingTo(int code) { prefs.edit().putInt("appUpdating", code).commit(); }
 
+    /** Cómo acabó la última actualización (título y explicación), hasta que se enseña; vacío si no hay nada que decir. */
+    String updateResult() { return prefs.getString("appResult", ""); }
+
+    void setUpdateResult(String text) { prefs.edit().putString("appResult", text).commit(); }
+
     /** Cuándo se mandó a los ajustes a dar el permiso de instalar, para seguir sola al volver; 0 si no. */
     long updateAsked() { return prefs.getLong("appAsked", 0); }
 
@@ -498,12 +503,28 @@ final class Store {
             String address = open ? openGuide : M3uParser.guideUrl(url());
             if (address.isEmpty() || open && !all && !home) continue;
             long now = System.currentTimeMillis();
-            try (Remote r = open(address)) {
-                if (db.replace(r.in, mine, now, now + 14 * 24 * 3600000L, open, chosen()) == 0) continue;
+            // Primero se baja entera y luego se lee del aparato: guardarla se para mientras hay un canal en pantalla,
+            // y con la conexión abierta todo ese rato el servidor la cortaba y la guía se quedaba sin renovar
+            File whole = new File(context.getCacheDir(), "guia.tmp");
+            try {
+                try (Remote r = open(address); FileOutputStream out = new FileOutputStream(whole)) {
+                    byte[] buffer = new byte[65536];
+                    long total = 0;
+                    for (int n; (n = r.in.read(buffer)) > 0; out.write(buffer, 0, n)) {
+                        if ((total += n) > 200L << 20) throw new UserError("La guía es demasiado grande para este dispositivo");
+                    }
+                }
+                int found;
+                try (InputStream in = new java.io.BufferedInputStream(new FileInputStream(whole), 65536)) {
+                    found = db.replace(in, mine, now, now + 14 * 24 * 3600000L, open, chosen());
+                }
+                if (found == 0) continue;
                 prefs.edit().putString(home ? "guideKey" : "otherKey", key).putLong(home ? "guideTime" : "otherTime", now).apply();
                 return;
             } catch (IOException e) {
                 problem = e;
+            } finally {
+                whole.delete();
             }
         }
         if (problem != null) throw problem;

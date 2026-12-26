@@ -16,10 +16,19 @@ public class UpdateReceiver extends BroadcastReceiver {
             if (confirm != null) Update.confirm(c, confirm);
             return;
         }
-        Update.close(); // ya no hay nada instalándose
-        if (status == PackageInstaller.STATUS_SUCCESS) return;
+        if (status == PackageInstaller.STATUS_SUCCESS) {
+            Update.close(); // Android cierra la app para cambiarla: al abrirse dice que ha terminado
+            return;
+        }
         new Store(c).setUpdatingTo(0);
-        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return;
+        String installed = " Sigues con la versión " + Update.installedName(c) + ".";
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            // Si la canceló en la ventana de Android también se dice: que no quede la duda de si se instaló
+            if (Update.cancelled()) Update.close();
+            else Update.result(c, "No se ha actualizado", "La instalación se canceló en la ventana de Android." + installed
+                    + " Puedes actualizar cuando quieras desde el menú.");
+            return;
+        }
         // El motivo, dicho claro: sin él no hay forma de saber qué arreglar
         String why;
         if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) {
@@ -34,6 +43,6 @@ public class UpdateReceiver extends BroadcastReceiver {
             why = "No se pudo instalar la versión nueva";
         }
         String detail = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-        Toast.makeText(c, detail == null || detail.isEmpty() ? why : why + " (" + detail + ")", Toast.LENGTH_LONG).show();
+        Update.result(c, "No se ha actualizado", (detail == null || detail.isEmpty() ? why : why + " (" + detail + ")") + "." + installed);
     }
 }

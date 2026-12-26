@@ -41,6 +41,53 @@ final class Update {
 
     private interface Progress { void at(long done, long total); }
 
+    /** Los pasos de una actualización, que la ventana enseña de principio a fin para que se sepa por dónde va. */
+    private static final String[] STEPS = {"Buscar la versión en tu servidor", "Descargarla", "Comprobar la descarga",
+            "Confirmar en la ventana de Android", "Instalar"};
+    private static final int FIND = 0, DOWNLOAD = 1, VERIFY = 2, CONFIRM = 3, INSTALL = 4;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static TextView steps, detail;
+    private static ProgressBar bar;
+    private static int stage;
+    /** La pantalla desde la que se actualiza: en ella se dice cómo ha acabado. */
+    private static Activity host;
+
+    /** Pasa al paso "now": los anteriores salen con ✓, este con ▶ y los que faltan con ○. Debajo, lo que hay que saber de él. */
+    private static void stage(int now, String about) {
+        MAIN.post(() -> {
+            stage = now;
+            if (steps == null) return;
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < STEPS.length; i++) {
+                b.append(i == 0 ? "" : "\n").append(i < now ? "✓  " : i == now ? "▶  " : "○  ").append(STEPS[i]);
+            }
+            steps.setText(b);
+            detail.setText(about);
+            bar.setIndeterminate(now != DOWNLOAD); // solo la descarga sabe cuánto le falta
+        });
+    }
+
+    /**
+     * Cómo ha acabado, dicho en una ventana que hay que cerrar: un mensaje breve se pierde y deja la duda. Si la app
+     * no está delante, sale al volver a ella.
+     */
+    static void result(Context c, String title, String message) {
+        close();
+        new Store(c).setUpdateResult(title + "\n" + message);
+        Activity a = host;
+        if (a != null) a.runOnUiThread(() -> tell(a));
+    }
+
+    private static void tell(Activity a) {
+        Store store = new Store(a);
+        String result = store.updateResult();
+        int line = result.indexOf('\n');
+        if (line < 0 || a.isFinishing() || a.isDestroyed()) return;
+        store.setUpdateResult("");
+        new AlertDialog.Builder(a).setTitle(result.substring(0, line)).setMessage(result.substring(line + 1))
+                .setPositiveButton("Entendido", null).show();
+    }
+
     private Update() {}
 
     static boolean available(Context c) { return new Store(c).latestCode() > installed(c); }
@@ -93,7 +140,9 @@ final class Update {
 
     /** Al volver a la app, lo que se dejó a medias sigue solo. */
     static void resume(Activity a) {
+        host = a;
         welcome(a);
+        tell(a);
         Store store = new Store(a);
         long asked = store.updateAsked();
         if (asked != 0) {
@@ -109,6 +158,10 @@ final class Update {
             } catch (RuntimeException e) {
                 // Android ya no la tiene
             }
+        } else if (committed >= 0 && stage == CONFIRM) {
+            // Vuelve de la ventana de Android: si ha dicho que sí, ya está instalando; si no, Android lo cuenta enseguida
+            stage(INSTALL, "Android está instalando la versión nueva. Tarda hasta un minuto y no hay que tocar nada: Mi IPTV se "
+                    + "cerrará y se abrirá sola. Si no se abre, ábrela tú: te dirá que ya está actualizada.");
         }
     }
 
@@ -126,6 +179,8 @@ final class Update {
         } catch (RuntimeException e) {
             pending = ask;
         }
+        stage(CONFIRM, pending == null ? "Android pregunta si quieres actualizar Mi IPTV: pulsa Actualizar (o Instalar) en su ventana."
+                : "Ya está descargada. Vuelve a Mi IPTV: Android te preguntará si quieres actualizarla.");
     }
 
     /** Pregunta al servidor si hay versión nueva: la ofrece o cuenta que no la hay, para que no quede la duda. */
@@ -163,7 +218,7 @@ final class Update {
         if (to == 0 || installed(a) < to) return; // nada pendiente, o todavía instalándose
         store.setUpdatingTo(0);
         Alerts.clearUpdated(a);
-        Toast.makeText(a, "Mi IPTV actualizada a la versión " + installedName(a), Toast.LENGTH_LONG).show();
+        store.setUpdateResult("Actualización terminada\nMi IPTV ya está en la versión " + installedName(a) + ".");
     }
 
     /** Ventana al abrir la app. "Luego" la aplaza un día; en Más sigue estando el botón. */
@@ -196,13 +251,14 @@ final class Update {
         // Una ventana con su barra, para que se vea por dónde va: la descarga puede tardar
         String version = new Store(a).latestName();
         View view = a.getLayoutInflater().inflate(R.layout.update, null);
-        TextView step = view.findViewById(R.id.updateStep), detail = view.findViewById(R.id.updateDetail);
-        ProgressBar bar = view.findViewById(R.id.updateBar);
-        step.setText("Descargando la versión " + version);
+        steps = view.findViewById(R.id.updateStep);
+        detail = view.findViewById(R.id.updateDetail);
+        bar = view.findViewById(R.id.updateBar);
+        host = a;
         Context c = a.getApplicationContext();
-        AlertDialog window = new AlertDialog.Builder(a).setTitle("Actualizando Mi IPTV").setView(view).setCancelable(false)
+        progress = new AlertDialog.Builder(a).setTitle("Actualizando a la versión " + version).setView(view).setCancelable(false)
                 .setNegativeButton("Cancelar", (d, i) -> cancel(c)).show();
-        progress = window;
+        stage(FIND, "Preguntando a tu servidor cuál es la última versión…");
         new Thread(() -> {
             String error = null;
             try {
@@ -212,12 +268,14 @@ final class Update {
                 } catch (IOException | RuntimeException e) {
                     // Sin servidor se intenta con lo que se sabía
                 }
+                stage(DOWNLOAD, "Conectando…");
                 long[] told = {0};
                 install(c, (done, total) -> {
                     long now = System.currentTimeMillis();
                     if (now - told[0] < 150 && done < total) return;
                     told[0] = now;
-                    a.runOnUiThread(() -> {
+                    MAIN.post(() -> {
+                        if (bar == null || stage != DOWNLOAD) return;
                         if (total > 0) bar.setProgress((int) (done * 1000 / total));
                         detail.setText(total > 0 ? mb(done) + " de " + mb(total) + " MB" : mb(done) + " MB");
                     });
@@ -229,20 +287,14 @@ final class Update {
             }
             final String message = error;
             a.runOnUiThread(() -> {
-                if (message != null) {
-                    close();
-                    if (!message.isEmpty()) Toast.makeText(c, message, Toast.LENGTH_LONG).show();
-                } else if (window.isShowing()) {
-                    // Descargada y comprobada: ahora Android pide confirmar y la instala
-                    // y la barra sigue moviéndose: la instalación tarda y no dice por dónde va
-                    step.setText("Instalando la versión " + version);
-                    bar.setIndeterminate(true);
-                    detail.setText("Confírmalo en la ventana de Android. Después tarda hasta un minuto: Mi IPTV se cerrará y se abrirá "
-                            + "sola con la versión nueva. Si no se abre, ábrela tú: ya estará actualizada.");
-                }
+                if (message == null) return; // descargada y comprobada: sigue Android, que pide confirmar y la instala
+                if (message.isEmpty()) close(); // la ha cancelado él
+                else result(c, "No se ha actualizado", message + ". Sigues con la versión " + installedName(c) + ".");
             });
         }).start();
     }
+
+    static boolean cancelled() { return cancelled; }
 
     private static long mb(long bytes) { return Math.round(bytes / 1048576.0); }
 
@@ -270,6 +322,8 @@ final class Update {
             // Su pantalla ya no está
         }
         progress = null;
+        steps = detail = null;
+        bar = null;
     }
 
     private static void askPermission(Activity a) {
@@ -303,6 +357,7 @@ final class Update {
                     out.write(b, 0, n);
                     progress.at(done += n, total);
                 }
+                stage(VERIFY, "Comprobando que ha llegado entera y que es la de tu servidor…");
                 session.fsync(out);
             }
             StringBuilder hex = new StringBuilder();
@@ -316,6 +371,7 @@ final class Update {
             session.commit(PendingIntent.getBroadcast(c, id, new Intent(c, UpdateReceiver.class), flags).getIntentSender());
             sent = true;
             committed = id;
+            stage(CONFIRM, "Descargada y comprobada. Android va a preguntarte si quieres actualizar Mi IPTV…");
         } finally {
             http.disconnect();
             if (!sent) {
