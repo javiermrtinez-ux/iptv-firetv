@@ -605,6 +605,10 @@ final class MainWindow {
                 }
                 if (device != null && !vpn.available() && vpn.state != Vpn.OFF) vpn.stop(); // la han quitado, o a este equipo
                 vpnButton.setVisible(vpn.available() || vpn.state != Vpn.OFF);
+                if (device != null && !starred.equals(store.starred())) { // marcadas en otro aparato de su lista
+                    starred = store.starred();
+                    if (!everything.isEmpty()) showGroups();
+                }
                 if (device != null) apply(device);
                 // Sin servidor se sigue con la última lista recibida
                 else if (store.url().isEmpty()) showSetup("Sin conexión con el servidor", message, "");
@@ -723,13 +727,16 @@ final class MainWindow {
         }
         if (!names.contains(group)) group = ALL;
         filling = true;
-        groups.show(names, sizes, starred, group);
+        Map<String, String> icons = new HashMap<>();
+        for (String f : folders.names()) icons.put(f, Folders.icon(f, folders.kindOf(f)));
+        groups.show(names, icons, sizes, starred, group);
         filling = false;
     }
 
     /** La estrella de una carpeta o de un tipo entero: sale arriba. */
     private void starFolder(String folder) {
         store.star(folder);
+        errands.execute(() -> Server.pushStars(store)); // para los demás aparatos de su lista
         starred = store.starred();
         showGroups();
     }

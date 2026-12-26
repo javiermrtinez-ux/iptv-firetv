@@ -140,6 +140,11 @@ public final class Recorrido {
         click(at(folders, 80, 62));
         until("todos después", 5, () -> list().channels.size() == 16);
 
+        // Las estrellas son de la lista: llegan al servidor, y las que cambia otro aparato, aquí
+        until("las estrellas en el servidor", 10, () -> get("/estrellas").equals("Noticias|ES | Cine"));
+        get("/otras-estrellas");
+        until("las de otro aparato", 45, () -> folders.getModel().getElementAt(2).equals("\u0001Infantil"));
+
         // Buscar sin acento
         click(center(named("Buscar")));
         type("futbol");

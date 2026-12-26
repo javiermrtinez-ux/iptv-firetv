@@ -1,5 +1,6 @@
 package com.javier.iptv;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -20,11 +21,13 @@ import javax.swing.ListSelectionModel;
 final class GroupList extends JList<String> {
     // No HEIGHT: ese nombre ya lo tienen todos los componentes, con otro valor
     private static final int TALL = 42, STAR = 38;
+    private static final Color LIME = new Color(0xC3EE3D);
     /** Delante de los rótulos, que no se pueden elegir. */
     static final char HEADER = '\u0001';
 
     private Map<String, Integer> sizes = Map.of();
     private Set<String> starred = Set.of();
+    private Map<String, String> icons = Map.of();
     private final Consumer<String> star;
     private int over = -1, before;
     private boolean overStar;
@@ -89,7 +92,9 @@ final class GroupList extends JList<String> {
         repaint();
     }
 
-    void show(List<String> names, Map<String, Integer> sizes, Set<String> starred, String chosen) {
+    /** icons: el dibujo de cada carpeta, de Folders.icon. */
+    void show(List<String> names, Map<String, String> icons, Map<String, Integer> sizes, Set<String> starred, String chosen) {
+        this.icons = icons;
         this.sizes = sizes;
         this.starred = starred;
         before = names.indexOf(chosen);
@@ -123,14 +128,22 @@ final class GroupList extends JList<String> {
                         .paintIcon(this, over(g, on, hover && !title, w), w - STAR + 8, 13);
             } else over(g, on, hover && !title, w);
             if (title) {
-                Theme.draw(g, name.substring(1), Theme.strong(12), Theme.muted, 18, 28, w - 18 - STAR);
+                Theme.draw(g, name.substring(1), Theme.strong(12), Theme.muted, 16, 28, w - 16 - STAR);
                 g.dispose();
                 return;
             }
+            // Siempre oscuro, también con el aspecto claro: el lima no se vería sobre blanco
+            g.setColor(Theme.dark ? new Color(0x0D0D0D) : new Color(0x151515));
+            g.fillRoundRect(13, 6, 30, 30, 10, 10);
+            if (Theme.dark || on) {
+                g.setColor(new Color(0x333333));
+                g.draw(new java.awt.geom.RoundRectangle2D.Float(13.5f, 6.5f, 29, 29, 10, 10));
+            }
+            Theme.icon("cat_" + icons.getOrDefault(name, name.equals(MainWindow.FAV) ? "star" : "folder"), 18, LIME).paintIcon(this, g, 19, 12);
             String n = String.valueOf(sizes.getOrDefault(name, 0));
             int right = (int) Math.ceil(Theme.width(n, Theme.text(12)));
             Theme.draw(g, n, Theme.text(12), on ? Theme.onFg : Theme.muted, w - STAR - right, 26, right + 2);
-            Theme.draw(g, mark ? Folders.label(name) : name, on ? Theme.strong(14) : Theme.text(14), on ? Theme.onFg : Theme.fg, 18, 26, w - 18 - STAR - 10 - right);
+            Theme.draw(g, mark ? Folders.label(name) : name.replace("★ ", ""), on ? Theme.strong(14) : Theme.text(14), on ? Theme.onFg : Theme.fg, 53, 26, w - 53 - STAR - 10 - right);
             g.dispose();
         }
 

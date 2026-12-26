@@ -127,6 +127,12 @@ class Provider(http.server.BaseHTTPRequestHandler):
             self.send(json.dumps(app.state()))
         elif path == "/equipos":
             self.send(json.dumps([d["name"] for d in devices.values()]))
+        elif path == "/estrellas":
+            self.send(lists["l1"].get("stars", "").replace("\n", "|"))
+        elif path == "/otras-estrellas":
+            with app.lock:
+                lists["l1"]["stars"] = "Infantil"
+            self.send("ok")
         elif path == "/aprobar":
             with app.lock:
                 lists["l1"] = {"name": "Demo", "url": HOST + "/get.php?username=demo&password=demo",
