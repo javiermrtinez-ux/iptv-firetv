@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
             List<Runnable> actions = new ArrayList<>();
             options.add("Actualizar lista");
             actions.add(() -> load(store.url(), false));
-            options.add("Reproductor: " + Store.PLAYERS[store.player()]);
+            options.add("Reproductor: " + (store.playerChosen() ? Store.PLAYERS[store.player()] : "automático"));
             actions.add(this::choosePlayer);
             options.add("Aspecto: " + Look.NAMES[Look.chosen(this)]);
             actions.add(this::chooseLook);
@@ -682,13 +682,13 @@ public class MainActivity extends Activity {
 
     /** Dos reproductores: el de siempre y el de VLC, para los aparatos en los que el primero se atasca. */
     private void choosePlayer() {
-        String[] names = {"Normal", "VLC (si la imagen se para o va a tirones)", "VLC por software (si con VLC sigue igual)"};
+        String[] names = {"Automático (cambia solo si un canal va mal)", "Normal", "VLC", "VLC por software"};
         new AlertDialog.Builder(this).setTitle("Reproductor")
-                .setSingleChoiceItems(names, store.player(), (d, n) -> {
-                    store.setPlayer(n);
+                .setSingleChoiceItems(names, store.playerChosen() ? store.player() + 1 : 0, (d, n) -> {
+                    store.setPlayer(n - 1);
                     mini.resume(null); // el canal en pequeño, si lo hay, pasa al reproductor elegido
                     d.dismiss();
-                    toast("Los canales se verán con el reproductor " + Store.PLAYERS[n]);
+                    toast(n == 0 ? "El reproductor se elige solo" : "Los canales se verán con el reproductor " + Store.PLAYERS[n - 1]);
                 }).show();
     }
 

@@ -146,9 +146,30 @@ final class Store {
      * Con qué reproductor se ven los canales, de PLAYERS. Se elige en cada aparato; mientras no se elija, VLC en la
      * tele (en un Fire TV el normal va a tirones) y el normal en el móvil.
      */
-    int player() { return Math.min(PLAYERS.length - 1, prefs.getInt("player", Ui.tv(context) ? 1 : 0)); }
+    int player() {
+        return Math.max(0, Math.min(PLAYERS.length - 1, prefs.getInt("player", prefs.getInt("playerAuto", Ui.tv(context) ? 1 : 0))));
+    }
 
-    void setPlayer(int which) { prefs.edit().putInt("player", which).apply(); }
+    /** which: de PLAYERS, o -1 para que el aparato elija solo el que mejor le va. */
+    void setPlayer(int which) {
+        if (which < 0) prefs.edit().remove("player").apply();
+        else prefs.edit().putInt("player", which).apply();
+    }
+
+    /** Si el reproductor lo ha elegido a mano: entonces no se cambia solo. */
+    boolean playerChosen() { return prefs.contains("player"); }
+
+    /** El reproductor al que se cambió solo porque el anterior iba mal, y que ha ido bien en este aparato. */
+    void setPlayerAuto(int which) { prefs.edit().putInt("playerAuto", which).apply(); }
+
+    /**
+     * Antes el reproductor solo se elegía a mano, y lo elegido eran sobre todo pruebas: una vez, al llegar la elección
+     * automática, se vuelve a ella. Quien quiera uno fijo lo elige de nuevo en el menú.
+     */
+    void playerToAutomatic() {
+        if (prefs.getBoolean("playerAutoAsked", false)) return;
+        prefs.edit().remove("player").putBoolean("playerAutoAsked", true).apply();
+    }
 
     List<Channel> cached() throws IOException {
         // Si la lista asignada ha cambiado, la copia ya no vale

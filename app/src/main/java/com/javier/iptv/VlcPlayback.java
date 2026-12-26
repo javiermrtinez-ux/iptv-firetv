@@ -136,6 +136,12 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
     }
 
     @Override
+    public long lost() {
+        frames();
+        return lost;
+    }
+
+    @Override
     public float fps() {
         IMedia.VideoTrack t = player.getCurrentVideoTrack();
         return t != null && t.frameRateNum > 0 && t.frameRateDen > 0 ? t.frameRateNum / (float) t.frameRateDen : 0;

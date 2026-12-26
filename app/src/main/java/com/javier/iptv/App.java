@@ -26,6 +26,7 @@ public class App extends Application implements Application.ActivityLifecycleCal
         }
         if (process().endsWith(":fallo")) return; // la pantalla que enseña un fallo no vigila los suyos
         Crash.watch(this);
+        new Store(this).playerToAutomatic();
         if (Ui.tv(this)) registerActivityLifecycleCallbacks(this);
     }
 

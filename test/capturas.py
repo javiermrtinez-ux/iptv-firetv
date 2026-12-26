@@ -189,6 +189,9 @@ def calendar():
         {"round": r, "date": d, **({"time": t} if t else {}), "team1": a, "team2": b} for r, d, t, a, b in games]}, indent=1)
 
 
+BROKEN = False  # los canales del proveedor inventado dejan de dar señal
+
+
 class Provider(http.server.BaseHTTPRequestHandler):
     """Proveedor inventado: lista, guía y una emisión de prueba."""
 
@@ -216,6 +219,9 @@ class Provider(http.server.BaseHTTPRequestHandler):
             data = calendar()
         elif path.startswith("/calendario/"):
             self.send_error(404)  # como el abierto con las ligas que no tiene
+            return
+        elif BROKEN:
+            self.send_error(404)  # el canal no da señal
             return
         else:
             with open("/tmp/emision.ts", "rb") as f:
@@ -559,6 +565,22 @@ def smoke(folder):
         time.sleep(2)
     shot("4-reproductor")
     assert painted(), "a pantalla completa no se ve el canal"
+    # Si el canal deja de conectar, la app prueba sola con sus otros reproductores, sin nombrarlos, y si ninguno puede
+    # lo dice; al volver la señal, el canal se ve otra vez
+    global BROKEN
+    BROKEN = True
+    adb("shell", "logcat -c")
+    adb("shell", "input keyevent 19")  # al canal siguiente
+    find(r"(?s).*No se puede reproducir.*", 240)
+    shot("4b-sin-senal")
+    changes = adb("shell", "logcat -d -s MiIPTV:I").decode(errors="replace").count("optimizando el rendimiento")
+    assert changes == 2, "con el canal sin señal debía probar sus otros dos reproductores y ha cambiado %d veces" % changes
+    BROKEN = False
+    adb("shell", "input keyevent 23")
+    end = time.time() + 60
+    while not painted() and time.time() < end:
+        time.sleep(2)
+    assert painted(), "al volver la señal el canal no se ve"
     back()
     mini_off()
     tap("Más")
@@ -587,8 +609,8 @@ def smoke(folder):
 
 def players(name, first, language):
     """Los otros dos reproductores se eligen en Más y el canal se ve con cada uno: tienen que pintar imágenes."""
-    now = first
-    for label, option in (("normal", "Normal"), ("VLC", r"VLC \(si la imagen.*"), ("VLC por software", "VLC por software.*")):
+    now = "automático"  # mientras no se elija uno a mano, el aparato usa el suyo y cambia solo si un canal va mal
+    for label, option in (("normal", "Normal"), ("VLC", "VLC"), ("VLC por software", "VLC por software")):
         if label == first:
             continue
         tap("Más")
