@@ -1,31 +1,112 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lo que se ve mientras se descarga e instala una versión nueva -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- La actualización, a pantalla entera: por dónde va mientras se descarga e instala, y cómo ha acabado -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingLeft="24dp"
-    android:paddingTop="12dp"
-    android:paddingRight="24dp">
-    <TextView
-        android:id="@+id/updateStep"
-        android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="360dp"
         android:layout_height="wrap_content"
-        android:lineSpacingExtra="6dp"
-        android:textColor="@color/fg"
-        android:textSize="15sp" />
-    <ProgressBar
-        android:id="@+id/updateBar"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:indeterminateTint="@color/fg"
-        android:max="1000"
-        android:progressTint="@color/fg" />
-    <TextView
-        android:id="@+id/updateDetail"
-        style="@style/Muted"
-        android:layout_marginTop="8dp"
-        android:text="Conectando…" />
-</LinearLayout>
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="28dp">
+        <ImageView
+            android:id="@+id/updateLogo"
+            android:layout_width="84dp"
+            android:layout_height="84dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/logo" />
+        <TextView
+            android:id="@+id/updateMark"
+            android:layout_width="84dp"
+            android:layout_height="84dp"
+            android:background="@drawable/round_primary"
+            android:gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="40sp"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/updateTitle"
+            style="@style/Title"
+            android:layout_marginTop="20dp"
+            android:gravity="center" />
+        <TextView
+            android:id="@+id/updateVersions"
+            style="@style/Muted"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:textSize="15sp" />
+        <TextView
+            android:id="@+id/updatePercent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:letterSpacing="-0.03"
+            android:textColor="@color/fg"
+            android:textSize="56sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/updateStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/fg"
+            android:textSize="18sp" />
+        <TextView
+            android:id="@+id/updateDetail"
+            style="@style/Muted"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:lineSpacingExtra="3dp"
+            android:textSize="15sp" />
+        <ProgressBar
+            android:id="@+id/updateBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:indeterminateTint="@color/fg"
+            android:max="1000"
+            android:progressTint="@color/fg" />
+        <LinearLayout
+            android:id="@+id/updateSteps"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+            <TextView
+                android:id="@+id/updateStep1"
+                style="@style/Muted"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:gravity="center" />
+            <TextView
+                android:id="@+id/updateStep2"
+                style="@style/Muted"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:gravity="center" />
+            <TextView
+                android:id="@+id/updateStep3"
+                style="@style/Muted"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:gravity="center" />
+        </LinearLayout>
+        <Button
+            android:id="@+id/updateMain"
+            style="@style/Btn.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:visibility="gone" />
+        <Button
+            android:id="@+id/updateOther"
+            style="@style/Btn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" />
+    </LinearLayout>
+</ScrollView>

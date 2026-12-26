@@ -3,6 +3,7 @@ package com.javier.iptv;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -14,7 +15,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.graphics.Typeface;
 import android.view.View;
+import android.widget.Button;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -28,7 +31,8 @@ import java.security.NoSuchAlgorithmException;
 /** Versiones nuevas: las publica el servidor propio y Android pide confirmar la instalación. */
 final class Update {
     private static final long LATER = 24 * 3600000L;
-    private static AlertDialog open, progress;
+    private static AlertDialog open;
+    private static Dialog progress;
     /** Descargando o instalando: hasta que Android dice cómo ha ido no se ofrece ni se empieza otra vez. */
     private static boolean busy;
     private static volatile boolean cancelled;
@@ -41,34 +45,54 @@ final class Update {
 
     private interface Progress { void at(long done, long total); }
 
-    /** Los pasos de una actualización, que la ventana enseña de principio a fin para que se sepa por dónde va. */
-    private static final String[] STEPS = {"Buscar la versión en tu servidor", "Descargarla", "Comprobar la descarga",
-            "Confirmar en la ventana de Android", "Instalar"};
+    /** Lo que va pasando por dentro; en pantalla se cuenta en tres pasos: descargar, confirmar e instalar. */
     private static final int FIND = 0, DOWNLOAD = 1, VERIFY = 2, CONFIRM = 3, INSTALL = 4;
+    private static final String[] STEPS = {"Descargar", "Confirmar", "Instalar"};
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static TextView steps, detail;
+    private static TextView title, percent, status, detail;
+    private static final TextView[] steps = new TextView[3];
     private static ProgressBar bar;
+    private static Button again;
     private static int stage;
+    /** La pregunta de Android, por si se cierra sin contestar y hay que enseñarla otra vez. */
+    private static Intent question;
     /** La pantalla desde la que se actualiza: en ella se dice cómo ha acabado. */
     private static Activity host;
 
-    /** Pasa al paso "now": los anteriores salen con ✓, este con ▶ y los que faltan con ○. Debajo, lo que hay que saber de él. */
+    /** La pantalla entera de la actualización, con el aspecto de la app. */
+    private static Dialog screen(Activity a) {
+        Dialog d = new Dialog(a, R.style.AppTheme);
+        d.setContentView(R.layout.update);
+        d.setCancelable(false);
+        return d;
+    }
+
+    /** Pasa a otro momento de la actualización: título, número grande, barra y cuál de los tres pasos toca. */
     private static void stage(int now, String about) {
         MAIN.post(() -> {
             stage = now;
-            if (steps == null) return;
-            StringBuilder b = new StringBuilder();
-            for (int i = 0; i < STEPS.length; i++) {
-                b.append(i == 0 ? "" : "\n").append(i < now ? "✓  " : i == now ? "▶  " : "○  ").append(STEPS[i]);
-            }
-            steps.setText(b);
+            if (title == null) return;
+            int step = now <= VERIFY ? 0 : now == CONFIRM ? 1 : 2;
+            title.setText(step == 0 ? "Actualizando Mi IPTV" : step == 1 ? "Falta tu confirmación" : "Instalando");
+            percent.setVisibility(step == 0 ? View.VISIBLE : View.GONE);
+            status.setVisibility(step == 0 ? View.VISIBLE : View.GONE);
+            if (now == FIND) percent.setText("0 %");
+            if (now == VERIFY) percent.setText("100 %");
+            status.setText(now == FIND ? "Buscando la versión" : now == DOWNLOAD ? "Descargando" : "Comprobando la descarga");
             detail.setText(about);
-            bar.setIndeterminate(now != DOWNLOAD); // solo la descarga sabe cuánto le falta
+            bar.setIndeterminate(now == FIND || now == INSTALL); // solo la descarga sabe cuánto le falta
+            if (now > DOWNLOAD) bar.setProgress(1000);
+            for (int i = 0; i < steps.length; i++) {
+                steps[i].setText((i < step ? "✓ " : (i + 1) + " ") + STEPS[i]);
+                steps[i].setTextColor(steps[i].getResources().getColor(i <= step ? R.color.fg : R.color.muted));
+                steps[i].setTypeface(null, i == step ? Typeface.BOLD : Typeface.NORMAL);
+            }
+            again.setVisibility(now == CONFIRM ? View.VISIBLE : View.GONE);
         });
     }
 
     /**
-     * Cómo ha acabado, dicho en una ventana que hay que cerrar: un mensaje breve se pierde y deja la duda. Si la app
+     * Cómo ha acabado, dicho en una pantalla que hay que cerrar: un mensaje breve se pierde y deja la duda. Si la app
      * no está delante, sale al volver a ella.
      */
     static void result(Context c, String title, String message) {
@@ -78,15 +102,41 @@ final class Update {
         if (a != null) a.runOnUiThread(() -> tell(a));
     }
 
+    /** Verde si se ha actualizado y rojo si no, con el motivo y un botón para intentarlo otra vez. */
     private static void tell(Activity a) {
         Store store = new Store(a);
         String result = store.updateResult();
         int line = result.indexOf('\n');
         if (line < 0 || a.isFinishing() || a.isDestroyed()) return;
         store.setUpdateResult("");
-        new AlertDialog.Builder(a).setTitle(result.substring(0, line)).setMessage(result.substring(line + 1))
-                .setPositiveButton("Entendido", null).show();
+        boolean done = result.startsWith(DONE);
+        Dialog d = screen(a);
+        d.setCancelable(true);
+        d.findViewById(R.id.updateLogo).setVisibility(View.GONE);
+        TextView mark = d.findViewById(R.id.updateMark);
+        mark.setVisibility(View.VISIBLE);
+        mark.setText(done ? "✓" : "✕");
+        mark.getBackground().mutate().setTint(a.getResources().getColor(done ? R.color.bar : R.color.bad));
+        ((TextView) d.findViewById(R.id.updateTitle)).setText(result.substring(0, line));
+        ((TextView) d.findViewById(R.id.updateVersions)).setText(result.substring(line + 1));
+        for (int id : new int[] {R.id.updatePercent, R.id.updateStatus, R.id.updateDetail, R.id.updateBar, R.id.updateSteps}) {
+            d.findViewById(id).setVisibility(View.GONE);
+        }
+        Button main = d.findViewById(R.id.updateMain), other = d.findViewById(R.id.updateOther);
+        main.setVisibility(View.VISIBLE);
+        main.setText(done ? "Seguir" : "Reintentar");
+        main.setOnClickListener(v -> {
+            d.dismiss();
+            if (!done && available(a)) start(a);
+        });
+        other.setVisibility(done ? View.GONE : View.VISIBLE);
+        other.setText("Cerrar");
+        other.setOnClickListener(v -> d.dismiss());
+        d.show();
+        main.requestFocus();
     }
+
+    private static final String DONE = "Actualizada";
 
     private Update() {}
 
@@ -166,8 +216,8 @@ final class Update {
             }
         } else if (committed >= 0 && stage == CONFIRM) {
             // Vuelve de la ventana de Android: si ha dicho que sí, ya está instalando; si no, Android lo cuenta enseguida
-            stage(INSTALL, "Android está instalando la versión nueva. Tarda hasta un minuto y no hay que tocar nada: Mi IPTV se "
-                    + "cerrará y se abrirá sola. Si no se abre, ábrela tú: te dirá que ya está actualizada.");
+            stage(INSTALL, "Tarda hasta un minuto y no hay que tocar nada. Mi IPTV se cerrará y se abrirá sola; si no se "
+                    + "abre, ábrela tú y te dirá que ya está actualizada.");
         }
     }
 
@@ -179,14 +229,15 @@ final class Update {
         ActivityManager.RunningAppProcessInfo me = new ActivityManager.RunningAppProcessInfo();
         ActivityManager.getMyMemoryState(me);
         ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        question = ask;
         pending = me.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ? null : ask;
         try {
             c.startActivity(ask);
         } catch (RuntimeException e) {
             pending = ask;
         }
-        stage(CONFIRM, pending == null ? "Android pregunta si quieres actualizar Mi IPTV: pulsa Actualizar (o Instalar) en su ventana."
-                : "Ya está descargada. Vuelve a Mi IPTV: Android te preguntará si quieres actualizarla.");
+        stage(CONFIRM, "Android te pregunta si quieres actualizar Mi IPTV: pulsa Actualizar (o Instalar) en su ventana. "
+                + "Si no ves la pregunta, pulsa el botón de abajo.");
     }
 
     /** Pregunta al servidor si hay versión nueva: la ofrece o cuenta que no la hay, para que no quede la duda. */
@@ -224,18 +275,20 @@ final class Update {
         if (to == 0 || installed(a) < to) return; // nada pendiente, o todavía instalándose
         store.setUpdatingTo(0);
         Alerts.clearUpdated(a);
-        store.setUpdateResult("Actualización terminada\nMi IPTV ya está en la versión " + installedName(a) + ".");
+        store.setUpdateResult(DONE + "\nMi IPTV está en la versión " + installedName(a));
     }
 
-    /** Ventana al abrir la app. "Luego" la aplaza un día; en Más sigue estando el botón. */
+    /** Ventana al abrir la app. "Ahora no" la aplaza un día; en Más sigue estando el botón. */
     static void offer(Activity a) {
         Store store = new Store(a);
         if (busy || open != null && open.isShowing() || !available(a)
                 || System.currentTimeMillis() - store.updateLater() < LATER) return;
         open = new AlertDialog.Builder(a).setTitle("Hay una versión nueva")
-                .setMessage("Mi IPTV " + store.latestName() + ". Se instala encima: conservas tus favoritos y ajustes.")
+                .setMessage("Tienes la " + installedName(a) + ". Nueva: " + store.latestName() + ".\n\n1. Se descarga (un minuto).\n"
+                        + "2. Android te pregunta: pulsa Actualizar.\n3. La app se cierra y se abre sola, ya actualizada.\n\n"
+                        + "Conservas tus favoritos y ajustes.")
                 .setPositiveButton("Actualizar", (d, i) -> start(a))
-                .setNegativeButton("Luego", (d, i) -> store.setUpdateLater(System.currentTimeMillis()))
+                .setNegativeButton("Ahora no", (d, i) -> store.setUpdateLater(System.currentTimeMillis()))
                 .show();
     }
 
@@ -254,16 +307,33 @@ final class Update {
         }
         busy = true;
         cancelled = false;
-        // Una ventana con su barra, para que se vea por dónde va: la descarga puede tardar
-        String version = new Store(a).latestName();
-        View view = a.getLayoutInflater().inflate(R.layout.update, null);
-        steps = view.findViewById(R.id.updateStep);
-        detail = view.findViewById(R.id.updateDetail);
-        bar = view.findViewById(R.id.updateBar);
+        // A pantalla entera, para que se vea por dónde va: la descarga puede tardar
         host = a;
         Context c = a.getApplicationContext();
-        progress = new AlertDialog.Builder(a).setTitle("Actualizando a la versión " + version).setView(view).setCancelable(false)
-                .setNegativeButton("Cancelar", (d, i) -> cancel(c)).show();
+        progress = screen(a);
+        title = progress.findViewById(R.id.updateTitle);
+        percent = progress.findViewById(R.id.updatePercent);
+        status = progress.findViewById(R.id.updateStatus);
+        detail = progress.findViewById(R.id.updateDetail);
+        bar = progress.findViewById(R.id.updateBar);
+        steps[0] = progress.findViewById(R.id.updateStep1);
+        steps[1] = progress.findViewById(R.id.updateStep2);
+        steps[2] = progress.findViewById(R.id.updateStep3);
+        ((TextView) progress.findViewById(R.id.updateVersions)).setText("De la " + installedName(a) + " a la " + new Store(a).latestName());
+        again = progress.findViewById(R.id.updateMain);
+        again.setText("Mostrar la pregunta otra vez");
+        again.setOnClickListener(v -> {
+            try {
+                if (question != null) a.startActivity(question);
+            } catch (RuntimeException e) {
+                // Android ya no la tiene: enseguida dice cómo ha acabado
+            }
+        });
+        Button stop = progress.findViewById(R.id.updateOther);
+        stop.setText("Cancelar");
+        stop.setOnClickListener(v -> cancel(c));
+        progress.show();
+        stop.requestFocus();
         stage(FIND, "Preguntando a tu servidor cuál es la última versión…");
         new Thread(() -> {
             String error = null;
@@ -283,6 +353,7 @@ final class Update {
                     MAIN.post(() -> {
                         if (bar == null || stage != DOWNLOAD) return;
                         if (total > 0) bar.setProgress((int) (done * 1000 / total));
+                        percent.setText(total > 0 ? done * 100 / total + " %" : "");
                         detail.setText(total > 0 ? mb(done) + " de " + mb(total) + " MB" : mb(done) + " MB");
                     });
                 });
@@ -307,7 +378,10 @@ final class Update {
     /** Cancelar: corta la descarga o, si ya está en manos de Android, retira la instalación. */
     private static void cancel(Context c) {
         cancelled = true;
-        if (committed < 0) return; // descargando: lo nota el hilo de la descarga, que recoge
+        if (committed < 0) { // descargando: lo nota el hilo de la descarga, que recoge
+            if (detail != null) detail.setText("Cancelando…");
+            return;
+        }
         try {
             c.getPackageManager().getPackageInstaller().abandonSession(committed);
         } catch (RuntimeException e) {
@@ -328,8 +402,10 @@ final class Update {
             // Su pantalla ya no está
         }
         progress = null;
-        steps = detail = null;
+        title = percent = status = detail = null;
         bar = null;
+        again = null;
+        question = null;
     }
 
     private static void askPermission(Activity a) {

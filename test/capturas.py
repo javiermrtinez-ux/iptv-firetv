@@ -704,7 +704,10 @@ def update(folder):
         back()
     # Mientras baja se ve por dónde va
     find(r"\d+ de \d+ MB", 45)
-    find(r"(?s)✓  Buscar la versión.*▶  Descargarla.*○  Instalar")  # la ventana dice por qué paso va
+    find("Actualizando Mi IPTV")  # la pantalla dice por qué paso va
+    find(r"\d+ %")
+    find("1 Descargar")
+    find("3 Instalar")
     shot(names[1])
     confirm = "(?i)actualizar|update|instalar|install"
     first = find(confirm + "|only this time|settings", 90)
@@ -747,10 +750,10 @@ def update(folder):
     if not front():
         adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
     # Al abrirse dice que ha terminado, en una ventana que hay que cerrar: que no quede la duda
-    find("Actualización terminada", 60)
-    find(r"Mi IPTV ya está en la versión 0\.3\.\d+\.")
+    find("Actualizada", 60)
+    find(r"Mi IPTV está en la versión 0\.3\.\d+")
     shot(names[4] + "-terminada")
-    tap("(?i)entendido")
+    tap("Seguir")
     find("Ver TV|Deportes Uno HD", 60)
     time.sleep(5)
     assert not told(), "el aviso de actualizada sigue ahí con la app abierta"
