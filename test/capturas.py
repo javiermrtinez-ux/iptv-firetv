@@ -293,6 +293,21 @@ def write(text):
     time.sleep(0.5)
 
 
+def write_password():
+    """Al salir el teclado la ventana se mueve y a veces se pierde lo escrito: no se sigue hasta que está entero."""
+    tap("Contraseña")
+    for _ in range(3):
+        write(PASSWORD)
+        for _ in range(5):
+            typed = [n.get("text") or "" for n in nodes() if n.get("password") == "true"]
+            if typed and len(typed[0]) == len(PASSWORD) and typed[0] != "Contraseña":
+                return
+            time.sleep(1)
+        print("contraseña incompleta:", [len(t) for t in typed], flush=True)
+        keys("123", *["67"] * (len(PASSWORD) + 2))  # al final y borrar
+    raise SystemExit("la contraseña no se queda escrita")
+
+
 def back():
     adb("shell", "input", "keyevent", "4")
     time.sleep(1.5)
@@ -672,8 +687,7 @@ def ask_access():
 def unnamed(app):
     """El administrador entra sin dar nombre y su aparato queda aprobado; si se elimina, hay que decir quién es."""
     tap("Soy el administrador")
-    tap("Contraseña")
-    write(PASSWORD)
+    write_password()
     tap("(?i)entrar")
     find("Ver TV", 60)
     devices = app.state()["devices"]
@@ -1037,8 +1051,7 @@ def main():
     tap("Soy el administrador")
     find("Contraseña")
     shot("02-entrar-administrador")
-    tap("Contraseña")
-    write(PASSWORD)
+    write_password()
     tap("Entrar|ENTRAR")
     find("Ver TV")
     shot("02b-inicio-administrador")
