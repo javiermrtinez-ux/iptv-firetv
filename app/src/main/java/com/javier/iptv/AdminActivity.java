@@ -94,7 +94,7 @@ public class AdminActivity extends Activity {
     private void login() {
         EditText e = field("Contraseña", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         new AlertDialog.Builder(this).setTitle("Administrador").setView(box(e)).setCancelable(false)
-                .setPositiveButton("Entrar", (d, w) -> send("/api/login", Server.json("password", e.getText().toString(), "device", store.deviceToken()), r -> {
+                .setPositiveButton("Entrar", (d, w) -> send(() -> Server.json("token", Server.login(store, e.getText().toString())), r -> {
                     store.setAdminToken(r.optString("token"));
                     AdminJob.schedule(this);
                     if (Build.VERSION.SDK_INT >= 33 && Alerts.supported(this)) {
@@ -155,15 +155,21 @@ public class AdminActivity extends Activity {
         }).start();
     }
 
+    private interface Request { JSONObject run() throws Exception; }
+
     private void send(String path, JSONObject body, Done done) {
+        String token = store.adminToken();
+        send(() -> Server.call(path, token, body), done);
+    }
+
+    private void send(Request request, Done done) {
         changes++;
         progress.setVisibility(View.VISIBLE);
-        String token = store.adminToken();
         new Thread(() -> {
             JSONObject result = null;
             Exception failure = null;
             try {
-                result = Server.call(path, token, body);
+                result = request.run();
             } catch (Exception e) {
                 failure = e;
             }
