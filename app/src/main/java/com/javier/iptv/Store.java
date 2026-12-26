@@ -145,16 +145,46 @@ final class Store {
 
     void setFavorites(Set<String> f) { prefs.edit().putStringSet("fav", new HashSet<>(f)).apply(); }
 
-    /** Las carpetas y los tipos de carpeta (de Folders.KINDS) que salen arriba en este aparato. */
+    /** Las carpetas y los tipos de carpeta (de Folders.KINDS) que salen arriba: las mismas en todos los de la lista. */
     Set<String> starred() { return new HashSet<>(prefs.getStringSet("starred", new HashSet<String>())); }
 
     /** La marca o la desmarca. Devuelve si queda marcada. */
-    boolean star(String folder) {
-        Set<String> all = starred();
+    synchronized boolean star(String folder) {
+        Set<String> all = starred(), pending = starsPending();
         boolean on = all.add(folder);
         if (!on) all.remove(folder);
-        prefs.edit().putStringSet("starred", all).apply();
+        pending.remove((on ? "-" : "+") + folder);
+        pending.add((on ? "+" : "-") + folder);
+        prefs.edit().putStringSet("starred", all).putStringSet("starsPending", pending).apply();
         return on;
+    }
+
+    /** Lo marcado ("+carpeta") y desmarcado ("-carpeta") que falta por subir. De entrada, lo de antes de compartirse. */
+    synchronized Set<String> starsPending() {
+        Set<String> pending = prefs.getStringSet("starsPending", null);
+        if (pending != null) return new HashSet<>(pending);
+        pending = new HashSet<>();
+        for (String s : starred()) pending.add("+" + s);
+        return pending;
+    }
+
+    /** Si el servidor las guarda por lista; uno sin actualizar no, y se quedan en este aparato. */
+    boolean starsShared() { return prefs.getBoolean("starsShared", false); }
+
+    /** Las de la lista según el servidor (null si no las guarda), que ya tiene lo de sent; encima, lo que aún falte por subir. */
+    synchronized void setStars(String stars, Set<String> sent) {
+        if (stars == null) {
+            prefs.edit().putBoolean("starsShared", false).apply();
+            return;
+        }
+        Set<String> all = new HashSet<>(), pending = starsPending();
+        for (String s : stars.split("\n")) if (!s.isEmpty()) all.add(s);
+        pending.removeAll(sent);
+        for (String s : pending) {
+            if (s.startsWith("+")) all.add(s.substring(1));
+            else all.remove(s.substring(1));
+        }
+        prefs.edit().putBoolean("starsShared", true).putStringSet("starred", all).putStringSet("starsPending", pending).apply();
     }
 
     static final String[] PLAYERS = {"normal", "VLC", "VLC por software"};

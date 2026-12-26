@@ -176,6 +176,7 @@ class App:
                         out["vpn"] = self.vpn_version()
                         if chosen:
                             out["url"] = chosen["url"]
+                            out["stars"] = chosen.get("stars", "")
                             out["alerts"] = {**alerts(chosen, d.get("alerts")), "own": "when" in d.get("alerts", {}),
                                              "list": chosen.get("when", DEFAULT_WHEN)}
                     return out
@@ -211,6 +212,28 @@ class App:
                     else:
                         raise Failure(409, "El dispositivo no tiene lista")
                     self.save()
+        return self.me(token)
+
+    def own_stars(self, token, body):
+        """Las carpetas con estrella valen para toda la lista. Llega solo lo que cambia, por si dos aparatos tocan a la vez."""
+        on, off = ([x for x in body.get(key, "").split("\n") if x] if isinstance(body.get(key, ""), str) else None
+                   for key in ("on", "off"))
+        if on is None or off is None or not on + off or any(len(x) > 200 for x in on + off):
+            raise Failure(400, "Alguna de las carpetas no es válida")
+        if self.me(token)["status"] != "approved":
+            raise Failure(403, "Dispositivo sin aprobar")
+        wanted = digest(token)
+        with self.lock:
+            d = next((d for d in self.data["devices"].values() if hmac.compare_digest(d["token"], wanted)), None)
+            chosen = d and self.data["lists"].get(d["list"])
+            if not chosen:
+                raise Failure(409, "El dispositivo no tiene lista")
+            stars = [x for x in chosen.get("stars", "").split("\n") if x and x not in off]
+            stars += [x for x in dict.fromkeys(on) if x not in stars]
+            if len(stars) > 200:
+                raise Failure(400, "Hay demasiadas carpetas con estrella")
+            chosen["stars"] = "\n".join(stars)
+            self.save()
         return self.me(token)
 
     @staticmethod
@@ -471,6 +494,8 @@ def handler(app):
                 return app.own_alerts(self.token(), self.body())
             if method == "POST" and path == "/api/follow":
                 return app.own_follow(self.token(), self.body())
+            if method == "POST" and path == "/api/stars":
+                return app.own_stars(self.token(), self.body())
             if method == "POST" and path == "/api/register":
                 return app.register(self.body(), self.ip())
             if method == "POST" and path == "/api/login":

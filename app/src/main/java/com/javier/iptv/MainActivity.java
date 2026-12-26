@@ -393,6 +393,7 @@ public class MainActivity extends Activity {
                 if (visible) Update.offer(this);
                 if (store.matchesTime() == 0 && !loading && !everything.isEmpty()) Alerts.refresh(this); // avisos nuevos en la lista
                 if (device != null) apply(device);
+                if (!everything.isEmpty() && !starred.equals(store.starred())) showStars(); // puestas en otro aparato
                 // Sin servidor se sigue con la última lista recibida
                 else if (store.url().isEmpty()) showSetup("Sin conexión con el servidor", message);
                 if (visible) handler.postDelayed(poll, everything.isEmpty() ? 10000 : 30000);
@@ -515,13 +516,18 @@ public class MainActivity extends Activity {
     /** La carpeta o el tipo entero pasa a salir arriba, o deja de hacerlo, sin mover la lista de donde está. */
     private void star(String folder) {
         boolean on = store.star(folder);
+        showStars();
+        toast(label(folder) + (on ? " sale ahora arriba" : " vuelve a su sitio"));
+        new Thread(() -> Server.pushStars(store)).start(); // para los demás aparatos de la lista
+    }
+
+    private void showStars() {
         starred = store.starred();
         int first = groupList.getFirstVisiblePosition();
         View top = groupList.getChildAt(0);
         int offset = top == null ? 0 : top.getTop() - groupList.getPaddingTop();
         showGroups(names());
         groupList.setSelectionFromTop(first, offset);
-        toast(label(folder) + (on ? " sale ahora arriba" : " vuelve a su sitio"));
     }
 
     /** Con el mando no se llega a la estrella: manteniendo pulsado OK, o con el botón de menú, se elige qué poner arriba. */
