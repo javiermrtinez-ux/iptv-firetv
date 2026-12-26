@@ -78,7 +78,7 @@
             android:layout_marginTop="14dp"
             android:paddingBottom="8dp"
             android:paddingTop="8dp"
-            android:text="La campana de la guía avisa unos 15 minutos antes. Si los avisos no llegan, pulsa aquí y pon Mi IPTV como «Sin restricciones» en la batería."
+            android:text="La campana de la guía avisa unos 15 minutos antes. Si los avisos no llegan, pulsa aquí y pon Lemonade como «Sin restricciones» en la batería."
             android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

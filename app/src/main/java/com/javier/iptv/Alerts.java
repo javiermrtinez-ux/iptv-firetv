@@ -176,12 +176,12 @@ final class Alerts {
     }
 
     static void update(Context c, String version) {
-        notify(c, 4, "Mi IPTV " + version + " disponible", "Ábrela para actualizar", new Intent(c, MainActivity.class));
+        notify(c, 4, "Lemonade " + version + " disponible", "Ábrela para actualizar", new Intent(c, MainActivity.class));
     }
 
     /** La versión nueva ya está instalada: Android cierra la app al cambiarla y no dice nada. */
     static void updated(Context c, String version) {
-        notify(c, 5, "Mi IPTV actualizada", "Ya tienes la versión " + version + ". Toca para abrirla", new Intent(c, MainActivity.class));
+        notify(c, 5, "Lemonade actualizada", "Ya tienes la versión " + version + ". Toca para abrirla", new Intent(c, MainActivity.class));
     }
 
     static void clearUpdated(Context c) {

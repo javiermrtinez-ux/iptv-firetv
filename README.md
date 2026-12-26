@@ -1,8 +1,8 @@
-# Mi IPTV para Fire TV y móvil Android
+# Lemonade para Fire TV y móvil Android
 
 Reproductor de listas M3U para Fire TV con Fire OS y móviles Android. No incluye canales ni listas.
 
-- **Instalar:** abre en Downloader `github.com/USUARIO/iptv-firetv/releases/latest/download/iptv.apk`.
+- **Instalar:** abre en Downloader `github.com/USUARIO/iptv-firetv/releases/latest/download/lemonade.apk`.
 - **Mando:** OK reproduce; OK mantenido marca favorito. Viendo la tele, OK muestra los botones, otro OK pausa o reproduce, arriba/abajo cambia de canal y el botón de menú (☰) abre los idiomas del sonido y los subtítulos que traiga el canal (en el móvil, el botón de subtítulos de la barra). Lo elegido se recuerda en ese aparato para todos los canales que lo traigan. Al mostrar los botones, bajo el nombre del canal sale lo que echan ahora y después.
 - **Dispositivos:** cada uno queda pendiente hasta que el administrador lo aprueba y le asigna lista desde la app. Al reinstalar la app se reconoce el mismo aparato y conserva su aprobación.
 - **Guía:** los canales españoles se buscan por su nombre en la guía abierta [EPG_dobleM](https://github.com/davidmuma/EPG_dobleM); para otros países se usa la del proveedor.
@@ -25,6 +25,8 @@ Reproductor de listas M3U para Fire TV con Fire OS y móviles Android. No incluy
 - **Versiones nuevas:** la app avisa al abrirla y en Más. La actualización va a pantalla entera: porcentaje de la descarga, tres pasos (descargar, confirmar en la ventana de Android, instalar) y un botón para volver a enseñar la pregunta de Android. Acaba siempre en una pantalla que hay que cerrar: verde «Actualizada» con la versión, o roja «No se ha actualizado» con el motivo y Reintentar.
 - **Si la app se cierra por un fallo:** sale una pantalla con el motivo (versión, aparato y dónde falló, sin direcciones ni claves) para hacerle una foto, y un botón para abrirla de nuevo.
 - **Reproductor:** en Más se elige entre el normal (ExoPlayer), el de VLC, para los aparatos en los que el primero se atasca con
+- **Reproductor automático:** si un canal no arranca en 12 s, la imagen se para dos veces, pierde más de una de cada cinco imágenes en medio minuto o no conecta, la app pasa sola al siguiente reproductor con el aviso «Optimizando el rendimiento» y recuerda en el aparato el que va bien. Si se elige uno a mano en Más, no cambia solo.
+- **Carpetas:** en el móvil los grupos de la lista son un listado de carpetas agrupadas por tipo (deportes, tele, cine…), con su número de canales y cuántos echan algo en directo; se entra en una y se vuelve con «‹ Carpetas». La app recuerda la carpeta abierta. En la tele y con el móvil apaisado, carpetas y canales van en dos columnas.
   algunas emisiones, y el de VLC por software, que no usa el descodificador del aparato. En la tele, mientras no se elija otro, VLC. Con OK o un toque sobre el canal salen arriba sus datos técnicos: formato, imágenes perdidas, esperas y
   reconexiones. El de VLC es [LibVLC para Android](https://code.videolan.org/videolan/libvlcjni) (LGPL 2.1, ver `licencias/VLC.txt`).
 - **Pantalla al ritmo del canal:** en la tele, sin tocar nada, la pantalla se pone a 50 Hz con los canales de 25 o

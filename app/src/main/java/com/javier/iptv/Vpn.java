@@ -141,7 +141,7 @@ final class Vpn {
         ConfigParser parser = new ConfigParser();
         parser.parseConfig(new StringReader(vpn.optString("config")));
         VpnProfile p = parser.convertProfile();
-        p.mName = "Mi IPTV";
+        p.mName = "Lemonade";
         if (!vpn.optString("user").isEmpty()) {
             p.mUsername = vpn.optString("user");
             p.mPassword = vpn.optString("password");
@@ -170,7 +170,7 @@ final class Vpn {
         launched = System.currentTimeMillis();
         try {
             ProfileManager.setTemporaryProfile(c, p);
-            VPNLaunchHelper.startOpenVpn(p, c, "Mi IPTV", true);
+            VPNLaunchHelper.startOpenVpn(p, c, "Lemonade", true);
         } catch (RuntimeException e) {
             fail(c, "No se pudo arrancar la VPN (" + e.getClass().getSimpleName() + ")");
         }

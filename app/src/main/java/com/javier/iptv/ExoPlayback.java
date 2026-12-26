@@ -114,6 +114,14 @@ final class ExoPlayback implements Playback, Player.Listener {
 
     @Override public long frames() { return frames; }
 
+    @Override
+    public long lost() {
+        DecoderCounters c = player.getVideoDecoderCounters();
+        if (c == null) return 0;
+        c.ensureUpdated();
+        return c.droppedBufferCount + c.skippedOutputBufferCount;
+    }
+
     /** Con el tiempo entre una imagen y la siguiente; la mediana, para que no cuenten las que se pierden. */
     private void frame(long shownUs) {
         frames++;

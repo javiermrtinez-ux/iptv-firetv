@@ -1,7 +1,7 @@
 LibVLC para Android (org.videolan.android:libvlc-all 3.6.5)
 Copyright (C) VideoLAN y los autores de VLC
 
-Mi IPTV usa LibVLC sin modificarlo, tal como se publica en Maven Central, como segundo reproductor.
+Lemonade usa LibVLC sin modificarlo, tal como se publica en Maven Central, como segundo reproductor.
 Código fuente: https://code.videolan.org/videolan/libvlcjni y https://code.videolan.org/videolan/vlc
 
 LibVLC se distribuye bajo la GNU Lesser General Public License, versión 2.1 o posterior:

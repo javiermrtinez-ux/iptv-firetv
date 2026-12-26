@@ -141,17 +141,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:visibility="gone" />
-        <HorizontalScrollView
-            android:id="@+id/chipScroll"
+        <!-- En el móvil, con una carpeta abierta: su nombre y la vuelta al listado de carpetas -->
+        <Button
+            android:id="@+id/folderBack"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:scrollbars="none">
-            <LinearLayout
-                android:id="@+id/chips"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-        </HorizontalScrollView>
+            android:gravity="center_vertical|left"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/status"
             style="@style/Muted"

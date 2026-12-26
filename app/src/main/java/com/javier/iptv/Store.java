@@ -118,7 +118,7 @@ final class Store {
     /** Al bloquear o quitar el dispositivo no queda nada de la lista en él. */
     void forgetList() {
         prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("vpn").remove("matches").remove("matchesTime")
-                .remove("listWhen").remove("listFollow").remove("ownWhen").remove("chosen").remove("bells").remove("guideKey").remove("otherKey").commit();
+                .remove("listWhen").remove("listFollow").remove("ownWhen").remove("chosen").remove("bells").remove("guideKey").remove("otherKey").remove("start").remove("folder").commit();
         cache.delete();
         GuideDb.get(context).clear();
         GuideDb.other(context).clear();
@@ -140,15 +140,60 @@ final class Store {
 
     void setFavorites(Set<String> f) { prefs.edit().putStringSet("fav", new HashSet<>(f)).apply(); }
 
+    /** Las carpetas y los tipos de carpeta (de Folders.KINDS) que salen arriba en este aparato. */
+    Set<String> starred() { return new HashSet<>(prefs.getStringSet("starred", new HashSet<String>())); }
+
+    /** La marca o la desmarca. Devuelve si queda marcada. */
+    boolean star(String folder) {
+        Set<String> all = starred();
+        boolean on = all.add(folder);
+        if (!on) all.remove(folder);
+        prefs.edit().putStringSet("starred", all).apply();
+        return on;
+    }
+
     static final String[] PLAYERS = {"normal", "VLC", "VLC por software"};
 
     /**
      * Con qué reproductor se ven los canales, de PLAYERS. Se elige en cada aparato; mientras no se elija, VLC en la
      * tele (en un Fire TV el normal va a tirones) y el normal en el móvil.
      */
-    int player() { return Math.min(PLAYERS.length - 1, prefs.getInt("player", Ui.tv(context) ? 1 : 0)); }
+    int player() {
+        return Math.max(0, Math.min(PLAYERS.length - 1, prefs.getInt("player", prefs.getInt("playerAuto", Ui.tv(context) ? 1 : 0))));
+    }
 
-    void setPlayer(int which) { prefs.edit().putInt("player", which).apply(); }
+    /** which: de PLAYERS, o -1 para que el aparato elija solo el que mejor le va. */
+    void setPlayer(int which) {
+        if (which < 0) prefs.edit().remove("player").apply();
+        else prefs.edit().putInt("player", which).apply();
+    }
+
+    /** Con qué se abre la app en este aparato: país, carpeta y clave y nombre del canal, vacíos los que no se fijan; null si nada. */
+    String[] start() {
+        String[] s = prefs.getString("start", "").split("\n", -1);
+        return s.length == 4 ? s : null;
+    }
+
+    void setStart(String[] start) {
+        SharedPreferences.Editor e = prefs.edit().remove("folder"); // hasta la 0.3.124, la última carpeta abierta
+        if (start == null) e.remove("start").apply();
+        else e.putString("start", start[0] + "\n" + start[1] + "\n" + start[2] + "\n" + start[3]).apply();
+    }
+
+    /** Si el reproductor lo ha elegido a mano: entonces no se cambia solo. */
+    boolean playerChosen() { return prefs.contains("player"); }
+
+    /** El reproductor al que se cambió solo porque el anterior iba mal, y que ha ido bien en este aparato. */
+    void setPlayerAuto(int which) { prefs.edit().putInt("playerAuto", which).apply(); }
+
+    /**
+     * Antes el reproductor solo se elegía a mano, y lo elegido eran sobre todo pruebas: una vez, al llegar la elección
+     * automática, se vuelve a ella. Quien quiera uno fijo lo elige de nuevo en el menú.
+     */
+    void playerToAutomatic() {
+        if (prefs.getBoolean("playerAutoAsked", false)) return;
+        prefs.edit().remove("player").putBoolean("playerAutoAsked", true).apply();
+    }
 
     List<Channel> cached() throws IOException {
         // Si la lista asignada ha cambiado, la copia ya no vale

@@ -105,10 +105,10 @@ def vpn_server():
         return b.sign(signer, hashes.SHA256()).public_bytes(serialization.Encoding.PEM).decode()
 
     ca, server, client = (ec.generate_private_key(ec.SECP256R1()) for _ in range(3))
-    ca_pem = cert("Prueba Mi IPTV", ca, "Prueba Mi IPTV", ca)
+    ca_pem = cert("Prueba Lemonade", ca, "Prueba Lemonade", ca)
     folder = "/tmp/vpn"
     os.makedirs(folder, exist_ok=True)
-    files = {"ca.crt": ca_pem, "server.crt": cert("servidor", server, "Prueba Mi IPTV", ca, ExtendedKeyUsageOID.SERVER_AUTH),
+    files = {"ca.crt": ca_pem, "server.crt": cert("servidor", server, "Prueba Lemonade", ca, ExtendedKeyUsageOID.SERVER_AUTH),
              "server.key": pem(server),
              "check.sh": '#!/bin/sh\n[ "$(sed -n 1p "$1")" = demo ] && [ "$(sed -n 2p "$1")" = clave-demo ]\n',
              "server.conf": "port 1194\nproto tcp\ndev tun\ntopology subnet\nserver 10.9.0.0 255.255.255.0\nca ca.crt\ncert server.crt\n"
@@ -121,7 +121,7 @@ def vpn_server():
     subprocess.run(["sudo", "openvpn", "--cd", folder, "--config", "server.conf", "--daemon", "--log", folder + "/server.log"], check=True)
     return ("client\ndev tun\nproto tcp\nremote 10.0.2.2 1194\nnobind\nremote-cert-tls server\nauth-user-pass\nverb 3\n"
             "<ca>\n%s</ca>\n<cert>\n%s</cert>\n<key>\n%s</key>\n"
-            % (ca_pem, cert("cliente", client, "Prueba Mi IPTV", ca, ExtendedKeyUsageOID.CLIENT_AUTH), pem(client)))
+            % (ca_pem, cert("cliente", client, "Prueba Lemonade", ca, ExtendedKeyUsageOID.CLIENT_AUTH), pem(client)))
 
 
 def vpn_log():
@@ -189,6 +189,9 @@ def calendar():
         {"round": r, "date": d, **({"time": t} if t else {}), "team1": a, "team2": b} for r, d, t, a, b in games]}, indent=1)
 
 
+BROKEN = False  # los canales del proveedor inventado dejan de dar señal
+
+
 class Provider(http.server.BaseHTTPRequestHandler):
     """Proveedor inventado: lista, guía y una emisión de prueba."""
 
@@ -216,6 +219,9 @@ class Provider(http.server.BaseHTTPRequestHandler):
             data = calendar()
         elif path.startswith("/calendario/"):
             self.send_error(404)  # como el abierto con las ligas que no tiene
+            return
+        elif BROKEN:
+            self.send_error(404)  # el canal no da señal
             return
         else:
             with open("/tmp/emision.ts", "rb") as f:
@@ -518,7 +524,12 @@ def look(name, other, usual):
 def mini_off():
     """Al volver de pantalla completa el canal sigue en pequeño, y Atrás lo quita sin salir de la lista."""
     find("En directo", 60)
-    assert viewing(), "el canal no sigue en pequeño al volver"
+    end = time.time() + 20
+    while not viewing() and time.time() < end:  # con imagen en marcha, leer la pantalla falla a veces
+        time.sleep(2)
+    if not viewing():
+        shot("error")
+        raise SystemExit("el canal no sigue en pequeño al volver")
     back()
     find("Deportes Uno HD")
     assert not viewing(), "Atrás no ha quitado el canal en pequeño"
@@ -528,23 +539,116 @@ def crash(name):
     """Si la app se cierra por un fallo, enseña el motivo en pantalla, sin direcciones ni claves, y deja abrirla otra vez."""
     # Con otra acción: si la orden es igual a la que abrió la app, Android solo la trae al frente
     adb("shell", "am start -n com.javier.iptv/.MainActivity -a com.javier.iptv.PRUEBA --ez fallo true")
-    find("Mi IPTV se ha cerrado por un fallo", 40)
+    find("Lemonade se ha cerrado por un fallo", 40)
     text = " ".join((n.get("text") or "") for n in nodes())
     assert "IllegalStateException" in text and "[dirección oculta]" in text and "usuario:clave" not in text and "password=p" not in text, text[:800]
     shot(name)
-    tap("Abrir Mi IPTV de nuevo")
+    tap("Abrir Lemonade de nuevo")
     if find("Ver TV|Deportes Uno HD", 60).get("text") == "Ver TV":
         tap("Ver TV")
     find("Deportes Uno HD", 60)
 
 
-def smoke(folder):
+def open_folder(name="Todos los canales"):
+    """En el móvil los canales van en carpetas: se vuelve al listado, si hay una abierta, y se abre otra."""
+    if find(re.escape(name) + "|‹  Carpetas.*", 90).get("text") != name:
+        tap("‹  Carpetas.*")
+        find(name)
+    shot("0-carpetas")
+    tap(name)
+
+
+def country():
+    """Los países van por continentes, que se despliegan; España y todos, arriba."""
+    tap("España")
+    find("Europa")
+    shot("09-pais")
+    tap("Europa")
+    find("Reino Unido")
+    shot("09a-pais-europa")
+    tap("Reino Unido")
+    find("Sports")  # la carpeta de los canales de ese país
+    tap("Reino Unido")
+    tap("España")
+    open_folder()
+    find(r"16 canales.*")
+
+
+def stars(name):
+    """La estrella pone arriba un tipo de carpeta o una carpeta; con el mando, manteniendo pulsado."""
+    order = lambda: [n.get("text") for n in nodes() if n.get("text") in ("DESTACADAS", "DEPORTES", "TELE", "CINE Y SERIES", "NOTICIAS", "INFANTIL")]
+    if KIND == "movil":
+        back()
+    for hold, option, first in (("Generales", "☆ Poner arriba todo Tele", ["TELE", "DEPORTES"]),
+                                ("Cine", "☆ Poner arriba la carpeta Cine", ["DESTACADAS", "TELE"]),
+                                ("Cine", "★ Quitar de arriba la carpeta Cine", ["TELE", "DEPORTES"]),
+                                ("Generales", "★ Quitar de arriba todo Tele", ["DEPORTES", "TELE"])):
+        tap(hold, hold=True)
+        find(re.escape(option))
+        if option.startswith("☆ Poner arriba la carpeta"):
+            shot(name + "-opciones")
+        tap(re.escape(option))
+        time.sleep(1)
+        if first[0] == "DESTACADAS":
+            shot(name)
+        assert order()[:2] == first, "%s: %s" % (option, order())
+    if KIND == "movil":
+        tap("☆")  # la primera estrella es la del rótulo de deportes
+        find("★")
+        tap("★")
+        open_folder()
+
+
+def restart():
+    adb("shell", "am force-stop com.javier.iptv")
+    adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
+
+
+def start(name):
+    """Con qué se abre la app en este aparato: primero un canal, que se pone solo, y luego la carpeta con todos."""
+    tap("Más")
+    tap("Al abrir: lo primero")
+    find(r"España \(sugerido\)")
+    shot(name)
+    tap("Un canal…")
+    find("Carpetas de España")
+    shot(name + "-carpetas")
+    tap("Cine")
+    tap("Cine Clásico")
+    restart()
+    if find("Ver TV|▶ Viendo ahora", 90).get("text") == "Ver TV":
+        tap("Ver TV")
+    find("▶ Viendo ahora", 60)
+    find("En directo", 60)
+    find("Cine Estreno")  # se ha abierto en la carpeta del canal
+    shot(name + "-canal")
+    back()
+    assert not viewing(), "Atrás no ha quitado el canal en pequeño"
+    tap("Más")
+    tap("Al abrir: Cine Clásico")
+    tap("Una carpeta…")
+    tap("Todos los canales")
+    if KIND == "movil":
+        back()  # de los canales de la carpeta al listado de carpetas
+        find("DEPORTES")
+        open_folder()
+    else:
+        tap("Todos los canales")
+    find("Deportes Uno HD")
+
+
+def smoke(folder_):
     """En un Android reciente, como el de los móviles de verdad: cada pantalla se abre y un canal se ve.
 
     No repite el recorrido entero: es para cazar lo que cambia de un Android a otro (la 0.3.85 no abría en Android 17)."""
     token = api("/api/login", {"password": PASSWORD})["token"]
     lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL}, token)
     api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
+    find("Deportes Uno HD", 90)  # sin elegir nada, la app se abre con la primera carpeta
+    back()
+    find("DEPORTES")  # las carpetas van agrupadas por tipo, con su rótulo
+    find(r"5 canales.*")
+    open_folder()
     find("Deportes Uno HD", 90)
     find(r"hasta \d{1,2}:\d{2}", 90)  # debajo del canal, lo que echa ahora
     shot("1-canales")
@@ -559,6 +663,22 @@ def smoke(folder):
         time.sleep(2)
     shot("4-reproductor")
     assert painted(), "a pantalla completa no se ve el canal"
+    # Si el canal deja de conectar, la app prueba sola con sus otros reproductores, sin nombrarlos, y si ninguno puede
+    # lo dice; al volver la señal, el canal se ve otra vez
+    global BROKEN
+    BROKEN = True
+    adb("shell", "logcat -c")
+    adb("shell", "input keyevent 19")  # al canal siguiente
+    find(r"(?s).*No se puede reproducir.*", 240)
+    shot("4b-sin-senal")
+    changes = adb("shell", "logcat -d -s MiIPTV:I").decode(errors="replace").count("optimizando el rendimiento")
+    assert changes == 2, "con el canal sin señal debía probar sus otros dos reproductores y ha cambiado %d veces" % changes
+    BROKEN = False
+    adb("shell", "input keyevent 23")
+    end = time.time() + 60
+    while not painted() and time.time() < end:
+        time.sleep(2)
+    assert painted(), "al volver la señal el canal no se ve"
     back()
     mini_off()
     tap("Más")
@@ -582,13 +702,13 @@ def smoke(folder):
     time.sleep(4)
     find("Deportes Uno HD")
     crash("6-fallo")
-    update(folder)
+    update(folder_)
 
 
 def players(name, first, language):
     """Los otros dos reproductores se eligen en Más y el canal se ve con cada uno: tienen que pintar imágenes."""
-    now = first
-    for label, option in (("normal", "Normal"), ("VLC", r"VLC \(si la imagen.*"), ("VLC por software", "VLC por software.*")):
+    now = "automático"  # mientras no se elija uno a mano, el aparato usa el suyo y cambia solo si un canal va mal
+    for label, option in (("normal", "Normal"), ("VLC", "VLC"), ("VLC por software", "VLC por software")):
         if label == first:
             continue
         tap("Más")
@@ -704,7 +824,7 @@ def update(folder):
         back()
     # Mientras baja se ve por dónde va
     find(r"\d+ de \d+ MB", 45)
-    find("Actualizando Mi IPTV")  # la pantalla dice por qué paso va
+    find("Actualizando Lemonade")  # la pantalla dice por qué paso va
     find(r"\d+ %")
     find("1 Descargar")
     find("3 Instalar")
@@ -732,7 +852,7 @@ def update(folder):
         time.sleep(2)
     print("actualizada a la versión 2", flush=True)
     # Android cierra la app al cambiarla y no dice nada: la app se abre sola o, si el sistema no deja, avisa en el móvil
-    told = lambda: "Mi IPTV actualizada" in adb("shell", "dumpsys notification --noredact").decode(errors="replace")
+    told = lambda: "Lemonade actualizada" in adb("shell", "dumpsys notification --noredact").decode(errors="replace")
     front = lambda: "com.javier.iptv/" in adb("shell", "dumpsys activity activities | grep -i resumedactivity || true").decode()
     end = time.time() + 40
     while not told() and not front() and time.time() < end:
@@ -751,7 +871,7 @@ def update(folder):
         adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
     # Al abrirse dice que ha terminado, en una ventana que hay que cerrar: que no quede la duda
     find("Actualizada", 60)
-    find(r"Mi IPTV está en la versión 0\.3\.\d+")
+    find(r"Lemonade está en la versión 0\.3\.\d+")
     shot(names[4] + "-terminada")
     tap("Seguir")
     find("Ver TV|Deportes Uno HD", 60)
@@ -840,6 +960,8 @@ def main():
         players("4c-reproductor", "VLC", language)
         mini_off()
         crash("4d-fallo")
+        start("7-al-abrir")
+        stars("8-estrellas")
         measure(lists["lists"][0]["id"], token)
         update(folder)
         return
@@ -942,6 +1064,7 @@ def main():
     api("/api/admin/list/alerts", {"id": lists["Lista casa"], "when": "1440,10:00,180,15", "follow": "Fútbol · Equipos/Arsenal"}, token)
     back()
     tap("Ver TV")
+    open_folder()
     find("Deportes Uno HD")
     # La estrella de cada fila lo pone en favoritos; mantener pulsado sigue valiendo
     tap("☆")
@@ -961,9 +1084,7 @@ def main():
     tap("Buscar canal")
     find(r"16 canales.*")
     vpn("08b-vpn-conectada")
-    tap("España")
-    shot("09-pais")
-    back()
+    country()
     look("09b-oscuro", "Oscuro", r"Automático \(como el móvil\)")
     tap("Más")
     find("Administración") # aquí sí: en este móvil ha entrado el administrador
@@ -988,6 +1109,8 @@ def main():
     players("15c-reproductor", "normal", language)
     mini_off()
     crash("15d-fallo")
+    start("19-al-abrir")
+    stars("20-estrellas")
     measure(lists["Lista casa"], token)
     update(folder)
 

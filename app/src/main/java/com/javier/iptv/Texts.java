@@ -4,77 +4,183 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Reconoce país y tipo de contenido a partir de los nombres que pone el proveedor. */
+/** Reconoce el país y el canal a partir de los nombres que pone el proveedor. */
 public final class Texts {
     public static final String OTHER = "Otros";
     private static final Map<String, String> CODES = new HashMap<>();
-    private static final Map<String, String> WORDS = new HashMap<>();
+    private static final Map<String, String> WORDS = new LinkedHashMap<>();
+    /** Los continentes, en el orden en que se enseñan, y el de cada país. */
+    static final List<String> CONTINENTS = new ArrayList<>();
+    private static final Map<String, String> CONTINENT = new HashMap<>();
+    /** Códigos que abarcan muchos países: si el texto nombra además uno concreto, manda ese. */
+    private static final String REGIONS = "Árabe Latinoamérica África Balcanes";
     // "ES | Deportes", "|ES| Cine", "[ES] ...", "ES: La 1", "ES - ...", "ES▎..."
     private static final Pattern CODE =
             Pattern.compile("^[^\\p{L}\\p{N}]*([A-Z]{2,3})\\s*[^\\p{L}\\p{N}\\s&+.'].*|^[^\\p{L}\\p{N}]*(ES|UK|FR|IT|PT|US) .*");
 
     static {
+        // Un título de continente y, debajo, sus países: nombre, códigos y maneras de escribirlo. Lo que abarca varios
+        // países va al final del suyo, para que "AR| EGYPT" sea Egipto y no el mundo árabe
         String[][] all = {
-            {"España", "ES ESP SPA", "espana spain spanish"},
-            {"Reino Unido", "UK GB ENG", "united kingdom,reino unido,england"},
-            {"Francia", "FR FRA", "francia france french"},
-            {"Alemania", "DE GER DEU", "alemania germany deutschland"},
-            {"Italia", "IT ITA", "italia italy"},
+            {"Europa"},
+            {"España", "ES ESP SPA", "espana,spain,spanish"},
+            {"Reino Unido", "UK GB ENG", "united kingdom,reino unido,england,great britain"},
+            {"Irlanda", "IE IRL", "ireland,irlanda,irlande"},
+            {"Francia", "FR FRA", "francia,france,french"},
+            {"Alemania", "DE GER DEU", "alemania,germany,deutschland"},
+            {"Italia", "IT ITA", "italia,italy"},
             {"Portugal", "PT POR PRT", "portugal"},
-            {"Países Bajos", "NL NLD", "netherlands holland holanda"},
-            {"Bélgica", "BE BEL", "belgium belgica belgique"},
-            {"Suiza", "CH SUI", "switzerland suiza"},
-            {"Austria", "AT AUT", "austria"},
-            {"Polonia", "PL POL", "poland polonia polska"},
-            {"Rumanía", "RO ROU ROM", "romania rumania"},
-            {"Turquía", "TR TUR", "turkey turquia turkiye"},
-            {"Grecia", "GR GRE", "greece grecia"},
-            {"Suecia", "SE SWE", "sweden suecia"},
-            {"Noruega", "NO NOR", "norway noruega"},
-            {"Dinamarca", "DK DEN", "denmark dinamarca"},
-            {"Finlandia", "FI FIN", "finland finlandia"},
+            {"Países Bajos", "NL NLD", "netherlands,holland,holanda,nederland"},
+            {"Bélgica", "BE BEL", "belgium,belgica,belgique"},
+            {"Luxemburgo", "LU LUX", "luxembourg,luxemburgo"},
+            {"Suiza", "CH SUI", "switzerland,suiza,schweiz"},
+            {"Austria", "AT AUT", "austria,osterreich"},
+            {"Polonia", "PL POL", "poland,polonia,polska"},
+            {"Rumanía", "RO ROU ROM", "romania,rumania"},
+            {"Moldavia", "MD MDA", "moldova,moldavia"},
+            {"Turquía", "TR TUR", "turkey,turquia,turkiye,turkie"},
+            {"Grecia", "GR GRE", "greece,grecia,greec,greek"},
+            {"Chipre", "CY CYP", "cyprus,chipre"},
+            {"Malta", "MT MLT", "malta"},
+            {"Suecia", "SE SWE", "sweden,suecia"},
+            {"Noruega", "NO NOR", "norway,noruega"},
+            {"Dinamarca", "DK DEN", "denmark,dinamarca"},
+            {"Finlandia", "FI FIN", "finland,finlandia"},
+            {"Islandia", "ISL", "iceland,islandia"},
+            {"Estonia", "EE EST", "estonia"},
+            {"Letonia", "LV LVA", "latvia,letonia"},
+            {"Lituania", "LT LTU", "lithuania,lituania"},
+            {"Albania", "AL ALB", "albania,kosova,kosovo"},
+            {"Croacia", "HR CRO HRV", "croatia,croacia,hrvatska"},
+            {"Serbia", "RS SRB", "serbia,srbija"},
+            {"Eslovenia", "SI SLO SVN", "slovenia,eslovenia"},
+            {"Eslovaquia", "SK SVK", "slovakia,eslovaquia"},
+            {"Macedonia del Norte", "MK MKD", "makdonia,macedonia"},
+            {"Montenegro", "MNE", "montenegro"},
+            {"Bosnia", "BA BIH", "bosnia"},
+            {"Rusia", "RU RUS", "russia,rusia"},
+            {"Ucrania", "UA UKR", "ukraine,ucrania"},
+            {"Bielorrusia", "BY BLR", "belarus,bielorrusia"},
+            {"Bulgaria", "BG BUL", "bulgaria"},
+            {"Hungría", "HU HUN", "hungary,hungria"},
+            {"Chequia", "CZ CZE", "czech,czesh,chequia"},
+            {"Armenia", "ARM", "armenia"},
+            {"Georgia", "GEO", "georgia"},
+            {"Azerbaiyán", "AZ AZE", "azerbaijan,azerbaiyan"},
+            {"Balcanes", "EXYU", "ex yu,exyu,balkan"},
+            {"América"},
             {"Estados Unidos", "US USA", "united states,estados unidos"},
             {"Canadá", "CA CAN", "canada"},
             {"México", "MX MEX", "mexico"},
             {"Argentina", "ARG", "argentina"},
             {"Colombia", "CO COL", "colombia"},
-            {"Chile", "CL CHL", "chile"},
+            {"Chile", "CL CHL", "chile,chili"},
             {"Perú", "PE PER", "peru"},
-            {"Brasil", "BR BRA", "brasil brazil"},
-            {"Latinoamérica", "LAT LATAM", "latino latinoamerica latam telemundo"},
-            {"Árabe", "AR ARA", "arabic arabe arab"},
-            {"Marruecos", "MA MAR", "morocco marruecos maroc"},
-            {"Albania", "AL ALB", "albania kosova kosovo"},
-            {"Balcanes", "SRB CRO SLO MK MNE BIH EXYU", "ex yu,exyu,serbia,croatia,croacia,slovenia,makdonia,macedonia,montenegro,bosnia"},
-            {"Rusia", "RU RUS", "russia rusia"},
-            {"Ucrania", "UA UKR", "ukraine ucrania"},
-            {"Bulgaria", "BG BUL", "bulgaria"},
-            {"Hungría", "HU HUN", "hungary hungria"},
-            {"Chequia", "CZ CZE", "czech czesh chequia"},
-            {"Armenia", "ARM", "armenia"},
-            {"Georgia", "GEO", "georgia"},
-            {"Irán", "IR IRN", "iran kurdistan"},
-            {"Afganistán", "AFG", "afghanistan afganistan"},
-            {"Pakistán", "PK PAK", "pakistan"},
-            {"India", "IN IND", "india"},
-            {"Australia", "AU AUS", "australia"},
-            {"África", "AF AFR", "africa,afrique,senegal,cameroon,cote d ivoire"},
+            {"Brasil", "BR BRA", "brasil,brazil"},
             {"Paraguay", "PY", "paraguay"},
             {"Ecuador", "EC ECU", "ecuador"},
             {"Venezuela", "VE VEN", "venezuela"},
             {"Uruguay", "UY URU", "uruguay"},
             {"Bolivia", "BO BOL", "bolivia"},
             {"Panamá", "PAN", "panama"},
+            {"Costa Rica", "CR CRI", "costa rica"},
+            {"Guatemala", "GT GTM", "guatemala"},
+            {"Honduras", "HN HND", "honduras"},
+            {"El Salvador", "SV SLV", "el salvador"},
+            {"Nicaragua", "NI NIC", "nicaragua"},
+            {"Rep. Dominicana", "DO DOM", "dominicana,dominican republic"},
+            {"Puerto Rico", "PR PRI", "puerto rico"},
+            {"Cuba", "CU CUB", "cuba"},
+            {"Haití", "HT HTI", "haiti"},
+            {"Jamaica", "JM JAM", "jamaica"},
+            {"Latinoamérica", "LAT LATAM", "latino,latinoamerica,latam,telemundo"},
+            {"Asia"},
+            {"India", "IN IND", "india"},
+            {"Pakistán", "PK PAK", "pakistan"},
+            {"Bangladés", "BD BGD", "bangladesh,banglades"},
+            {"Sri Lanka", "LK LKA", "sri lanka"},
+            {"Nepal", "NP NPL", "nepal"},
+            {"Afganistán", "AFG", "afghanistan,afganistan"},
+            {"Irán", "IR IRN", "iran"},
+            {"Kurdistán", "KU KRD KURD", "kurdistan,kurdish"},
+            {"Tayikistán", "TJ TJK", "tajikistan,tayikistan"},
+            {"Uzbekistán", "UZ UZB", "uzbekistan"},
+            {"Kazajistán", "KZ KAZ", "kazakhstan,kazajistan"},
+            {"Turkmenistán", "TKM", "turkmenistan"},
+            {"Kirguistán", "KG KGZ", "kyrgyzstan,kirguistan"},
+            {"China", "CN CHN", "china"},
+            {"Taiwán", "TW TWN", "taiwan"},
+            {"Hong Kong", "HK HKG", "hong kong"},
+            {"Japón", "JP JPN", "japan,japon"},
+            {"Corea del Sur", "KR KOR", "korea,corea"},
+            {"Mongolia", "MNG", "mongolia"},
+            {"Filipinas", "PH PHL", "philippines,filipinas"},
+            {"Vietnam", "VN VNM", "vietnam"},
+            {"Tailandia", "TH THA", "thailand,tailandia"},
+            {"Malasia", "MY MYS", "malaysia,malasia"},
+            {"Singapur", "SG SGP", "singapore,singapur"},
+            {"Indonesia", "IDN", "indonesia"},
+            {"Israel", "IL ISR", "israel"},
+            {"Irak", "IQ IRQ", "iraq,irak"},
+            {"Líbano", "LB LBN", "lebanon,libano"},
+            {"Siria", "SY SYR", "syria,siria"},
+            {"Palestina", "PS PLS PSE", "palestine,palestina"},
+            {"Jordania", "JO JOR", "jordan,jordania"},
+            {"Arabia Saudí", "KSA SAU", "saudi,saudi arabia,arabia saudi"},
+            {"Emiratos Árabes", "AE UAE", "emirates,emarat,emiratos"},
+            {"Catar", "QA QAT", "qatar,catar"},
+            {"Kuwait", "KW KWT", "kuwait"},
+            {"Baréin", "BH BHR", "bahrain,barein"},
+            {"Omán", "OM OMN", "oman"},
+            {"Yemen", "YE YEM", "yemen"},
+            {"África"},
+            {"Marruecos", "MA MAR", "morocco,marruecos,maroc"},
+            {"Argelia", "DZ DZA", "algeria,algerie,argelia"},
+            {"Túnez", "TN TUN", "tunisia,tunisie,tunez"},
+            {"Libia", "LY LBY", "libya,libia"},
+            {"Egipto", "EG EGY", "egypt,egipto"},
+            {"Sudán", "SDN", "sudan"},
+            {"Senegal", "SN SEN", "senegal"},
+            {"Camerún", "CM CMR", "cameroon,cameroun,camerun"},
+            {"Costa de Marfil", "CI CIV", "cote d ivoire,ivory coast,costa de marfil"},
+            {"Malí", "ML MLI", "mali"},
+            {"Guinea", "GN GIN", "guinea,guinee"},
+            {"Congo", "CG COG COD", "congo"},
+            {"Gabón", "GA GAB", "gabon"},
+            {"Ghana", "GH GHA", "ghana"},
+            {"Nigeria", "NG NGA", "nigeria"},
+            {"Etiopía", "ET ETH", "ethiopia,etiopia"},
+            {"Eritrea", "ERI", "eritrea"},
+            {"Somalia", "SO SOM", "somalia"},
+            {"Kenia", "KE KEN", "kenya,kenia"},
+            {"Uganda", "UG UGA", "uganda"},
+            {"Tanzania", "TZ TZA", "tanzania"},
+            {"Ruanda", "RW RWA", "rwanda,ruanda"},
+            {"Angola", "AO AGO", "angola"},
+            {"Mozambique", "MZ MOZ", "mozambique"},
+            {"Sudáfrica", "ZA ZAF RSA", "south africa,sudafrica"},
+            {"África", "AF AFR", "africa,afrique"},
+            {"Oceanía"},
+            {"Australia", "AU AUS", "australia"},
+            {"Nueva Zelanda", "NZ NZL", "new zealand,nueva zelanda"},
+            {"Varios"},
+            {"Árabe", "AR ARA", "arabic,arabe,arab"},
         };
         for (String[] c : all) {
+            if (c.length == 1) {
+                CONTINENTS.add(c[0]);
+                continue;
+            }
+            CONTINENT.put(c[0], CONTINENTS.get(CONTINENTS.size() - 1));
             for (String code : c[1].split(" ")) CODES.put(code, c[0]);
-            for (String w : c[2].split(c[2].contains(",") ? "," : " ")) WORDS.put(w, c[0]);
+            for (String w : c[2].split(",")) WORDS.put(w, c[0]);
         }
     }
 
@@ -120,15 +226,22 @@ public final class Texts {
 
     static String country(String text) {
         Matcher m = CODE.matcher(text);
+        String coded = null;
         if (m.matches()) {
-            String code = m.group(1) != null ? m.group(1) : m.group(2);
-            if (CODES.containsKey(code)) return CODES.get(code);
+            coded = CODES.get(m.group(1) != null ? m.group(1) : m.group(2));
+            if (coded != null && !REGIONS.contains(coded)) return coded;
         }
         String n = norm(text);
         for (Map.Entry<String, String> e : WORDS.entrySet()) {
-            if (n.contains(" " + e.getKey() + " ")) return e.getValue();
+            if (n.contains(" " + e.getKey() + " ")) return coded != null && REGIONS.contains(e.getValue()) ? coded : e.getValue();
         }
-        return OTHER;
+        return coded != null ? coded : OTHER;
+    }
+
+    /** El continente de un país, o el último ("Varios") para lo que no es de uno solo. */
+    static String continent(String country) {
+        String c = CONTINENT.get(country);
+        return c != null ? c : CONTINENTS.get(CONTINENTS.size() - 1);
     }
 
     private static final String QUALITY = " hd fhd uhd sd qhd hq lq 4k 8k hdr hevc h264 h265 x264 x265 1080 1080p 1080i 720 720p 576p 2160p"
@@ -220,23 +333,5 @@ public final class Texts {
         StringBuilder b = new StringBuilder();
         for (String w : words) b.append(w);
         return b.toString();
-    }
-
-    /** Orden de los grupos: deportes, generales, cine, noticias, infantil, documentales, música y resto. */
-    public static int category(String group) {
-        String n = norm(group);
-        String[] kinds = {
-            "deporte sport futbol football soccer dazn liga champions nba formula motogp ppv evento",
-            "general tdt nacional autonomic entreten entertain",
-            "cine movie film pelicula cinema serie",
-            "noticia news informa",
-            "infantil kids nino child",
-            "document cultura discovery",
-            "music radio",
-        };
-        for (int i = 0; i < kinds.length; i++) {
-            for (String k : kinds[i].split(" ")) if (n.contains(" " + k)) return i;
-        }
-        return kinds.length;
     }
 }

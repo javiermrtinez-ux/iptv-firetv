@@ -68,6 +68,13 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     private boolean plain;
     private GestureDetector gestures;
     private int index, retries, kind;
+    /** Los reproductores que ya han ido mal con este canal, para no dar vueltas entre ellos. */
+    private int tried;
+    /** El reproductor al que se acaba de cambiar aún no ha demostrado que va bien: entonces se recuerda. */
+    private boolean unproven;
+    /** Imágenes pintadas y perdidas, y la hora, al empezar el tramo en el que se mira si el canal va a tirones. */
+    private long spanFrames, spanLost, spanAt;
+    private static final int START = 12000, SPAN = 30000, TOO_MANY_LOST = 20;
 
     /** Abre un canal suelto, desde un partido o una notificación. */
     static Intent open(Context c, Channel ch) {
@@ -100,6 +107,9 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         findViewById(R.id.previous).setOnClickListener(v -> tune(-1));
         findViewById(R.id.next).setOnClickListener(v -> tune(1));
         findViewById(R.id.tracks).setOnClickListener(v -> chooseTracks());
+        // Los botones son para el dedo: ImageButton se pone a sí mismo el foco aunque el diseño diga que no, y entonces OK
+        // con el mando pulsaba «canal anterior» en vez de pausar o reintentar
+        for (int id : new int[] {R.id.previous, R.id.playPause, R.id.next, R.id.tracks}) findViewById(id).setFocusable(false);
         gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
@@ -232,7 +242,10 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     private void tune(int step, boolean connect) {
         int n = Store.playing.size();
         index = ((index + step) % n + n) % n;
-        if (step != 0) guide = "";
+        if (step != 0) {
+            guide = "";
+            tried = 0;
+        }
         retries = 0;
         freezes = 0;
         waits = reconnections = stalls = 0;
@@ -247,6 +260,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         }
         opened = SystemClock.elapsedRealtime();
         startup = 0;
+        spanAt = 0;
         cpu = android.os.Process.getElapsedCpuTime();
         moved = false;
         frames = player.frames();
@@ -263,6 +277,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         cpu = android.os.Process.getElapsedCpuTime();
         player.open(Store.playing.get(index).url);
         base = player.frames();
+        spanAt = 0;
         handler.removeCallbacks(first);
         handler.postDelayed(first, 100);
         frames = player.frames(); // desde aquí se cuenta si la imagen avanza
@@ -280,6 +295,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         long now = SystemClock.elapsedRealtime(), painted = player == null ? 0 : player.frames();
         boolean still = painted == frames;
         frames = painted;
+        if (smooth(now, painted)) return;
         // En la tele, la pantalla al ritmo del canal; mientras cambia no se pinta y no cuenta como imagen parada
         if (matchScreen && moved && !still && matchScreen(player.fps())) moved = false;
         // Parado o cargando no cuenta, ni un reproductor que no dice cuántas imágenes lleva
@@ -293,6 +309,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         lastFreeze = now;
         lastFrame = now;
         stalls++;
+        if (stalls >= 2 && optimize(true)) return; // se para una y otra vez: con otro reproductor puede ir bien
         if (freezes++ >= 3) return;
         showInfo(Store.playing.get(index).name + "\nRecuperando la imagen…", true);
         play();
@@ -384,6 +401,73 @@ public class PlayerActivity extends Activity implements Playback.Listener {
                 }).show();
     }
 
+    /**
+     * Mira si el canal va bien con este reproductor y, si no, cambia a otro. Devuelve si ha cambiado. Va mal si a los
+     * 12 s no ha pintado nada, o si en medio minuto pierde una de cada cinco imágenes (se ve a tirones).
+     */
+    private boolean smooth(long now, long painted) {
+        if (player == null || paused) return false;
+        if (startup < 0 && now - opened > START && (!player.playing() || player.video())) {
+            if (optimize(true)) return true;
+            opened = now; // no queda otro: que no lo intente cada dos segundos
+        }
+        if (startup < 0) return false;
+        long lost = player.lost();
+        if (spanAt == 0 || painted < spanFrames) {
+            spanAt = now;
+            spanFrames = painted;
+            spanLost = lost;
+        } else if (now - spanAt >= SPAN) {
+            long shown = painted - spanFrames, missed = lost - spanLost;
+            spanAt = 0;
+            if (shown + missed >= 250 && missed * 100 / (shown + missed) > TOO_MANY_LOST) return optimize(true);
+            if (unproven && shown > 0) { // medio minuto fino: este es el que le va al aparato
+                unproven = false;
+                store.setPlayerAuto(kind);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Cambia al siguiente reproductor que no haya ido mal con este canal, y lo dice sin tecnicismos. No lo hace si el
+     * reproductor se eligió a mano en el menú. Devuelve si ha cambiado. remember: si va bien, se queda como el de este
+     * aparato; no cuando el cambio es porque el canal no conecta, que suele ser cosa del canal y no del reproductor.
+     */
+    private boolean optimize(boolean remember) {
+        if (player == null || store.playerChosen()) return false;
+        tried |= 1 << kind;
+        int all = (1 << Store.PLAYERS.length) - 1;
+        if ((tried & all) == all) return false;
+        player.release(); // VLC pinta en la misma pantalla: primero se va el que hay
+        player = null;
+        for (int i = 1; i < Store.PLAYERS.length && player == null; i++) {
+            int next = (kind + i) % Store.PLAYERS.length;
+            if ((tried & 1 << next) != 0) continue;
+            try {
+                player = next == 0 ? new ExoPlayback(this, view, this) : new VlcPlayback(this, view, this, next == 2);
+                kind = next;
+            } catch (RuntimeException | LinkageError e) {
+                tried |= 1 << next; // este aparato no puede con él
+            }
+        }
+        boolean changed = player != null;
+        if (!changed) { // no ha arrancado ninguno más: sigue con el de siempre
+            player = new ExoPlayback(this, view, this);
+            kind = 0;
+        }
+        unproven = changed && remember;
+        retries = 0;
+        freezes = 0;
+        stalls = 0;
+        if (changed) {
+            android.util.Log.i("MiIPTV", "optimizando el rendimiento: reproductor " + Store.PLAYERS[kind]);
+            showInfo(Store.playing.get(index).name + "\nOptimizando el rendimiento…", true);
+        }
+        play();
+        return changed;
+    }
+
     private void retry(String reason) {
         if (paused || player == null) return; // al seguir se conecta de nuevo; y al salir ya no es cosa de esta pantalla
         String name = Store.playing.get(index).name;
@@ -391,6 +475,8 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         if (retries++ < MAX_RETRIES) {
             showInfo(name + "\nReconectando…", false);
             handler.postDelayed(reconnect, 2000);
+        } else if (optimize(false)) {
+            // con otro reproductor
         } else {
             showInfo(name + "\nNo se puede reproducir (" + reason + ")\nPulsa OK o toca la pantalla para reintentar", false);
         }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mi IPTV</string>
+    <string name="app_name">Lemonade</string>
     <style name="AppTheme" parent="BaseTheme">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorAccent">@color/fg</item>

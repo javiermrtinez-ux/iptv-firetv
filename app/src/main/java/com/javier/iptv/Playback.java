@@ -50,6 +50,9 @@ interface Playback {
     /** Imágenes pintadas, para notar si la imagen se queda parada con el sonido en marcha. */
     long frames();
 
+    /** Imágenes que no ha llegado a pintar: muchas, y el canal se ve a tirones. */
+    long lost();
+
     /** Imágenes por segundo de la emisión, o 0 si aún no se sabe. */
     float fps();
 
