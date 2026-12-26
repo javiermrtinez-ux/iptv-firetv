@@ -33,7 +33,7 @@ def main():
     assert archivo["name"] == "UEFA Champions League 2026/27"
     vistos = [(p["round"], p["date"], p.get("time"), p["team1"], p["team2"]) for p in archivo["matches"]]
     assert vistos == [
-        ("Fase previa", "2026-08-11", "20:00", "Viking FK", "Sabah FK"),              # verano: UTC+2
+        ("Fase previa", "2026-08-11", "20:00", "Viking", "Sabah"),                    # verano: UTC+2
         ("Jornada 7", "2027-01-19", "18:45", "Bodø/Glimt", "Atlético de Madrid"),      # invierno: UTC+1
         ("Jornada 7", "2027-01-19", "21:00", "Inter", "Real Madrid CF"),
         ("Octavos de final", "2027-03-09", None, "Arsenal FC", "FC Porto"),            # sin hora todavía

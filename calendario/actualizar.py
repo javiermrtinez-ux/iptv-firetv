@@ -29,7 +29,11 @@ NOMBRES = {
     "Sport Lisboa e Benfica": "Benfica", "Sporting Clube de Portugal": "Sporting CP", "FC Internazionale Milano": "Inter",
     "Club Atlético de Madrid": "Atlético de Madrid", "Paris Saint-Germain FC": "Paris Saint-Germain",
     "FC Bayern München": "Bayern München", "RB Leipzig": "Leipzig", "Bayer 04 Leverkusen": "Bayer Leverkusen",
-    "Real Betis Balompié": "Real Betis", "FK Bodø/Glimt": "Bodø/Glimt",
+    "Real Betis Balompié": "Real Betis", "FK Bodø/Glimt": "Bodø/Glimt", "Galatasaray SK": "Galatasaray",
+    "Fenerbahçe SK": "Fenerbahçe", "Feyenoord Rotterdam": "Feyenoord", "SK Slavia Praha": "Slavia Praha",
+    "ŠK Slovan Bratislava": "Slovan Bratislava", "PAE AEK": "AEK Athens", "Racing Club de Lens": "Lens", "LASK Linz": "LASK",
+    "Club Brugge KV": "Club Brugge", "FK Shakhtar Donetsk": "Shakhtar Donetsk", "Sabah FK": "Sabah", "Viking FK": "Viking",
+    "Lille OSC": "Lille",
 }
 
 
