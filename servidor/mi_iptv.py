@@ -280,7 +280,10 @@ class App:
             raise Failure(400, "Falta la contraseña")
         record = self.password_record()
         self.logins.check(ip)
-        self.all_logins.check("todos")
+        # El límite común frena a quien prueba desde muchas direcciones; en un aparato ya aprobado no se aplica, o
+        # cualquiera podría dejar al administrador sin entrar a base de fallar
+        if not self.approved(body.get("device")):
+            self.all_logins.check("todos")
         if not hmac.compare_digest(scrypt(password, bytes.fromhex(record["salt"])), record["hash"]):
             raise Failure(403, "Contraseña incorrecta")
         self.logins.clear(ip)
@@ -293,6 +296,11 @@ class App:
             self.trust(body.get("device"))
             self.save()
         return {"token": token}
+
+    def approved(self, device):
+        with self.lock:
+            return isinstance(device, str) and device.isascii() and any(
+                hmac.compare_digest(d["token"], digest(device)) and d["status"] == "approved" for d in self.data["devices"].values())
 
     def trust(self, device):
         """El aparato donde entra el administrador no espera aprobación, y si solo hay una lista ya la tiene."""
