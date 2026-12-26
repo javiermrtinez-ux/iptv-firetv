@@ -48,7 +48,7 @@ final class Timeline extends JComponent implements Scrollable {
     Timeline(Listener listener) {
         setName("Parrilla");
         MouseAdapter mouse = new MouseAdapter() {
-    @Override
+            @Override
             public void mousePressed(MouseEvent e) {
                 Programme p = at(e.getPoint());
                 if (p == null || e.getButton() != MouseEvent.BUTTON1) return;

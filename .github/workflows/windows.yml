@@ -224,6 +224,7 @@ jobs:
       - name: Publicar en la etiqueta windows, sin tocar la última versión de la APK
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', FIRMA: '${{ secrets.FIRMA }}' }
         run: |
+          set -o pipefail
           n=$GITHUB_RUN_NUMBER
           windows/firmar.sh "$n" Lemonade-Windows.exe | tee version.json
           before="$(gh api "repos/$GH_REPO/releases/latest" -q .tag_name)"
