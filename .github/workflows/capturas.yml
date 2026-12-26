@@ -67,8 +67,9 @@ jobs:
         if: failure()
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb shell getprop ro.build.version.release || true
-          adb logcat -d -s AndroidRuntime:E | tail -60 || true
+          # Con tiempo límite: si el emulador no llegó a arrancar, adb se queda esperando hasta agotar el trabajo
+          timeout 30 adb shell getprop ro.build.version.release || true
+          timeout 60 adb logcat -d -s AndroidRuntime:E | tail -60 || true
       # Rama aparte que se sustituye en cada ejecución; solo datos de ejemplo
       - name: Guardar las capturas en la rama capturas-${{ matrix.rama }}
         if: always()
