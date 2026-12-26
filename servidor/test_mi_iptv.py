@@ -133,6 +133,33 @@ class ServiceTest(unittest.TestCase):
             self.assertEqual(400, self.call("/api/follow", body, movil)[0], body)
         self.assertEqual(401, self.call("/api/follow", {"follow": ""}, admin)[0])
 
+    def test_stars_shared_by_list(self):
+        tv, movil, otro, admin = self.device(), self.device("Móvil"), self.device("Otro"), self.admin()
+        lists = {x["name"]: x["id"] for n in ("Casa", "Piso")
+                 for x in self.call("/api/admin/list", {"name": n, "url": URL + n}, admin)[1]["lists"]}
+        ids = {d["name"]: d["id"] for d in self.call("/api/admin/state", token=admin)[1]["devices"]}
+        self.assertEqual(403, self.call("/api/stars", {"on": "Tele"}, movil)[0])  # sin aprobar
+        self.call("/api/admin/device", {"id": ids["Otro"], "status": "approved"}, admin)
+        self.assertEqual(409, self.call("/api/stars", {"on": "Tele"}, otro)[0])  # sin lista
+        self.assertNotIn("stars", self.call("/api/me", token=otro)[1])
+        self.call("/api/admin/list/devices", {"id": lists["Casa"], "devices": ids["Tele"] + "," + ids["Móvil"]}, admin)
+        self.call("/api/admin/list/devices", {"id": lists["Piso"], "devices": ids["Otro"]}, admin)
+        stars = lambda token: self.call("/api/me", token=token)[1]["stars"]
+        self.assertEqual("", stars(tv))
+        # Lo que marca cada uno se suma, y llega a los de su lista y no a los de la otra
+        mixed = "ES| VARIOS\u00022"
+        self.assertEqual((200, "Tele\n" + mixed), (lambda r: (r[0], r[1]["stars"]))(self.call("/api/stars", {"on": "Tele\n" + mixed}, movil)))
+        self.call("/api/stars", {"on": "ES| CINE\nTele"}, tv)
+        self.assertEqual(["Tele\n" + mixed + "\nES| CINE"] * 2 + [""], [stars(tv), stars(movil), stars(otro)])
+        self.call("/api/stars", {"on": "Deportes", "off": "Tele\nNo está"}, movil)
+        self.assertEqual(mixed + "\nES| CINE\nDeportes", stars(tv))
+        # Cambiar el nombre de la lista no las borra
+        self.call("/api/admin/list", {"id": lists["Casa"], "name": "Casa 2"}, admin)
+        self.assertEqual(mixed + "\nES| CINE\nDeportes", stars(tv))
+        for body in ({}, {"on": 3}, {"on": "x" * 201}, {"on": "\n".join(map(str, range(201)))}):
+            self.assertEqual(400, self.call("/api/stars", body, movil)[0], body)
+        self.assertEqual(401, self.call("/api/stars", {"on": "Tele"}, admin)[0])
+
     def test_alerts_per_device(self):
         tv, movil, admin = self.device(), self.device("Móvil"), self.admin()
         casa = self.call("/api/admin/list", {"name": "Casa", "url": URL}, admin)[1]["lists"][0]["id"]

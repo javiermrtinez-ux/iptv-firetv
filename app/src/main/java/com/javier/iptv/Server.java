@@ -13,6 +13,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import org.json.JSONException;
@@ -86,6 +89,22 @@ final class Server {
         }
     }
 
+    /** Sube las estrellas de carpetas que se han puesto o quitado aquí, para que valgan en todos los de su lista. */
+    static synchronized void pushStars(Store store) {
+        Set<String> sent = store.starsPending();
+        if (sent.isEmpty() || !store.starsShared() || store.deviceToken().isEmpty()) return;
+        List<String> on = new ArrayList<>(), off = new ArrayList<>();
+        for (String s : sent) (s.startsWith("+") ? on : off).add(s.substring(1));
+        try {
+            JSONObject me = call("/api/stars", store.deviceToken(), json("on", TextUtils.join("\n", on), "off", TextUtils.join("\n", off)));
+            store.setStars(stars(me), sent);
+        } catch (IOException e) {
+            // Sin conexión, o no las admite: siguen pendientes
+        }
+    }
+
+    private static String stars(JSONObject me) { return me.has("stars") ? me.optString("stars") : null; }
+
     /** Registra el dispositivo si hace falta y guarda la lista que tenga asignada. */
     static synchronized Device sync(Store store) throws IOException {
         JSONObject me;
@@ -117,6 +136,8 @@ final class Server {
         store.setVpn(me.optString("vpn"));
         JSONObject alerts = me.optJSONObject("alerts");
         if (alerts != null) store.setAlerts(alerts);
+        store.setStars(stars(me), new HashSet<>());
+        pushStars(store);
         return d;
     }
 
