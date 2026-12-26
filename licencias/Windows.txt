@@ -1,0 +1,9 @@
+Mi IPTV para Windows incluye, sin modificarlos:
+
+- VLC / LibVLC 3 (VideoLAN), LGPL 2.1 o posterior, con módulos bajo GPL 2 o posterior. Código: https://code.videolan.org/videolan/vlc
+- vlcj 4 (Caprica Software), GPL 3. Código: https://github.com/caprica/vlcj
+- FlatLaf (FormDev) y SQLite JDBC (Taro L. Saito), Apache 2.0; JSVG (Jannis Weis), MIT; JNA, Apache 2.0 o LGPL 2.1; SLF4J, MIT
+- JSON-java, dominio público
+- OpenJDK (Eclipse Temurin), GPL 2 con la excepción Classpath
+
+El código de Mi IPTV para Windows está en la carpeta "windows" de su repositorio.

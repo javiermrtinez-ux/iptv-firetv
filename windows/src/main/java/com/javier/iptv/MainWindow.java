@@ -1,0 +1,684 @@
+package com.javier.iptv;
+
+import android.content.Context;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
+import java.awt.GridBagLayout;
+import java.awt.KeyboardFocusManager;
+import java.awt.LayoutManager;
+import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import javax.swing.Timer;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.text.JTextComponent;
+import uk.co.caprica.vlcj.player.embedded.fullscreen.FullScreenStrategy;
+import uk.co.caprica.vlcj.player.embedded.fullscreen.adaptive.AdaptiveFullScreenStrategy;
+
+/** La ventana: canales o guía a la izquierda y el canal que se ve a la derecha, o solo el canal a pantalla completa. */
+final class MainWindow {
+    private static final String ALL = "Todos los canales", FAV = "★ Favoritos";
+
+    private final Context context;
+    private final Store store;
+    private final JFrame frame = new JFrame("Mi IPTV");
+    private final Player player;
+    private final SidePanel side;
+    private final Overlay overlay;
+    private final FullScreenStrategy fullScreen;
+    private final GuideView guide;
+    private final ChannelList channels;
+    private final GroupList groups = new GroupList(this::groupChosen);
+    private final JTextField search = new JTextField();
+    private final Btn channelsTab, guideTab, country;
+    private final JPanel top = Ui.clear(null), setup, browser = Ui.clear(new BorderLayout(14, 0));
+    private final CardLayout cards = new CardLayout();
+    private final JPanel body = Ui.clear(cards);
+    private final Ui.Text status = new Ui.Text(" ", Theme.text(13), () -> Theme.muted);
+    private final Ui.Text setupTitle = new Ui.Text("", Theme.strong(24), () -> Theme.fg), setupCode = new Ui.Text("", Theme.strong(44), () -> Theme.fg);
+    private final Ui.Text setupText = new Ui.Text("", Theme.text(15), () -> Theme.muted);
+    private final ExecutorService lists = background("lista"), guides = background("guia");
+    private final Timer poll = new Timer(30000, e -> sync()), minute = new Timer(60000, e -> everyMinute());
+
+    private List<Channel> everything = new ArrayList<>(), mine = new ArrayList<>();
+    private Map<String, Integer> sizes = new HashMap<>();
+    private Set<String> favorites;
+    private String group = ALL, problem = "";
+    private boolean syncing, loading, full, guideShown, setupShown = true, filling, guideBusy;
+    private volatile long guideTried;
+    private Channel last;
+
+    MainWindow(Context context) {
+        this.context = context;
+        Pictures.context = context;
+        store = new Store(context);
+        favorites = store.favorites();
+        player = new Player(context, store, this::playerChanged);
+        side = new SidePanel(player, new Controls(player, false, this::favoriteShown, this::toggleFull));
+        overlay = new Overlay(frame, player, new Controls(player, true, this::favoriteShown, this::toggleFull));
+        fullScreen = new AdaptiveFullScreenStrategy(frame);
+        guide = new GuideView(store, new GuideView.Host() {
+            @Override public void play(List<Channel> channels) { player.play(channels, 0); }
+
+            @Override public void work(Runnable r) { guides.execute(r); }
+        });
+        channels = new ChannelList(player, new ChannelList.Listener() {
+            @Override public void play(int index) { player.play(channels.channels, index); }
+
+            @Override public void full() { if (player.channel() != null) toggleFull(); }
+
+            @Override public void favorite(Channel c) { MainWindow.this.favorite(c); }
+        });
+        Pictures.arrived = () -> {
+            channels.repaint();
+            guide.repaint();
+        };
+        channelsTab = new Btn(Btn.Kind.CHIP, null, "Canales", () -> show(false));
+        guideTab = new Btn(Btn.Kind.CHIP, null, "Guía", () -> show(true));
+        country = new Btn(Btn.Kind.NORMAL, null, store.country(), this::chooseCountry);
+        country.setName("País");
+        setup = setup();
+        build();
+        playerChanged();
+    }
+
+    private static ExecutorService background(String name) {
+        return Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, name);
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            return t;
+        });
+    }
+
+    private void build() {
+        search.putClientProperty("JTextField.placeholderText", "Buscar");
+        search.putClientProperty("JTextField.leadingIcon", Theme.icon("search", 18, new java.awt.Color(0x8A8A8A)));
+        search.putClientProperty("JTextField.showClearButton", true);
+        search.setName("Buscar");
+        search.setPreferredSize(new Dimension(320, 40));
+        search.setMaximumSize(new Dimension(420, 40));
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { searched(); }
+
+            @Override public void removeUpdate(DocumentEvent e) { searched(); }
+
+            @Override public void changedUpdate(DocumentEvent e) {}
+        });
+        ImageIcon lemon = new ImageIcon(new ImageIcon(getClass().getResource("/logo.png")).getImage());
+        JLabel logo = new JLabel() {
+            @Override public Dimension getPreferredSize() { return new Dimension(38, 38); }
+
+            @Override public Dimension getMaximumSize() { return getPreferredSize(); }
+
+            @Override
+            protected void paintComponent(java.awt.Graphics old) {
+                java.awt.Graphics2D g = Theme.smooth(old);
+                g.drawImage(lemon.getImage(), 0, 0, 38, 38, null);
+                g.dispose();
+            }
+        };
+        Btn menu = Btn.icon(Btn.Kind.NORMAL, "menu", "Más", null);
+        menu.addActionListener(e -> more(menu));
+        top.setLayout(new BoxLayout(top, BoxLayout.X_AXIS));
+        for (Component c : new Component[] {logo, Box.createHorizontalStrut(16), channelsTab, Box.createHorizontalStrut(8), guideTab,
+                Box.createHorizontalStrut(20), search, Box.createHorizontalGlue(), country, Box.createHorizontalStrut(8), menu}) top.add(c);
+
+        Ui.Card left = new Ui.Card(new BorderLayout()), middle = new Ui.Card(new BorderLayout());
+        left.setBorder(BorderFactory.createEmptyBorder(8, 2, 8, 4));
+        middle.setBorder(BorderFactory.createEmptyBorder(8, 2, 8, 4));
+        left.setPreferredSize(new Dimension(250, 100));
+        left.add(Ui.scroll(groups, 42));
+        JScrollPane list = Ui.scroll(channels, 66);
+        list.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        middle.add(list);
+        JPanel center = Ui.clear(new BorderLayout(0, 8));
+        center.add(Ui.pad(status, 0, 6, 0, 0), BorderLayout.NORTH);
+        center.add(middle, BorderLayout.CENTER);
+        browser.add(left, BorderLayout.WEST);
+        browser.add(center, BorderLayout.CENTER);
+
+        body.add(setup, "aviso");
+        body.add(browser, "canales");
+        body.add(guide, "guia");
+        JPanel root = new JPanel(new Places());
+        root.add(top);
+        root.add(body);
+        root.add(side);
+        frame.setContentPane(root);
+        frame.setMinimumSize(new Dimension(1000, 640));
+        List<java.awt.Image> icons = new ArrayList<>();
+        java.awt.Image icon = new ImageIcon(getClass().getResource("/icon.png")).getImage();
+        for (int size : new int[] {16, 24, 32, 48, 64, 128}) icons.add(new ImageIcon(icon.getScaledInstance(size, size, java.awt.Image.SCALE_SMOOTH)).getImage());
+        frame.setIconImages(icons);
+
+        MouseAdapter mouse = new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                player.screen.requestFocusInWindow();
+                if (e.getClickCount() == 2 && e.getButton() == MouseEvent.BUTTON1) toggleFull();
+            }
+
+            @Override
+            public void mouseWheelMoved(java.awt.event.MouseWheelEvent e) {
+                player.volume(player.volume - 5 * e.getWheelRotation());
+                overlay.wake();
+            }
+        };
+        player.screen.addMouseListener(mouse);
+        player.screen.addMouseWheelListener(mouse);
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this::key);
+        frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                if (full) toggleFull();
+                remember();
+                frame.setVisible(false);
+                player.release();
+                System.exit(0);
+            }
+        });
+    }
+
+    /** Pendiente de aprobar, bloqueado o sin servidor. */
+    private JPanel setup() {
+        Ui.Card card = new Ui.Card(null);
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setBorder(BorderFactory.createEmptyBorder(34, 40, 34, 40));
+        setupTitle.setName("Aviso");
+        setupCode.setName("Código");
+        Btn retry = new Btn(Btn.Kind.PRIMARY, null, "Reintentar", this::sync);
+        for (Component c : new Component[] {setupTitle, Box.createVerticalStrut(10), setupText, Box.createVerticalStrut(18), setupCode,
+                Box.createVerticalStrut(18), retry}) {
+            if (c instanceof javax.swing.JComponent) ((javax.swing.JComponent) c).setAlignmentX(0);
+            card.add(c);
+        }
+        return Ui.clear(new GridBagLayout(), card);
+    }
+
+    void open() {
+        android.content.SharedPreferences p = context.getSharedPreferences("iptv", Context.MODE_PRIVATE);
+        Rectangle screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        frame.setSize(Math.min(p.getInt("width", 1360), screen.width), Math.min(p.getInt("height", 820), screen.height));
+        frame.setLocationRelativeTo(null);
+        if (p.getBoolean("maximized", false)) frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        showSetup("Conectando…", "Un momento", "");
+        frame.setVisible(true);
+        Theme.titleBar(frame);
+        if (!store.url().isEmpty()) load(store.url(), true);
+        minute.start();
+        sync();
+    }
+
+    private void remember() {
+        boolean max = (frame.getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+        android.content.SharedPreferences.Editor e = context.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putBoolean("maximized", max);
+        if (!max) e.putInt("width", frame.getWidth()).putInt("height", frame.getHeight());
+        e.apply();
+    }
+
+    // Qué se ve
+
+    private void show(boolean guideNow) {
+        if (setupShown) return;
+        guideShown = guideNow;
+        channelsTab.active(!guideNow);
+        guideTab.active(guideNow);
+        cards.show(body, guideNow ? "guia" : "canales");
+        if (guideNow) guide.open();
+        else {
+            guide.closed();
+            refresh();
+        }
+        frame.getContentPane().revalidate();
+        frame.getContentPane().repaint();
+    }
+
+    private void showSetup(String title, String text, String code) {
+        setupTitle.setText(title);
+        setupText.setText("<html><div style='width:300px'>" + text + "</div></html>");
+        setupCode.setText(code.isEmpty() ? "" : String.join(" ", code.split("")));
+        setupCode.setVisible(!code.isEmpty());
+        if (player.channel() != null) player.stop();
+        setupShown = true;
+        guide.closed();
+        cards.show(body, "aviso");
+        controls(false);
+        frame.getContentPane().revalidate();
+        frame.getContentPane().repaint();
+    }
+
+    private void controls(boolean on) {
+        for (Component c : new Component[] {channelsTab, guideTab, search, country}) c.setVisible(on);
+    }
+
+    private void showBrowser() {
+        if (!setupShown) return;
+        setupShown = false;
+        controls(true);
+        show(false);
+        channels.requestFocusInWindow();
+    }
+
+    // Servidor y lista, como en Android
+
+    /** Pregunta al servidor si el equipo está aprobado y qué lista le toca. */
+    private void sync() {
+        poll.stop();
+        if (syncing) return;
+        syncing = true;
+        new Thread(() -> {
+            Server.Device result = null;
+            String error = "";
+            try {
+                result = Server.sync(store);
+            } catch (Store.UserError e) {
+                error = e.getMessage();
+            } catch (java.io.IOException | RuntimeException e) {
+                Main.log("Servidor", e);
+                error = "No se puede conectar con el servidor. Revisa la conexión";
+            }
+            Server.Device device = result;
+            String message = error;
+            Ui.later(() -> {
+                syncing = false;
+                if (device != null) apply(device);
+                // Sin servidor se sigue con la última lista recibida
+                else if (store.url().isEmpty()) showSetup("Sin conexión con el servidor", message, "");
+                poll.setInitialDelay(everything.isEmpty() ? 10000 : 30000);
+                poll.restart();
+            });
+        }, "servidor").start();
+    }
+
+    private void apply(Server.Device d) {
+        if (!d.url.isEmpty()) {
+            if (d.changed || everything.isEmpty()) load(d.url, true);
+            return;
+        }
+        everything = new ArrayList<>();
+        if (d.status.equals("approved")) showSetup("Equipo aprobado", "Falta que el administrador le asigne una lista.", "");
+        else if (d.status.equals("blocked")) showSetup("Equipo bloqueado", "Habla con el administrador.", "");
+        else showSetup("Pendiente de aprobar", "Apruébalo en Administración, en la app del móvil, y asígnale una lista. Los canales aparecerán aquí solos.", d.code);
+    }
+
+    private void load(String address, boolean useCache) {
+        if (loading) return;
+        loading = true;
+        showBrowser();
+        refresh();
+        lists.execute(() -> {
+            List<Channel> result = null;
+            String error = "";
+            try {
+                if (useCache) result = store.cached();
+                if (result == null || result.isEmpty()) result = store.download(address);
+            } catch (Store.UserError e) {
+                error = e.getMessage();
+            } catch (java.net.UnknownHostException e) {
+                error = "no se encuentra su servidor";
+            } catch (java.net.SocketTimeoutException e) {
+                error = "su servidor no responde a tiempo";
+            } catch (java.net.ConnectException e) {
+                error = "no se puede conectar con su servidor";
+            } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+                Main.log("Lista", e);
+                error = e.getClass().getSimpleName(); // el mensaje podría contener la dirección
+            }
+            List<Channel> list = result;
+            String message = error;
+            Ui.later(() -> {
+                loading = false;
+                if (!address.equals(store.url())) { // cambió durante la descarga
+                    if (!store.url().isEmpty()) load(store.url(), true);
+                    return;
+                }
+                problem = message;
+                if (list == null || list.isEmpty()) {
+                    if (everything.isEmpty()) refresh();
+                    else JOptionPane.showMessageDialog(frame, "No se pudo actualizar la lista: " + message + ".\nSigues con la que tenías.",
+                            "Mi IPTV", JOptionPane.WARNING_MESSAGE);
+                    return;
+                }
+                showChannels(list);
+                guideTried = 0; // lista nueva: su guía se busca ya
+                loadGuide();
+            });
+        });
+    }
+
+    private void showChannels(List<Channel> list) {
+        everything = list;
+        String where = store.country();
+        mine = new ArrayList<>();
+        for (Channel c : list) if (where.equals(Store.ALL_COUNTRIES) || c.country.equals(where)) mine.add(c);
+        if (mine.isEmpty() && !list.isEmpty()) { // no se reconoce ninguno de ese país: se enseñan todos
+            where = Store.ALL_COUNTRIES;
+            store.setCountry(where);
+            mine = new ArrayList<>(list);
+        }
+        country.setText(where);
+        Map<String, Integer> kind = new HashMap<>();
+        sizes = new HashMap<>();
+        for (Channel c : mine) {
+            sizes.merge(c.group, 1, Integer::sum);
+            kind.computeIfAbsent(c.group, Texts::category);
+        }
+        List<String> sorted = new ArrayList<>(kind.keySet());
+        sorted.sort((a, b) -> !kind.get(a).equals(kind.get(b)) ? kind.get(a) - kind.get(b) : a.compareToIgnoreCase(b));
+        Set<String> names = new LinkedHashSet<>(List.of(FAV, ALL));
+        names.addAll(sorted);
+        if (!names.contains(group)) group = ALL;
+        sizes.put(ALL, mine.size());
+        countFavorites();
+        filling = true;
+        groups.show(new ArrayList<>(names), sizes, group);
+        filling = false;
+        showBrowser();
+        refresh();
+        top.revalidate();
+    }
+
+    private void countFavorites() {
+        int n = 0;
+        for (Channel c : mine) if (favorites.contains(c.key())) n++;
+        sizes.put(FAV, n);
+    }
+
+    private void groupChosen() {
+        if (filling) return;
+        group = groups.getSelectedValue();
+        search.setText("");
+        refresh();
+        channels.scrollRectToVisible(new Rectangle(0, 0, 1, 1));
+    }
+
+    private void searched() {
+        if (guideShown) guide.search(search.getText());
+        else refresh();
+    }
+
+    private void refresh() {
+        String q = search.getText().trim().toLowerCase(Locale.ROOT), plain = Texts.norm(q).trim();
+        List<Channel> shown = new ArrayList<>();
+        for (Channel c : mine) {
+            // Al buscar se mira en todos los grupos, con acentos o sin ellos
+            boolean match = !q.isEmpty() ? c.name.toLowerCase(Locale.ROOT).contains(q) || !plain.isEmpty() && Texts.norm(c.name).contains(plain)
+                    : group.equals(ALL) || (group.equals(FAV) ? favorites.contains(c.key()) : c.group.equals(group));
+            if (match) shown.add(c);
+        }
+        channels.favorites = favorites;
+        channels.show(shown);
+        groups.repaint();
+        if (everything.isEmpty()) {
+            status.setText(loading ? "Cargando la lista…" : problem.isEmpty() ? "Sin canales todavía" : "No se pudo cargar la lista: " + problem
+                    + (store.vpn().isEmpty() ? ". Se reintenta sola" : ". Si tu lista necesita VPN, conéctala en Windows. Se reintenta sola"));
+        } else if (shown.isEmpty()) {
+            status.setText(!q.isEmpty() ? "Ningún canal se llama así" : group.equals(FAV) ? "Aún no tienes favoritos: pulsa la estrella de un canal" : "Sin canales");
+        } else {
+            status.setText((q.isEmpty() ? "" : "Búsqueda · ") + shown.size() + (shown.size() == 1 ? " canal" : " canales"));
+        }
+    }
+
+    // Guía de fondo: logos y lo que echan ahora
+
+    private void loadGuide() {
+        if (guideBusy) return;
+        guideBusy = true;
+        guides.execute(() -> {
+            try {
+                readAir();
+                // Si falla, no se insiste cada minuto con una descarga tan grande
+                if (store.homeGuideOld() && System.currentTimeMillis() - guideTried > 30 * Times.MINUTE) {
+                    guideTried = System.currentTimeMillis();
+                    store.refreshMatches(false, false);
+                    readAir();
+                }
+            } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+                Main.log("Guía de fondo", e); // se queda con lo que hubiera
+            }
+            Ui.later(() -> guideBusy = false);
+        });
+    }
+
+    private void readAir() {
+        Map<String, String> icons = store.icons();
+        Map<String, Programme> air = store.onAir();
+        Ui.later(() -> {
+            channels.icons = icons;
+            channels.onAir = air;
+            channels.repaint();
+            showProgramme();
+        });
+    }
+
+    private void everyMinute() {
+        if (everything.isEmpty()) return;
+        loadGuide();
+        guide.minute();
+        showProgramme();
+    }
+
+    private void showProgramme() {
+        Channel c = player.channel();
+        if (c == null) return;
+        new Thread(() -> {
+            List<Programme> coming = store.around(c.url);
+            Ui.later(() -> {
+                if (player.channel() != c) return;
+                side.update(coming, null);
+                overlay.guide(Programme.nowNext(coming, System.currentTimeMillis()));
+            });
+        }, "programa").start();
+    }
+
+    // Reproductor
+
+    private void playerChanged() {
+        Channel c = player.channel();
+        boolean fav = c != null && favorites.contains(c.key());
+        if (c == null && full) toggleFull();
+        side.update(c != last ? new ArrayList<>() : null, fav);
+        overlay.controls.update(fav);
+        if (c != last) {
+            last = c;
+            frame.setTitle(c == null ? "Mi IPTV" : c.name + " · Mi IPTV");
+            overlay.guide(new Programme[2]);
+            showProgramme();
+            channels.reveal();
+            overlay.wake();
+            frame.getContentPane().revalidate();
+        }
+        overlay.update();
+        channels.repaint();
+    }
+
+    private void toggleFull() {
+        if (!full && player.channel() == null) return;
+        full = !full;
+        top.setVisible(!full);
+        body.setVisible(!full);
+        side.full(full);
+        if (full) {
+            fullScreen.enterFullScreenMode();
+            overlay.start();
+        } else {
+            overlay.stop();
+            fullScreen.exitFullScreenMode();
+            playerChanged();
+        }
+        frame.getContentPane().revalidate();
+        frame.getContentPane().repaint();
+        player.screen.requestFocusInWindow();
+    }
+
+    private void favoriteShown() {
+        if (player.channel() != null) favorite(player.channel());
+    }
+
+    private void favorite(Channel c) {
+        if (!favorites.remove(c.key())) favorites.add(c.key());
+        store.setFavorites(favorites);
+        countFavorites();
+        if (group.equals(FAV) && search.getText().isEmpty()) refresh();
+        channels.favorites = favorites;
+        channels.repaint();
+        groups.repaint();
+        playerChanged();
+    }
+
+    /** Los atajos, salvo mientras se escribe en el buscador o hay un menú o un aviso abierto. */
+    private boolean key(KeyEvent e) {
+        if (e.getID() != KeyEvent.KEY_PRESSED || KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow() != frame) return false;
+        int code = e.getKeyCode();
+        if (e.isControlDown() && code == KeyEvent.VK_F && !setupShown && !full) {
+            search.requestFocusInWindow();
+            search.selectAll();
+            return true;
+        }
+        if (javax.swing.MenuSelectionManager.defaultManager().getSelectedPath().length > 0) return false;
+        Component focus = e.getComponent();
+        if (code == KeyEvent.VK_ESCAPE) {
+            if (full) toggleFull();
+            else if (focus == search) {
+                search.setText("");
+                channels.requestFocusInWindow();
+            } else return false;
+            return true;
+        }
+        if (focus instanceof JTextComponent || e.isControlDown() || e.isAltDown()) return false;
+        if (code == KeyEvent.VK_ENTER && focus == channels && channels.getSelectedIndex() >= 0) {
+            if (player.shows(channels.getSelectedValue())) toggleFull();
+            else player.play(channels.channels, channels.getSelectedIndex());
+            return true;
+        }
+        if (player.channel() == null) return false;
+        boolean arrows = full || focus == player.screen;
+        if (code == KeyEvent.VK_F || code == KeyEvent.VK_F11) toggleFull();
+        else if (code == KeyEvent.VK_SPACE) player.toggle();
+        else if (code == KeyEvent.VK_M) player.mute();
+        else if (code == KeyEvent.VK_PAGE_UP && arrows || code == KeyEvent.VK_UP && arrows) player.step(-1);
+        else if (code == KeyEvent.VK_PAGE_DOWN && arrows || code == KeyEvent.VK_DOWN && arrows) player.step(1);
+        else if (code == KeyEvent.VK_LEFT && arrows) player.volume(player.volume - 5);
+        else if (code == KeyEvent.VK_RIGHT && arrows) player.volume(player.volume + 5);
+        else return false;
+        overlay.wake();
+        return true;
+    }
+
+    // Menús
+
+    private void chooseCountry() {
+        TreeMap<String, Integer> count = new TreeMap<>(Collator.getInstance(new Locale("es")));
+        for (Channel c : everything) count.merge(c.country, 1, Integer::sum);
+        List<String> names = new ArrayList<>(count.keySet());
+        if (names.remove(Texts.OTHER)) names.add(Texts.OTHER);
+        names.add(0, Store.ALL_COUNTRIES);
+        String[] labels = new String[names.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = names.get(i) + " (" + (i == 0 ? everything.size() : count.get(names.get(i))) + ")";
+        javax.swing.JList<String> list = new javax.swing.JList<>(labels);
+        list.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        list.setFixedCellHeight(34);
+        list.setBackground(Theme.card);
+        list.setSelectionBackground(Theme.fg);
+        list.setSelectionForeground(Theme.onFg);
+        list.setSelectedIndex(names.indexOf(store.country()));
+        list.setName("Países");
+        JPopupMenu menu = new JPopupMenu();
+        JScrollPane scroll = Ui.scroll(list, 34);
+        scroll.setPreferredSize(new Dimension(280, Math.min(names.size() * 34 + 4, 460)));
+        menu.add(scroll);
+        list.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                int i = list.locationToIndex(e.getPoint());
+                if (i < 0) return;
+                menu.setVisible(false);
+                store.setCountry(names.get(i));
+                group = ALL;
+                showChannels(everything);
+                if (guideShown) guide.country();
+            }
+        });
+        menu.show(country, country.getWidth() - 288, country.getHeight() + 6);
+        list.ensureIndexIsVisible(Math.max(0, list.getSelectedIndex()));
+    }
+
+    private void more(Component from) {
+        JPopupMenu menu = new JPopupMenu();
+        if (!store.url().isEmpty()) menu.add(Ui.item("Actualizar la lista", false, () -> load(store.url(), false)));
+        for (int i = 0; i < Theme.NAMES.length; i++) {
+            int look = i;
+            menu.add(Ui.item("Aspecto " + Theme.NAMES[i], Theme.chosen(context) == i, () -> Theme.choose(context, look)));
+        }
+        menu.addSeparator();
+        menu.add(Ui.item("Atajos del teclado", false, () -> JOptionPane.showMessageDialog(frame,
+                "F o doble clic: pantalla completa\nEsc: salir de pantalla completa\nEspacio: pausa\nM: quitar el sonido\n"
+                        + "Flechas arriba y abajo, sobre el vídeo: cambiar de canal\nFlechas a los lados o rueda, sobre el vídeo: volumen\nCtrl + F: buscar",
+                "Atajos del teclado", JOptionPane.PLAIN_MESSAGE)));
+        menu.add(new JMenuItem("Versión " + Main.version())).setEnabled(false);
+        menu.show(from, from.getWidth() - menu.getPreferredSize().width, from.getHeight() + 6);
+    }
+
+    /**
+     * El sitio de cada parte. El vídeo no cambia nunca de panel, solo de tamaño: si cambiara, Windows le daría otra
+     * ventana y VLC tendría que conectar otra vez.
+     */
+    private final class Places implements LayoutManager {
+        @Override
+        public void layoutContainer(Container p) {
+            int w = p.getWidth(), h = p.getHeight(), in = 20;
+            if (full) {
+                side.setBounds(0, 0, w, h);
+                return;
+            }
+            top.setBounds(in, 14, w - 2 * in, 42);
+            int y = 70, tall = h - y - in;
+            // En la guía la parrilla aprovecha todo el ancho si no se está viendo nada
+            boolean right = !setupShown && (!guideShown || player.channel() != null);
+            int wide = right ? Math.max(380, Math.min(620, w * (guideShown ? 34 : 37) / 100)) : 0;
+            side.setVisible(right);
+            side.setBounds(w - in - wide, y, wide, tall);
+            body.setBounds(in, y, w - 2 * in - (right ? wide + 14 : 0), tall);
+        }
+
+        @Override public Dimension preferredLayoutSize(Container p) { return new Dimension(1360, 780); }
+
+        @Override public Dimension minimumLayoutSize(Container p) { return new Dimension(900, 560); }
+
+        @Override public void addLayoutComponent(String s, Component c) {}
+
+        @Override public void removeLayoutComponent(Component c) {}
+    }
+}

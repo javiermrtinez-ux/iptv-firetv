@@ -1,0 +1,54 @@
+// Mi IPTV para Windows. Usa tal cual la lógica de la app de Android: lo que se arregle allí vale también aquí.
+plugins { id 'java' }
+
+repositories { mavenCentral() }
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+def compartidos = ['Channel', 'Texts', 'M3uParser', 'Finder', 'Guide', 'GuideDb', 'Programme', 'Match', 'Teams', 'Times',
+                   'Follow', 'Fixtures', 'Store', 'Server']
+def compartir = tasks.register('compartir', Sync) {
+    from('../app/src/main/java') { compartidos.each { include "com/javier/iptv/${it}.java" } }
+    into layout.buildDirectory.dir('compartido')
+}
+sourceSets.main {
+    java.srcDir 'src/android/java' // lo poco de Android que usa esa lógica, hecho para el PC
+    java.srcDir compartir
+}
+
+dependencies {
+    implementation 'uk.co.caprica:vlcj:4.12.1'            // GPL 3
+    implementation 'com.formdev:flatlaf:3.7.2'            // Apache 2
+    implementation 'com.formdev:flatlaf-extras:3.7.2'
+    implementation 'org.xerial:sqlite-jdbc:3.55.0.0'      // Apache 2
+    implementation 'org.json:json:20261213'
+    runtimeOnly 'org.slf4j:slf4j-nop:2.0.20'
+}
+
+processResources {
+    from('../app/src/main/res/font') { include '*.ttf' }
+    from('../app/src/main/res/drawable-nodpi') { include 'logo.png', 'icon.png' }
+}
+
+def compilacion = project.findProperty('compilacion') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '0'
+version = "0.1.$compilacion"
+jar {
+    archiveFileName = 'mi-iptv.jar'
+    manifest { attributes 'Main-Class': 'com.javier.iptv.Main', 'Implementation-Version': project.version }
+}
+
+/** Todo lo que lleva el programa, junto en una carpeta, para jpackage. */
+tasks.register('juntar', Sync) {
+    from jar
+    from configurations.runtimeClasspath
+    into layout.buildDirectory.dir('programa')
+}
+
+/** La prueba que recorre el programa ya instalado; va en su propio .jar, que no se entrega. */
+sourceSets { pruebas { java.srcDir 'pruebas'; compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath } }
+tasks.register('recorrido', Jar) {
+    from sourceSets.pruebas.output
+    archiveFileName = 'recorrido.jar'
+    manifest { attributes 'Premain-Class': 'com.javier.iptv.Recorrido' }
+}

@@ -373,7 +373,7 @@ final class Store {
             } catch (UserError e) {
                 continue; // esa liga no está esta temporada
             }
-            if (!tmp.renameTo(calendarFile(league[0]))) tmp.delete();
+            if (!replace(tmp, calendarFile(league[0]))) tmp.delete();
         }
         prefs.edit().putLong("calendarTime2", now).apply();
     }
@@ -610,8 +610,11 @@ final class Store {
                 new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
             M3uParser.write(list, w);
         }
-        if (!tmp.renameTo(cache)) throw new UserError("No se pudo guardar la lista");
+        if (!replace(tmp, cache)) throw new UserError("No se pudo guardar la lista");
     }
+
+    /** En Android el cambio pisa el archivo anterior; en Windows, donde también se usa esta clase, antes hay que quitarlo. */
+    private static boolean replace(File from, File to) { return from.renameTo(to) || to.delete() && from.renameTo(to); }
 
     static class UserError extends IOException {
         UserError(String m) { super(m); }
