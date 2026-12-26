@@ -6,6 +6,10 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.file.Files;
@@ -39,11 +43,43 @@ public final class Main {
             JPopupMenu.setDefaultLightWeightPopupEnabled(false);
             ToolTipManager.sharedInstance().setLightWeightPopupEnabled(false);
             if (lock == null) {
-                JOptionPane.showMessageDialog(null, "Lemonade ya está abierta. Búscala en la barra de tareas.", "Lemonade", JOptionPane.INFORMATION_MESSAGE);
+                if (!wake()) JOptionPane.showMessageDialog(null, "Lemonade ya está abierta. Búscala en la barra de tareas.", "Lemonade", JOptionPane.INFORMATION_MESSAGE);
                 System.exit(0);
             }
-            new MainWindow(context).open();
+            MainWindow window = new MainWindow(context, folder);
+            window.open(args.length > 0 && args[0].equals("--fondo"));
+            listen(window::front);
         });
+    }
+
+    /** Si se abre otra vez, la que ya está abierta se pone delante: puede estar solo junto al reloj. */
+    private static void listen(Runnable front) {
+        try {
+            ServerSocket door = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+            Files.writeString(new File(folder, "puerta").toPath(), String.valueOf(door.getLocalPort()));
+            Thread t = new Thread(() -> {
+                while (true) try (Socket s = door.accept()) {
+                    s.getOutputStream().write('L');
+                    Ui.later(front);
+                } catch (IOException e) {
+                    return;
+                }
+            }, "puerta");
+            t.setDaemon(true);
+            t.start();
+        } catch (IOException e) {
+            log("Puerta", e);
+        }
+    }
+
+    private static boolean wake() {
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), Integer.parseInt(Files.readString(new File(folder, "puerta").toPath()).trim())), 2000);
+            s.setSoTimeout(2000);
+            return s.getInputStream().read() == 'L';
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     static String version() {
@@ -52,10 +88,13 @@ public final class Main {
     }
 
     /** El VLC que viene con el programa, al lado del .exe; null fuera del instalado, y entonces vale el del equipo. */
-    static File vlcFolder() {
+    static File vlcFolder() { return beside("vlc"); }
+
+    /** Algo que se instala al lado del programa; null si no está. */
+    static File beside(String name) {
         String exe = System.getProperty("jpackage.app-path");
-        File f = exe == null ? null : new File(new File(exe).getParentFile(), "vlc");
-        return f != null && f.isDirectory() ? f : null;
+        File f = exe == null ? null : new File(new File(exe).getParentFile(), name.replace('/', File.separatorChar));
+        return f != null && f.exists() ? f : null;
     }
 
     /** Los mensajes de error pueden traer la dirección de la lista, con el usuario y la contraseña: se quitan. */

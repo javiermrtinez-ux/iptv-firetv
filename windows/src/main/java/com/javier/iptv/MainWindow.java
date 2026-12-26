@@ -78,12 +78,55 @@ final class MainWindow {
     private volatile long guideTried;
     private Channel last;
 
-    MainWindow(Context context) {
+    private final Vpn vpn;
+    private final Alerts alerts;
+    private final Tray tray;
+    private final Update update;
+    private final AdminView admin;
+    private final Btn vpnButton = new Btn(Btn.Kind.NORMAL, null, "VPN OFF", null), updateButton = new Btn(Btn.Kind.PRIMARY, null, "Actualizar", null);
+    private final ExecutorService errands = background("recados");
+    private Update.Version newer;
+    private boolean adminShown, told;
+    private int vpnWas;
+    private long looked, asked;
+
+    MainWindow(Context context, java.io.File folder) {
         this.context = context;
         Pictures.context = context;
         store = new Store(context);
         favorites = store.favorites();
         player = new Player(context, store, this::playerChanged);
+        vpn = new Vpn(store, folder, new Vpn.Host() {
+            @Override
+            public boolean install() {
+                boolean[] yes = new boolean[1];
+                try {
+                    javax.swing.SwingUtilities.invokeAndWait(() -> yes[0] = Forms.ask(frame, "Instalar la VPN",
+                            "Solo la primera vez: Windows pedirá permiso para instalar OpenVPN, el programa oficial que hace la conexión. Tarda alrededor de un minuto.", "Instalar"));
+                } catch (InterruptedException | java.lang.reflect.InvocationTargetException e) {
+                    return false;
+                }
+                return yes[0];
+            }
+
+            @Override public void changed() { vpnChanged(); }
+        });
+        player.route = vpn::address;
+        vpnButton.addActionListener(e -> vpn.toggle());
+        vpnButton.setName("VPN");
+        update = new Update(store, folder, this::quit);
+        updateButton.addActionListener(e -> {
+            if (newer != null) update.start(frame, newer);
+        });
+        updateButton.setVisible(false);
+        tray = new Tray(this::front, this::quit);
+        alerts = new Alerts(store, (title, text, open) -> Ui.later(() -> tray.notify(title, text, () -> {
+            if (setupShown) return;
+            if (adminShown) admin(false);
+            if (open.isEmpty()) showFollowed();
+            else player.play(open, 0);
+        })));
+        admin = new AdminView(store, frame, this::sync, () -> admin(false));
         side = new SidePanel(player, new Controls(player, false, this::favoriteShown, this::toggleFull));
         overlay = new Overlay(frame, player, new Controls(player, true, this::favoriteShown, this::toggleFull));
         fullScreen = new AdaptiveFullScreenStrategy(frame);
@@ -91,6 +134,8 @@ final class MainWindow {
             @Override public void play(List<Channel> channels) { player.play(channels, 0); }
 
             @Override public void work(Runnable r) { guides.execute(r); }
+
+            @Override public void followed() { sync(); }
         });
         channels = new ChannelList(player, new ChannelList.Listener() {
             @Override public void play(int index) { player.play(channels.channels, index); }
@@ -103,8 +148,8 @@ final class MainWindow {
             channels.repaint();
             guide.repaint();
         };
-        channelsTab = new Btn(Btn.Kind.CHIP, null, "Canales", () -> show(false));
-        guideTab = new Btn(Btn.Kind.CHIP, null, "Guía", () -> show(true));
+        channelsTab = new Btn(Btn.Kind.CHIP, null, "Canales", () -> tab(false));
+        guideTab = new Btn(Btn.Kind.CHIP, null, "Guía", () -> tab(true));
         country = new Btn(Btn.Kind.NORMAL, null, store.country(), this::chooseCountry);
         country.setName("País");
         setup = setup();
@@ -150,9 +195,16 @@ final class MainWindow {
         };
         Btn menu = Btn.icon(Btn.Kind.NORMAL, "menu", "Más", null);
         menu.addActionListener(e -> more(menu));
+        // Como mantener pulsado en el móvil: la entrada del administrador no se enseña a los demás
+        menu.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (e.getButton() == MouseEvent.BUTTON3) enterAdmin();
+            }
+        });
         top.setLayout(new BoxLayout(top, BoxLayout.X_AXIS));
         for (Component c : new Component[] {logo, Box.createHorizontalStrut(16), channelsTab, Box.createHorizontalStrut(8), guideTab,
-                Box.createHorizontalStrut(20), search, Box.createHorizontalGlue(), country, Box.createHorizontalStrut(8), menu}) top.add(c);
+                Box.createHorizontalStrut(20), search, Box.createHorizontalGlue(), updateButton, Box.createHorizontalStrut(8), vpnButton, Box.createHorizontalStrut(8), country, Box.createHorizontalStrut(8), menu}) top.add(c);
 
         Ui.Card left = new Ui.Card(new BorderLayout()), middle = new Ui.Card(new BorderLayout());
         left.setBorder(BorderFactory.createEmptyBorder(8, 2, 8, 4));
@@ -171,6 +223,7 @@ final class MainWindow {
         body.add(setup, "aviso");
         body.add(browser, "canales");
         body.add(guide, "guia");
+        body.add(admin, "admin");
         JPanel root = new JPanel(new Places());
         root.add(top);
         root.add(body);
@@ -202,13 +255,177 @@ final class MainWindow {
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
+                if (!background() || !tray.ready()) {
+                    quit();
+                    return;
+                }
                 if (full) toggleFull();
                 remember();
+                if (player.channel() != null) player.stop();
                 frame.setVisible(false);
-                player.release();
-                System.exit(0);
+                if (told) return;
+                told = true;
+                tray.notify("Lemonade sigue abierta", "Está junto al reloj para avisarte de tus partidos. Con el botón derecho puedes salir", null);
             }
         });
+    }
+
+    private void quit() {
+        if (full) toggleFull();
+        if (frame.isVisible()) remember();
+        frame.setVisible(false);
+        tray.remove();
+        player.release();
+        try {
+            vpn.stop().join(2000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        System.exit(0);
+    }
+
+    /** Delante, aunque estuviera solo junto al reloj. */
+    void front() {
+        if (!frame.isVisible()) {
+            frame.setVisible(true);
+            Theme.titleBar(frame);
+        }
+        frame.setExtendedState(frame.getExtendedState() & ~JFrame.ICONIFIED);
+        frame.toFront();
+    }
+
+    /** Si avisa también con la ventana cerrada. */
+    private boolean background() { return context.getSharedPreferences("iptv", Context.MODE_PRIVATE).getBoolean("background", false); }
+
+    // VPN, avisos, versiones nuevas y administración
+
+    private void showFollowed() {
+        show(true);
+        guide.tab(true);
+    }
+
+    private void vpnChanged() {
+        vpnButton.setText(vpn.state == Vpn.ON ? "VPN ON" : vpn.state == Vpn.OFF ? "VPN OFF" : "VPN…");
+        vpnButton.setToolTipText(vpn.state == Vpn.ON ? "Lemonade va por la VPN. Pulsa para quitarla" : vpn.state == Vpn.OFF ? "Pulsa para que Lemonade vaya por la VPN" : "Conectando. Pulsa para cancelar");
+        vpnButton.tint(vpn.state == Vpn.ON ? Theme.bar : vpn.state == Vpn.OFF ? Theme.bad : Theme.warn);
+        vpnButton.setVisible(vpn.available() || vpn.state != Vpn.OFF);
+        top.revalidate();
+        boolean moved = (vpnWas == Vpn.ON) != (vpn.state == Vpn.ON);
+        vpnWas = vpn.state;
+        if (moved) {
+            player.reconnect();
+            sync();
+            if (everything.isEmpty() && !store.url().isEmpty()) load(store.url(), true);
+        }
+        if (!vpn.problem.isEmpty()) {
+            String why = vpn.problem;
+            vpn.problem = "";
+            Ui.later(() -> Forms.tell(frame, "VPN sin conectar", why));
+        }
+    }
+
+    /** Cada medio minuto, también sin ventana. */
+    private void errands() {
+        long now = System.currentTimeMillis();
+        boolean versions = now - looked > 3 * Times.HOUR, devices = now - asked > 5 * Times.MINUTE && !adminShown && !store.adminToken().isEmpty();
+        if (versions) looked = now;
+        if (devices) asked = now;
+        errands.execute(() -> {
+            try {
+                alerts.check(now);
+                if (versions) {
+                    Update.Version v = Update.find();
+                    if (v != null) Ui.later(() -> offer(v));
+                }
+                if (devices) {
+                    String fresh = Alerts.newDevices(store, Server.call("/api/admin/state", store.adminToken(), null));
+                    if (!fresh.isEmpty()) Ui.later(() -> tray.notify("Dispositivo nuevo pendiente", fresh, () -> admin(true)));
+                }
+            } catch (java.io.IOException e) {
+                // Sin conexión: a la siguiente
+            } catch (RuntimeException e) {
+                Main.log("Recados", e);
+            }
+        });
+    }
+
+    private void offer(Update.Version v) {
+        newer = v;
+        updateButton.setText("Actualizar a la " + v.name());
+        updateButton.setVisible(true);
+        top.revalidate();
+        if (store.notifiedCode() == v.code()) return;
+        store.setNotifiedCode(v.code());
+        if (!frame.isVisible()) tray.notify("Lemonade " + v.name() + " disponible", "Ábrela para actualizar", null);
+    }
+
+    private void lookForUpdate() {
+        looked = System.currentTimeMillis();
+        errands.execute(() -> {
+            Update.Version v = Update.find();
+            Ui.later(() -> {
+                if (v == null) Forms.tell(frame, "Nada nuevo", "La versión " + Main.version() + " es la última, o no hay conexión para saberlo.");
+                else {
+                    offer(v);
+                    update.start(frame, v);
+                }
+            });
+        });
+    }
+
+    private void enterAdmin() {
+        AdminView.login(store, frame, () -> {
+            admin(true);
+            sync(); // entrar aprueba este equipo
+        });
+    }
+
+    private void admin(boolean on) {
+        if (on && store.adminToken().isEmpty()) return;
+        if (on && full) toggleFull();
+        adminShown = on;
+        if (on) {
+            guide.closed();
+            channelsTab.active(false);
+            guideTab.active(false);
+            cards.show(body, "admin");
+            admin.open();
+        } else {
+            admin.closed();
+            if (setupShown) cards.show(body, "aviso");
+            else show(false);
+        }
+        controls(on || !setupShown);
+        search.setVisible(!on && !setupShown);
+        country.setVisible(!on && !setupShown);
+        frame.getContentPane().revalidate();
+        frame.getContentPane().repaint();
+    }
+
+    private void myAlerts() {
+        boolean[] back = {background()};
+        javax.swing.JCheckBox stay = FollowPicker.check("Avisar también con Lemonade cerrada (se queda junto al reloj)", back[0], yes -> back[0] = yes);
+        boolean own = store.ownAlerts();
+        new AlertsWindow(frame, "Mis avisos", own ? "Los has elegido tú para este equipo" : "Son los de tu lista. Cámbialos solo para este equipo",
+                store.alertTimes(), null, own, stay, new Btn(Btn.Kind.NORMAL, null, "Probar", () -> tray.notify("Aviso de prueba", "Así llegarán los avisos de tus partidos", null)),
+                (when, follow, reset) -> {
+                    context.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putBoolean("background", back[0]).apply();
+                    Tray.startWithWindows(back[0]);
+                    if (!reset && when.equals(store.alertTimes())) return;
+                    errands.execute(() -> {
+                        String wrong = "";
+                        try {
+                            org.json.JSONObject mine = Server.call("/api/alerts", store.deviceToken(), reset ? Server.json("reset", "1") : Server.json("when", when)).optJSONObject("alerts");
+                            if (mine != null) store.setAlerts(mine);
+                        } catch (Store.UserError e) {
+                            wrong = e.getMessage();
+                        } catch (java.io.IOException e) {
+                            wrong = "No se puede conectar con el servidor. Revisa la conexión";
+                        }
+                        String why = wrong;
+                        if (!why.isEmpty()) Ui.later(() -> Forms.tell(frame, "No se ha guardado", why));
+                    });
+                }).show();
     }
 
     /** Pendiente de aprobar, bloqueado o sin servidor. */
@@ -218,7 +435,8 @@ final class MainWindow {
         card.setBorder(BorderFactory.createEmptyBorder(34, 40, 34, 40));
         setupTitle.setName("Aviso");
         setupCode.setName("Código");
-        Btn retry = new Btn(Btn.Kind.PRIMARY, null, "Reintentar", this::sync);
+        JPanel retry = Ui.clear(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0), new Btn(Btn.Kind.PRIMARY, null, "Reintentar", this::sync),
+                Box.createHorizontalStrut(8), new Btn(Btn.Kind.NORMAL, null, "Soy el administrador", this::enterAdmin));
         for (Component c : new Component[] {setupTitle, Box.createVerticalStrut(10), setupText, Box.createVerticalStrut(18), setupCode,
                 Box.createVerticalStrut(18), retry}) {
             if (c instanceof javax.swing.JComponent) ((javax.swing.JComponent) c).setAlignmentX(0);
@@ -227,18 +445,24 @@ final class MainWindow {
         return Ui.clear(new GridBagLayout(), card);
     }
 
-    void open() {
+    /** @param hidden solo junto al reloj, para avisar. */
+    void open(boolean hidden) {
         android.content.SharedPreferences p = context.getSharedPreferences("iptv", Context.MODE_PRIVATE);
         Rectangle screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
         frame.setSize(Math.min(p.getInt("width", 1360), screen.width), Math.min(p.getInt("height", 820), screen.height));
         frame.setLocationRelativeTo(null);
         if (p.getBoolean("maximized", false)) frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         showSetup("Conectando…", "Un momento", "");
-        frame.setVisible(true);
-        Theme.titleBar(frame);
+        if (!hidden || !tray.ready()) front();
         if (!store.url().isEmpty()) load(store.url(), true);
         minute.start();
+        vpnChanged();
         sync();
+        new Timer(30000, e -> errands()).start();
+        Ui.later(() -> {
+            errands();
+            update.finished(frame, this::lookForUpdate);
+        });
     }
 
     private void remember() {
@@ -250,8 +474,19 @@ final class MainWindow {
 
     // Qué se ve
 
+    private void tab(boolean guideNow) {
+        if (adminShown) admin(false);
+        show(guideNow);
+    }
+
     private void show(boolean guideNow) {
         if (setupShown) return;
+        if (adminShown) {
+            adminShown = false;
+            admin.closed();
+            search.setVisible(true);
+            country.setVisible(true);
+        }
         guideShown = guideNow;
         channelsTab.active(!guideNow);
         guideTab.active(guideNow);
@@ -273,8 +508,10 @@ final class MainWindow {
         if (player.channel() != null) player.stop();
         setupShown = true;
         guide.closed();
-        cards.show(body, "aviso");
-        controls(false);
+        if (!adminShown) {
+            cards.show(body, "aviso");
+            controls(false);
+        }
         frame.getContentPane().revalidate();
         frame.getContentPane().repaint();
     }
@@ -286,6 +523,7 @@ final class MainWindow {
     private void showBrowser() {
         if (!setupShown) return;
         setupShown = false;
+        if (adminShown) return; // ya se verá al salir de Administración
         controls(true);
         show(false);
         channels.requestFocusInWindow();
@@ -313,6 +551,8 @@ final class MainWindow {
             String message = error;
             Ui.later(() -> {
                 syncing = false;
+                if (device != null && !vpn.available() && vpn.state != Vpn.OFF) vpn.stop(); // la han quitado, o a este equipo
+                vpnButton.setVisible(vpn.available() || vpn.state != Vpn.OFF);
                 if (device != null) apply(device);
                 // Sin servidor se sigue con la última lista recibida
                 else if (store.url().isEmpty()) showSetup("Sin conexión con el servidor", message, "");
@@ -330,7 +570,7 @@ final class MainWindow {
         everything = new ArrayList<>();
         if (d.status.equals("approved")) showSetup("Equipo aprobado", "Falta que el administrador le asigne una lista.", "");
         else if (d.status.equals("blocked")) showSetup("Equipo bloqueado", "Habla con el administrador.", "");
-        else showSetup("Pendiente de aprobar", "Apruébalo en Administración, en la app del móvil, y asígnale una lista. Los canales aparecerán aquí solos.", d.code);
+        else showSetup("Pendiente de aprobar", "Apruébalo en Administración y asígnale una lista. Los canales aparecerán aquí solos.", d.code);
     }
 
     private void load(String address, boolean useCache) {
@@ -443,7 +683,7 @@ final class MainWindow {
         groups.repaint();
         if (everything.isEmpty()) {
             status.setText(loading ? "Cargando la lista…" : problem.isEmpty() ? "Sin canales todavía" : "No se pudo cargar la lista: " + problem
-                    + (store.vpn().isEmpty() ? ". Se reintenta sola" : ". Si tu lista necesita VPN, conéctala en Windows. Se reintenta sola"));
+                    + (store.vpn().isEmpty() ? ". Se reintenta sola" : ". Si tu lista necesita VPN, pulsa el botón VPN. Se reintenta sola"));
         } else if (shown.isEmpty()) {
             status.setText(!q.isEmpty() ? "Ningún canal se llama así" : group.equals(FAV) ? "Aún no tienes favoritos: pulsa la estrella de un canal" : "Sin canales");
         } else {
@@ -637,7 +877,12 @@ final class MainWindow {
 
     private void more(Component from) {
         JPopupMenu menu = new JPopupMenu();
-        if (!store.url().isEmpty()) menu.add(Ui.item("Actualizar la lista", false, () -> load(store.url(), false)));
+        if (!store.url().isEmpty()) {
+            menu.add(Ui.item("Actualizar la lista", false, () -> load(store.url(), false)));
+            menu.add(Ui.item("Mis avisos", false, this::myAlerts));
+        }
+        if (!store.adminToken().isEmpty()) menu.add(Ui.item("Administración", false, () -> admin(true)));
+        menu.addSeparator();
         for (int i = 0; i < Theme.NAMES.length; i++) {
             int look = i;
             menu.add(Ui.item("Aspecto " + Theme.NAMES[i], Theme.chosen(context) == i, () -> Theme.choose(context, look)));
@@ -647,6 +892,8 @@ final class MainWindow {
                 "F o doble clic: pantalla completa\nEsc: salir de pantalla completa\nEspacio: pausa\nM: quitar el sonido\n"
                         + "Flechas arriba y abajo, sobre el vídeo: cambiar de canal\nFlechas a los lados o rueda, sobre el vídeo: volumen\nCtrl + F: buscar",
                 "Atajos del teclado", JOptionPane.PLAIN_MESSAGE)));
+        menu.add(Ui.item("Buscar versión nueva", false, this::lookForUpdate));
+        menu.add(Ui.item("Salir", false, this::quit));
         menu.add(new JMenuItem("Versión " + Main.version())).setEnabled(false);
         menu.show(from, from.getWidth() - menu.getPreferredSize().width, from.getHeight() + 6);
     }
@@ -666,7 +913,7 @@ final class MainWindow {
             top.setBounds(in, 14, w - 2 * in, 42);
             int y = 70, tall = h - y - in;
             // En la guía la parrilla aprovecha todo el ancho si no se está viendo nada
-            boolean right = !setupShown && (!guideShown || player.channel() != null);
+            boolean right = !setupShown && (!guideShown && !adminShown || player.channel() != null);
             int wide = right ? Math.max(380, Math.min(620, w * (guideShown ? 34 : 37) / 100)) : 0;
             side.setVisible(right);
             side.setBounds(w - in - wide, y, wide, tall);

@@ -1,6 +1,7 @@
 Lemonade para Windows incluye, sin modificarlos:
 
 - VLC / LibVLC 3 (VideoLAN), LGPL 2.1 o posterior, con módulos bajo GPL 2 o posterior. Código: https://code.videolan.org/videolan/vlc
+- OpenVPN 2.7 (OpenVPN Inc.), GPL 2, con sus controladores ovpn-dco y TAP-Windows6. Se instala aparte, solo si se usa la VPN. Código: https://github.com/OpenVPN
 - vlcj 4 (Caprica Software), GPL 3. Código: https://github.com/caprica/vlcj
 - FlatLaf (FormDev) y SQLite JDBC (Taro L. Saito), Apache 2.0; JSVG (Jannis Weis), MIT; JNA, Apache 2.0 o LGPL 2.1; SLF4J, MIT
 - JSON-java, dominio público

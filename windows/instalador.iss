@@ -15,7 +15,11 @@ OutputDir=build
 OutputBaseFilename=Lemonade-Windows
 SetupIconFile=build\icono.ico
 UninstallDisplayIcon={app}\Lemonade.exe
+#ifdef Rapido
+Compression=lzma2/fast
+#else
 Compression=lzma2/max
+#endif
 SolidCompression=yes
 WizardStyle=modern
 ; Si está abierta al actualizar, la cierra y sigue
@@ -33,6 +37,7 @@ Name: "escritorio"; Description: "Poner un acceso directo en el escritorio"
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\runtime"
 Type: filesandordirs; Name: "{app}\vlc"
+Type: filesandordirs; Name: "{app}\vpn"
 
 [Files]
 Source: "build\imagen\Lemonade\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -43,6 +48,10 @@ Name: "{userdesktop}\Lemonade"; Filename: "{app}\Lemonade.exe"; Tasks: escritori
 
 [Run]
 Filename: "{app}\Lemonade.exe"; Description: "Abrir Lemonade"; Flags: nowait postinstall skipifsilent
+
+[Registry]
+; La app lo pone si se quiere avisar con la ventana cerrada; al desinstalar se va
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Lemonade"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
 
 [UninstallDelete]
 ; Al desinstalar no queda nada de la lista, que lleva usuario y contraseña

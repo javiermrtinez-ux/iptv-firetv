@@ -1,6 +1,7 @@
 name: Lemonade para Windows
 # Compila el programa, lo instala en un Windows de verdad y lo recorre con un servidor y canales de ejemplo.
-# No publica ninguna versión: el instalador queda como archivo de la ejecución.
+# Si todo pasa, y solo desde la rama de Windows, publica el instalador en la etiqueta fija "windows", aparte de la APK:
+# no cambia releases/latest. De ahí se actualiza Lemonade sola (y de tv.dutifri.com, que guarda una copia).
 on:
   push:
     branches: ["claude/*", "windows*"]
@@ -8,7 +9,7 @@ on:
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "windows-${{ github.ref }}", cancel-in-progress: true }
-env: { VLC: 3.0.21 }
+env: { VLC: 3.0.21, OPENVPN: 2.7.10-I001 }
 jobs:
   windows:
     runs-on: windows-2022
@@ -28,6 +29,14 @@ jobs:
           want="$(curl -fsSL --retry 5 "https://download.videolan.org/pub/videolan/vlc/$VLC/win64/vlc-$VLC-win64.zip.sha256" | cut -d' ' -f1)"
           echo "$want *build/vlc.zip" | sha256sum -c
           7z x -y -obuild/vlc build/vlc.zip >/dev/null
+      - name: Traer OpenVPN y comprobar que es el oficial
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          Invoke-WebRequest "https://swupdate.openvpn.org/community/releases/OpenVPN-$env:OPENVPN-amd64.msi" -OutFile build\OpenVPN.msi -MaximumRetryCount 5 -RetryIntervalSec 5
+          $s = Get-AuthenticodeSignature build\OpenVPN.msi
+          Write-Output $s.Status $s.SignerCertificate.Subject
+          if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'OpenVPN') { exit 1 }
       - name: Preparar el programa
         run: |
           python -m pip install --quiet pillow cryptography
@@ -45,6 +54,7 @@ jobs:
           cp -r "$from/plugins" "$to"
           rm -rf "$to"/plugins/{gui,skins2,control,stream_out,access_output,mux,visualization,services_discovery,lua}
           "$from/vlc-cache-gen.exe" "$(cygpath -w "$PWD/$to/plugins")"
+          mkdir -p build/imagen/Lemonade/vpn && cp build/OpenVPN.msi build/imagen/Lemonade/vpn/
           cp -r ../licencias "build/imagen/Lemonade/licencias"
           du -sh "build/imagen/Lemonade" "$to"
       - name: Hacer el instalador
@@ -53,6 +63,15 @@ jobs:
           [ -x "$inno" ] || choco install innosetup -y --no-progress
           MSYS2_ARG_CONV_EXCL='*' "$inno" /Q "/DVersion=0.1.$GITHUB_RUN_NUMBER" instalador.iss
           ls -la build/*.exe; sha256sum build/Lemonade-Windows.exe
+      - name: Hacer también la versión siguiente, para probar que se actualiza
+        run: |
+          next=$((GITHUB_RUN_NUMBER + 1))
+          mkdir -p build/nueva && cp build/libs/lemonade.jar build/lemonade.antes
+          gradle --no-daemon -q jar -Pcompilacion=$next
+          cp build/libs/lemonade.jar build/imagen/Lemonade/app/lemonade.jar
+          MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=0.1.$next" "/DRapido=1" "/Obuild\\nueva" instalador.iss
+          cp build/lemonade.antes build/libs/lemonade.jar
+          printf '{"code": %s, "name": "0.1.%s", "sha256": "%s"}\n' "$next" "$next" "$(sha256sum build/nueva/Lemonade-Windows.exe | cut -d' ' -f1)" | tee build/nueva/version.json
       - name: Instalarlo como lo haría una persona
         shell: pwsh
         run: |
@@ -95,3 +114,105 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with: { name: Lemonade-Windows, path: windows/build/Lemonade-Windows.exe, retention-days: 30, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piezas
+          path: |
+            windows/build/nueva
+            windows/build/libs/recorrido.jar
+          retention-days: 1
+          compression-level: 0
+
+  # Lo que necesita otra máquina o cambiar el programa: la VPN de verdad y actualizarse
+  vpn:
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults: { run: { shell: pwsh, working-directory: windows } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Lemonade-Windows, path: windows/build }
+      - uses: actions/download-artifact@v4
+        with: { name: piezas, path: windows/build }
+      - name: Instalar y poner en marcha los canales
+        run: |
+          Start-Process build\Lemonade-Windows.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          choco install ffmpeg -y --no-progress | Select-Object -Last 2
+          python -m pip install --quiet cryptography
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+      - name: Un servidor OpenVPN en un Linux aparte
+        run: |
+          wsl --set-default-version 2
+          wsl --install -d Ubuntu-24.04 --no-launch --web-download
+          ffmpeg -y -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=frequency=300 -t 60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 25 -c:a aac -f mpegts build\canal.ts
+          $dir = (wsl -d Ubuntu-24.04 -u root wslpath -a ($PWD.Path -replace '\\','/')).Trim()
+          (Get-Content pruebas\vpn.sh -Raw) -replace "`r`n", "`n" | Set-Content build\vpn.sh -NoNewline
+          Start-Process wsl -ArgumentList '-d','Ubuntu-24.04','-u','root','bash',"$dir/build/vpn.sh","$dir/build/canal.ts","$dir/build/vpn.ovpn" -RedirectStandardOutput build\vpn.log -RedirectStandardError build\vpn-error.log -NoNewWindow
+          foreach ($i in 1..150) { if ((Get-Content build\vpn.log -ErrorAction SilentlyContinue) -match 'en marcha') { break }; Start-Sleep 1 }
+          Get-Content build\vpn.log, build\vpn-error.log
+          $ip = (Select-String -Path build\vpn.ovpn -Pattern '^remote (\S+)').Matches.Groups[1].Value
+          foreach ($i in 1..20) { if ((Test-NetConnection $ip -Port 1194 -WarningAction SilentlyContinue).TcpTestSucceeded) { Write-Output "Llega a $ip"; exit 0 }; Start-Sleep 1 }
+          exit 1
+      - name: Recorrer la VPN y la actualización
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $s = Start-Process python -ArgumentList 'pruebas/servidor.py' -PassThru -NoNewWindow -RedirectStandardOutput build\servidor.log -RedirectStandardError build\servidor.err
+          foreach ($i in 1..90) { if ((Get-Content build\servidor.log -ErrorAction SilentlyContinue) -match 'listo') { break }; Start-Sleep 1 }
+          $agent = (Resolve-Path build\libs\recorrido.jar).Path
+          $next = (Get-Content build\nueva\version.json | ConvertFrom-Json).code
+          $exe = "$env:LOCALAPPDATA\Programs\Lemonade\Lemonade.exe"
+          $base = "-javaagent:$agent=$PWD\build\capturas -Dservidor=http://127.0.0.1:8787 -Dguia=http://127.0.0.1:9000/guia.xml -Dcalendario=http://127.0.0.1:9000/c/ -DcalendarioPropio=http://127.0.0.1:9000/c/ -Dnueva=$next"
+          $bad = $false
+          $env:JAVA_TOOL_OPTIONS = "$base -Dparte=vpn -Dactualizaciones=http://127.0.0.1:9000/ninguna/ -Drecorrido.log=$PWD\build\vpn-recorrido.log"
+          $p = Start-Process $exe -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); $bad = $true }
+          Get-Content build\vpn-recorrido.log -Encoding utf8
+          if (-not (Select-String -Path build\vpn-recorrido.log -Pattern 'RECORRIDO BIEN' -Quiet)) {
+            $bad = $true
+            Get-Content "$env:LOCALAPPDATA\Lemonade\vpn\registro.txt" -Tail 80 -ErrorAction SilentlyContinue
+            wsl -d Ubuntu-24.04 -u root tail -40 /srv/vpn/servidor.log
+            Get-WinEvent -LogName Application -MaxEvents 40 | Where-Object ProviderName -match 'openvpn' | Format-List TimeCreated, Message
+            route print -4
+          }
+          Start-Sleep 3
+          if (Get-Process openvpn -ErrorAction SilentlyContinue) { Write-Output 'OpenVPN se queda en marcha al salir'; $bad = $true }
+          if (Test-Path "$env:LOCALAPPDATA\Lemonade\vpn\conexion.ovpn") { Write-Output 'Quedan las claves de la VPN en el disco'; $bad = $true }
+
+          $env:JAVA_TOOL_OPTIONS = "$base -Dparte=actualizar -Dactualizaciones=http://127.0.0.1:9000/nueva/ -Drecorrido.log=$PWD\build\actualizar-recorrido.log"
+          Start-Process $exe
+          foreach ($i in 1..180) { if (Select-String -Path build\actualizar-recorrido.log -Pattern 'RECORRIDO BIEN' -Quiet -ErrorAction SilentlyContinue) { break }; Start-Sleep 1 }
+          Get-Content build\actualizar-recorrido.log -Encoding utf8
+          if (-not (Select-String -Path build\actualizar-recorrido.log -Pattern 'RECORRIDO BIEN' -Quiet)) { $bad = $true; Get-Content "$env:LOCALAPPDATA\Lemonade\instalador.log" -Tail 40 -ErrorAction SilentlyContinue }
+          Get-Content "$env:LOCALAPPDATA\Lemonade\registro.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-Object -First 80
+          Copy-Item "$env:LOCALAPPDATA\Lemonade\vpn\registro.txt" build\openvpn.log -ErrorAction SilentlyContinue
+          if ($bad) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-vpn
+          path: |
+            windows/build/capturas
+            windows/build/*.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+  publicar:
+    needs: [windows, vpn]
+    if: github.ref == 'refs/heads/claude/project-thread-aq9sod' || startsWith(github.ref, 'refs/heads/windows')
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Lemonade-Windows }
+      - name: Publicar en la etiqueta windows, sin tocar la última versión de la APK
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          n=$GITHUB_RUN_NUMBER
+          printf '{"code": %s, "name": "0.1.%s", "sha256": "%s"}\n' "$n" "$n" "$(sha256sum Lemonade-Windows.exe | cut -d' ' -f1)" | tee version.json
+          before="$(gh api "repos/$GH_REPO/releases/latest" -q .tag_name)"
+          gh release view windows >/dev/null 2>&1 || gh release create windows --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Lemonade para Windows" --notes "Siempre la última versión para Windows. Compilación automática."
+          gh release upload windows Lemonade-Windows.exe --clobber
+          gh release upload windows version.json --clobber
+          [ "$(gh api "repos/$GH_REPO/releases/latest" -q .tag_name)" = "$before" ]

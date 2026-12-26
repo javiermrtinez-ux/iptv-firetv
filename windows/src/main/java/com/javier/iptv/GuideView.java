@@ -25,6 +25,9 @@ final class GuideView extends JPanel {
 
         /** Trabajo largo en segundo plano, de uno en uno. */
         void work(Runnable r);
+
+        /** Ha cambiado lo que se sigue: hay que subirlo para toda la lista. */
+        void followed();
     }
 
     private final Store store;
@@ -34,7 +37,7 @@ final class GuideView extends JPanel {
     private final JPanel moments = Ui.clear(new Ui.Wrap()), types = Ui.clear(new Ui.Wrap());
     private final CardLayout cards = new CardLayout();
     private final JPanel pages = Ui.clear(cards), matches = Ui.clear(null);
-    private final Btn all, mine, watch, retry;
+    private final Btn all, mine, watch, retry, bell, pick;
     private final Ui.Text title = new Ui.Text(" ", Theme.strong(17), () -> Theme.fg), where = new Ui.Text(" ", Theme.text(13), () -> Theme.muted);
     private final Ui.Text message = new Ui.Text(" ", Theme.text(14), () -> Theme.muted);
     private final JPanel info = new Ui.Card(new BorderLayout(16, 0));
@@ -60,8 +63,10 @@ final class GuideView extends JPanel {
         retry = new Btn(Btn.Kind.NORMAL, null, "Actualizar la guía", () -> refresh(true));
         retry.setName("Actualizar la guía");
         watch = new Btn(Btn.Kind.PRIMARY, "play", "Ver ahora", () -> watch(chosen));
+        bell = new Btn(Btn.Kind.NORMAL, "bell", "Avisarme", this::ring);
+        pick = new Btn(Btn.Kind.NORMAL, null, "Elegir qué sigo", this::pick);
         JPanel top = Ui.clear(new BorderLayout(), Ui.clear(new Ui.Wrap(), all, mine));
-        top.add(Ui.clear(new Ui.Wrap(), retry), BorderLayout.EAST);
+        top.add(Ui.clear(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 8), pick, retry), BorderLayout.EAST);
         JPanel head = Ui.clear(null);
         head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
         info.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 14));
@@ -71,7 +76,7 @@ final class GuideView extends JPanel {
         text.add(Box.createVerticalStrut(3));
         text.add(title);
         info.add(text, BorderLayout.CENTER);
-        info.add(watch, BorderLayout.EAST);
+        info.add(Ui.clear(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0), bell, watch), BorderLayout.EAST);
         for (Component c : new Component[] {top, moments, types, Ui.pad(info, 4, 8, 6, 8), Ui.pad(message, 6, 12, 6, 12)}) {
             ((javax.swing.JComponent) c).setAlignmentX(0);
             head.add(c);
@@ -150,6 +155,7 @@ final class GuideView extends JPanel {
         this.mine.active(mine);
         moments.setVisible(!mine);
         types.setVisible(!mine);
+        pick.setVisible(mine);
         info.getParent().setVisible(!mine && chosen != null);
         cards.show(pages, mine ? "sigo" : "parrilla");
         reload();
@@ -225,9 +231,32 @@ final class GuideView extends JPanel {
         where.setText(p.where + " · " + day + Times.span(p.start, p.stop) + (live ? " · quedan " + Times.length(p.stop - now) : "")
                 + (p.type.isEmpty() ? "" : " · " + p.type));
         title.setText(p.title);
+        bell.setVisible(p.start > now);
+        bell.setText(rings(p) ? "Con aviso" : "Avisarme");
+        bell.active(rings(p));
         watch.setText(live ? "Ver ahora" : "Ver el canal");
         info.revalidate();
         info.repaint();
+    }
+
+    private boolean rings(Programme p) {
+        for (Programme b : store.bells()) if (b.key().equals(p.key())) return true;
+        return false;
+    }
+
+    /** La campana: avisa un cuarto de hora antes. */
+    private void ring() {
+        if (chosen == null) return;
+        store.toggleBell(chosen);
+        info(chosen);
+    }
+
+    private void pick() {
+        java.util.Set<String> on = FollowPicker.choose(javax.swing.SwingUtilities.getWindowAncestor(this), store.allFollows());
+        if (on == null) return;
+        store.follow(on);
+        host.followed();
+        refresh(false);
     }
 
     private void watch(Programme p) {
@@ -288,7 +317,7 @@ final class GuideView extends JPanel {
         matches.revalidate();
         matches.repaint();
         say(error != null ? error : loading ? "Buscando en la guía…" : !found.isEmpty() ? ""
-                : store.allFollows().isEmpty() ? "Todavía no sigues nada. Elige equipos y torneos en la app del móvil y saldrán también aquí"
+                : store.allFollows().isEmpty() ? "Todavía no sigues nada. Pulsa «Elegir qué sigo»"
                 : "Ningún partido de lo que sigues en los próximos días");
     }
 

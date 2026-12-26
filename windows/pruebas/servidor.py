@@ -14,6 +14,7 @@ import mi_iptv
 from cryptography.fernet import Fernet
 
 HOST = "http://127.0.0.1:9000"
+BUILD = os.path.join(ROOT, "windows", "build")
 CHANNELS = [
     ("ES | Deportes", ["Deportes Uno HD", "Deportes Dos ᶠʰᵈ", "Motor Total", "Fútbol 24h", "Ajeno Sport 3"]),
     ("ES | Generales", ["Canal Uno", "Canal Dos", "Canal Tres HD", "Canal Cuatro"]),
@@ -77,7 +78,10 @@ class Provider(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
         lists, devices = app.data["lists"], app.data["devices"]
-        if path == "/get.php" and "grande" in self.path:
+        if path == "/get.php" and "vpn" in self.path:
+            self.send('#EXTM3U\n#EXTINF:-1 group-title="ES | Prueba",Sin VPN\n%s/live/0.ts\n'
+                      '#EXTINF:-1 group-title="ES | Prueba",Solo por la VPN\nhttp://10.99.0.1:9001/live.ts\n' % HOST)
+        elif path == "/get.php" and "grande" in self.path:
             self.send("#EXTM3U\n" + "".join('#EXTINF:-1 group-title="ES | Grupo %d",ES - Canal %d HD\n%s/live/%d.ts\n' % (i % 206, i, HOST, i)
                                             for i in range(BIG)))
         elif path == "/get.php":
@@ -89,7 +93,38 @@ class Provider(http.server.BaseHTTPRequestHandler):
             self.send_error(503)
         elif path.startswith("/live/"):
             self.live()
+        elif path == "/salta":
+            self.send_response(302)
+            self.send_header("Location", "http://prueba.lemonade:9000/hls/lista.m3u8")
+            self.end_headers()
+        elif path == "/hls/lista.m3u8":  # a trozos y con los tres tipos de dirección
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            for part in ("#EXTM3U\n#EXT-X-KEY:METHOD=NONE,URI=\"/clave\"\nuno.ts\n/hls/dos", ".ts\nhttp://prueba.lemonade:9000/hls/tres.ts\n"):
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part.encode()))
+            self.wfile.write(b"0\r\n\r\n")
+        elif path.startswith("/hls/"):
+            self.send(path)
+        elif path.startswith("/nueva/"):  # la versión siguiente, para la prueba de actualizar
+            with open(os.path.join(BUILD, "nueva", os.path.basename(path)), "rb") as f:
+                self.send(f.read())
         # Mandos de la prueba
+        elif path == "/vpn":
+            with open(os.path.join(BUILD, "vpn.ovpn"), encoding="utf-8") as f:
+                app.data["vpn"] = {"config": f.read(), "name": "prueba.ovpn", "updated": time.time(), "user": "demo", "password": "clave de prueba"}
+            with app.lock:
+                lists["l1"]["url"] = HOST + "/get.php?username=demo&password=demo&vpn=1"
+            self.send("ok")
+        elif path == "/clave-mala":
+            app.data["vpn"]["password"] = "otra"
+            self.send("ok")
+        elif path == "/otro":
+            app.register({"name": "Tele del salón"}, "127.0.0.9")
+            self.send("ok")
+        elif path == "/estado":
+            self.send(json.dumps(app.state()))
         elif path == "/aprobar":
             with app.lock:
                 lists["l1"] = {"name": "Demo", "url": HOST + "/get.php?username=demo&password=demo",
@@ -143,7 +178,9 @@ if not os.path.exists(STREAM):
                     "-f", "lavfi", "-i", "sine=frequency=300", "-f", "lavfi", "-i", "sine=frequency=600", "-t", "60",
                     "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-g", "25",
                     "-c:a", "aac", "-metadata:s:a:0", "language=spa", "-metadata:s:a:1", "language=eng", "-f", "mpegts", STREAM], check=True)
-app = mi_iptv.App(tempfile.mkdtemp(), Fernet.generate_key())
+data = tempfile.mkdtemp()
+mi_iptv.set_password(data, "clave de prueba")
+app = mi_iptv.App(data, Fernet.generate_key())
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8787), mi_iptv.handler(app)).serve_forever, daemon=True).start()
 print("listo", flush=True)
 http.server.ThreadingHTTPServer(("127.0.0.1", 9000), Provider).serve_forever()

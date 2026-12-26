@@ -35,7 +35,7 @@ public final class Recorrido {
         out.mkdirs();
         String log = System.getProperty("recorrido.log");
         if (log != null) try { // un programa de ventanas no tiene consola donde escribir
-            java.io.PrintStream to = new java.io.PrintStream(new java.io.FileOutputStream(log), true, "UTF-8");
+            java.io.PrintStream to = new java.io.PrintStream(new java.io.FileOutputStream(log, true), true, "UTF-8");
             System.setOut(to);
             System.setErr(to);
         } catch (java.io.IOException e) {
@@ -46,7 +46,17 @@ public final class Recorrido {
             try {
                 robot = new Robot();
                 robot.setAutoDelay(40);
-                run();
+                String part = System.getProperty("parte", "");
+                if (part.equals("actualizar")) update();
+                else if (part.equals("vpn")) vpn();
+                else if (part.equals("gestion")) {
+                    start();
+                    click(row(6, 200));
+                    plays("Canal Dos");
+                    management();
+                    end();
+                }
+                else run();
                 code = 0;
             } catch (Throwable e) {
                 e.printStackTrace();
@@ -61,12 +71,7 @@ public final class Recorrido {
     }
 
     private static void run() throws Exception {
-        until("el código", 60, () -> named("Código") instanceof JLabel l && l.isShowing() && !l.getText().isEmpty());
-        Thread.sleep(500);
-        shot("01-pendiente");
-        System.out.println("Equipo: " + get("/aprobar"));
-
-        until("los canales", 60, () -> list() != null && list().isShowing() && list().channels.size() == 16);
+        start();
         until("lo que echan", 60, () -> list().onAir.size() >= 15);
         Thread.sleep(500);
         shot("02-canales");
@@ -224,6 +229,8 @@ public final class Recorrido {
         Player.MODES[0] = good;
         Player.MODES[1] = soft;
 
+        management();
+
         // El administrador cambia la lista por una del tamaño de la de verdad
         get("/grande");
         until("la lista grande", 90, () -> list().channels.size() == 8151);
@@ -241,9 +248,239 @@ public final class Recorrido {
         until("sin conexión", 10, () -> get("/viendo").equals("0"));
         shot("23-bloqueado");
 
+        end();
+    }
+
+    private static void start() throws Exception {
+        until("el código", 60, () -> named("Código") instanceof JLabel l && l.isShowing() && !l.getText().isEmpty());
+        Thread.sleep(500);
+        shot("01-pendiente");
+        System.out.println("Equipo: " + get("/aprobar"));
+        until("los canales", 60, () -> list() != null && list().isShowing() && list().channels.size() == 16);
+    }
+
+    private static void management() throws Exception {
+        relay();
+        alerts();
+        admin();
+    }
+
+    private static void end() {
         System.out.println("RECORRIDO BIEN");
         Window w = SwingUtilities.getWindowAncestor(list());
         w.dispatchEvent(new java.awt.event.WindowEvent(w, java.awt.event.WindowEvent.WINDOW_CLOSING));
+    }
+
+    /** El paso de la VPN sin VPN: sale desde otra dirección de esta máquina, con un servidor de nombres de mentira. */
+    private static void relay() throws Exception {
+        java.net.DatagramSocket names = new java.net.DatagramSocket(new java.net.InetSocketAddress("127.0.0.3", 53));
+        Thread t = new Thread(() -> {
+            byte[] b = new byte[512];
+            while (true) try {
+                java.net.DatagramPacket p = new java.net.DatagramPacket(b, b.length);
+                names.receive(p);
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                o.write(b, 0, p.getLength());
+                o.write(new byte[] {(byte) 0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 127, 0, 0, 1});
+                byte[] a = o.toByteArray();
+                a[2] |= (byte) 0x80;
+                a[7] = 1;
+                names.send(new java.net.DatagramPacket(a, a.length, p.getSocketAddress()));
+            } catch (java.io.IOException e) {
+                return;
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+        Relay r = new Relay(java.net.InetAddress.getByName("127.0.0.2"), java.net.InetAddress.getByName("127.0.0.3"));
+        try {
+            String list = read(r.address("http://prueba.lemonade:9000/salta?a=1"));
+            String[] l = list.split("\n");
+            need(list.startsWith("#EXTM3U") && l.length == 5, "la lista HLS llega entera por el paso");
+            String base = r.address("http://prueba.lemonade:9000/hls/");
+            need(l[2].equals("uno.ts") && l[3].equals(base + "dos.ts") && l[4].equals(base + "tres.ts"), "sus direcciones también van por el paso");
+            need(read(base + "uno.ts").equals("/hls/uno.ts"), "un trozo del canal llega");
+            need(read("http://prueba.lemonade:9000/hls/java").equals("/hls/java"), "lo que pide el programa va por el paso");
+            need(((java.net.HttpURLConnection) new URL(base.replaceAll("(:\\d+/)\\w+", "$1otro") + "uno.ts").openConnection()).getResponseCode() == 403,
+                    "sin el secreto no se pasa");
+            need(r.address("http://127.0.0.1:1/x").equals("http://127.0.0.1:1/x"), "lo de esta máquina no va por la VPN");
+        } finally {
+            r.close();
+            names.close();
+        }
+        need(get("/viendo") != null, "al cerrar el paso todo sigue como antes");
+        String clean = Vpn.clean("client\nremote a 1194\nredirect-gateway def1\nup c:\\x.exe\nauth-user-pass pass.txt\n<ca>\nup\n</ca>\n# nota\nroute 1.2.3.4\n");
+        need(clean.equals("client\nremote a 1194\nauth-user-pass\n<ca>\nup\n</ca>\n"), "del .ovpn se quita lo que afecta al resto del equipo");
+    }
+
+    private static String read(String url) throws Exception {
+        try (java.io.InputStream in = new URL(url).openStream()) {
+            return new String(in.readAllBytes(), "UTF-8");
+        }
+    }
+
+    /** Un partido a menos de 15 minutos, varios a la vez y una campana: cada aviso, una sola vez. */
+    private static void alerts() throws Exception {
+        java.util.List<String> got = new java.util.ArrayList<>();
+        Store store = new Store(Pictures.context);
+        long now = System.currentTimeMillis();
+        String kept = prefs().getString("matches", "[]");
+        String sent = "[{\"start\":" + (now + 10 * 60000) + ",\"stop\":" + (now + 7200000) + ",\"title\":\"Betis - Celta\",\"follow\":\"LaLiga\",\"where\":\"Canal\",\"channels\":[]}]";
+        prefs().edit().putString("matches", sent).apply();
+        Programme p = new Programme();
+        p.channel = "g1";
+        p.where = "Canal Uno";
+        p.title = "El gran concurso";
+        p.start = now + 14 * 60000;
+        p.stop = now + 3600000;
+        store.toggleBell(p);
+        Alerts a = new Alerts(store, (title, text, open) -> got.add(title + " / " + text));
+        a.check(now);
+        a.check(now + 30000);
+        System.out.println(got);
+        need(got.stream().filter(s -> s.startsWith("Betis - Celta / En 10 min")).count() == 1, "el partido avisa una vez");
+        need(got.stream().filter(s -> s.startsWith("El gran concurso / En 14 min · Canal Uno")).count() == 1, "la campana avisa una vez");
+        store.toggleBell(p);
+        prefs().edit().putString("matches", kept).apply();
+
+        click(center(named("Más")));
+        until("el menú", 5, () -> menu() != null);
+        click(center(item("Mis avisos")));
+        until("mis avisos", 5, () -> text("Título de la ventana").equals("Mis avisos"));
+        click(center(shown("1 hora antes") != null ? shown("1 hora antes") : button("Añadir otro aviso")));
+        until("los momentos", 5, () -> menu() != null);
+        click(center(item("1 hora antes")));
+        Thread.sleep(400);
+        shot("24-mis-avisos");
+        click(center(button("Guardar")));
+        until("el aviso guardado", 10, () -> store.ownAlerts() && store.alertTimes().contains("60"));
+    }
+
+    private static void admin() throws Exception {
+        get("/otro");
+        java.awt.Point p = center(named("Más"));
+        robot.mouseMove(p.x, p.y);
+        robot.mousePress(InputEvent.BUTTON3_DOWN_MASK);
+        robot.mouseRelease(InputEvent.BUTTON3_DOWN_MASK);
+        until("la contraseña", 5, () -> shown("Contraseña") != null);
+        Thread.sleep(500);
+        type("clave de prueba");
+        key(KeyEvent.VK_ENTER);
+        until("Administración", 15, () -> text("Administración").equals("Pendientes de aprobar: 1"));
+        Thread.sleep(500);
+        shot("25-administracion");
+        click(center(shown("Fila Tele del salón")));
+        until("sus opciones", 5, () -> menu() != null);
+        click(center(item("Aprobar y asignar lista")));
+        until("las listas", 5, () -> shown("Lista Demo") != null);
+        Thread.sleep(300);
+        shot("26-asignar-lista");
+        click(center(shown("Lista Demo")));
+        until("aprobada", 10, () -> text("Administración").equals("Pulsa un dispositivo para cambiarlo"));
+        need(!get("/estado").contains("pending"), "el servidor la tiene aprobada");
+        click(center(find(c -> c instanceof AbstractButton b && b.isShowing() && b.getText().startsWith("Listas"))));
+        until("las listas", 5, () -> shown("Fila Demo") != null);
+        click(center(button("Añadir lista")));
+        until("lista nueva", 5, () -> shown("Dirección") != null);
+        Thread.sleep(400);
+        type("casa");
+        key(KeyEvent.VK_ENTER);
+        until("dice lo que falta", 5, () -> text("Falta").startsWith("La dirección debe"));
+        shot("27-lista-nueva");
+        key(KeyEvent.VK_ESCAPE);
+        until("cerrada", 5, () -> dialogs() == 0);
+        click(center(shown("Fila Demo")));
+        until("sus opciones", 5, () -> menu() != null);
+        click(center(item("Avisos")));
+        until("los avisos de la lista", 5, () -> button("Elegir equipos y torneos") != null);
+        Thread.sleep(300);
+        click(center(button("Elegir equipos y torneos")));
+        until("los equipos", 5, () -> shown("Europa League") != null);
+        click(center(shown("Europa League")));
+        shot("28-equipos");
+        click(center(button("Guardar")));
+        Thread.sleep(400);
+        shot("29-avisos-lista");
+        click(center(button("Guardar")));
+        until("guardado en la lista", 10, () -> get("/estado").contains("Europa League"));
+        need(dialogs() == 0, "sin avisos de error");
+        click(center(button("Canales")));
+        until("de vuelta a los canales", 5, () -> list().isShowing());
+        plays("Canal Dos");
+    }
+
+    /** Con un OpenVPN de verdad en otra máquina: un canal que solo existe al otro lado, y el resto del equipo, fuera. */
+    private static void vpn() throws Exception {
+        start();
+        need(!named("VPN").isVisible(), "sin VPN en el servidor no sale el botón");
+        get("/vpn");
+        until("la lista de la prueba", 90, () -> list().channels.size() == 2 && named("VPN").isVisible());
+        need(!reaches(), "el canal no existe fuera de la VPN");
+        click(center(named("VPN")));
+        until("la pregunta de instalar", 20, () -> button("Instalar") != null);
+        Thread.sleep(400);
+        shot("30-instalar-vpn");
+        click(center(button("Instalar")));
+        vpnState("VPN ON", 240);
+        click(row(1, 200));
+        plays("Solo por la VPN");
+        shot("31-canal-por-la-vpn");
+        need(!reaches(), "el resto del equipo no va por la VPN");
+        click(center(named("VPN")));
+        vpnState("VPN OFF", 10);
+        until("sin VPN el canal se corta", 60, () -> !text("Estado del canal").isBlank());
+        get("/clave-mala");
+        click(row(0, 200));
+        plays("Sin VPN");
+        click(center(named("VPN")));
+        until("la clave mala se dice", 60, () -> text("Texto de la ventana").contains("rechaza el usuario"));
+        shot("32-vpn-clave-mala");
+        key(KeyEvent.VK_ESCAPE);
+        vpnState("VPN OFF", 5);
+        plays("Sin VPN");
+        end();
+    }
+
+    private static void vpnState(String text, int seconds) throws Exception {
+        until(text, seconds, () -> {
+            if (dialogs() > 0 && text("Título de la ventana").equals("VPN sin conectar")) {
+                System.out.println("La app dice: " + text("Texto de la ventana"));
+                throw new IllegalStateException("La VPN no conecta");
+            }
+            return ((AbstractButton) named("VPN")).getText().equals(text);
+        });
+    }
+
+    private static boolean reaches() {
+        try (java.net.Socket s = new java.net.Socket(java.net.Proxy.NO_PROXY)) {
+            s.connect(new java.net.InetSocketAddress("10.99.0.1", 9001), 4000);
+            return true;
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
+
+    /** Se abre la versión anterior, se actualiza con el botón y se comprueba la que vuelve sola: es este mismo recorrido. */
+    private static void update() throws Exception {
+        if (Update.code() < Integer.getInteger("nueva")) {
+            until("la versión nueva", 60, () -> find(c -> c instanceof AbstractButton b && b.isShowing() && b.getText().startsWith("Actualizar a la")) != null);
+            Thread.sleep(500);
+            click(center(find(c -> c instanceof AbstractButton b && b.isShowing() && b.getText().startsWith("Actualizar a la"))));
+            until("la pregunta", 5, () -> button("Actualizar") != null);
+            Thread.sleep(300);
+            shot("33-actualizar");
+            click(center(button("Actualizar")));
+            until("la descarga", 10, () -> !text("Paso").isEmpty());
+            shot("34-actualizando");
+            until("la descarga entera", 60, () -> text("Paso").startsWith("Instalando"));
+            Thread.sleep(60000); // el programa se cierra antes
+            throw new AssertionError("No se ha cerrado para instalar");
+        }
+        until("dice que se ha actualizado", 30, () -> text("Título de la ventana").equals("Actualizada"));
+        Thread.sleep(500);
+        shot("35-actualizada");
+        key(KeyEvent.VK_ESCAPE);
+        end();
     }
 
     // Comprobaciones
@@ -367,9 +604,13 @@ public final class Recorrido {
 
     private static Component shown(String name) { return find(c -> name.equals(c.getName()) && c.isShowing()); }
 
-    private static String text(String name) { return named(name) instanceof JLabel l ? l.getText() : ""; }
+    /** El que se ve; de las ventanas ya cerradas queda rastro. */
+    private static String text(String name) { return (shown(name) != null ? shown(name) : named(name)) instanceof JLabel l ? l.getText() : ""; }
 
     private static Component find(java.util.function.Predicate<Component> wanted) {
+        Window front = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        Component there = front == null ? null : find(front, wanted); // con dos ventanas abiertas, la de delante
+        if (there != null) return there;
         for (Window w : Window.getWindows()) {
             Component c = find(w, wanted);
             if (c != null) return c;

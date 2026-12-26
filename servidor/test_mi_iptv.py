@@ -275,6 +275,18 @@ class ServiceTest(unittest.TestCase):
         self.assertIsNone(run())
         with open(os.path.join(self.tmp.name, "iptv.apk"), "rb") as f:
             self.assertEqual(b"PK uno", f.read())
+        # El instalador de Windows va aparte, en su carpeta
+        exe = b"MZ instalador"
+        files["/v"] = json.dumps({"code": 3, "name": "0.1.3", "sha256": hashlib.sha256(exe).hexdigest()}).encode()
+        files["/a"] = exe
+        files["/windows"] = json.dumps({"assets": [{"name": "version.json", "url": base + "/v"},
+                                                   {"name": "Lemonade-Windows.exe", "url": base + "/a"}]}).encode()
+        folder = os.path.join(self.tmp.name, "windows")
+        self.assertEqual("0.1.3", apk.windows(folder, "", base + "/windows"))
+        self.assertIsNone(apk.windows(folder, "", base + "/windows"))
+        with open(os.path.join(folder, "Lemonade-Windows.exe"), "rb") as f:
+            self.assertEqual(exe, f.read())
+        self.assertEqual(7, self.call("/api/me", token=tv)[1]["app"]["code"])
 
     def test_same_device_after_reinstall(self):
         admin, a, b = self.admin(), "a" * 64, "b" * 64

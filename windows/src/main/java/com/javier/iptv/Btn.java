@@ -16,6 +16,7 @@ final class Btn extends JButton {
     private final Kind kind;
     private String icon;
     private boolean active;
+    private Color tint;
 
     Btn(Kind kind, String icon, String text, Runnable action) {
         super(text);
@@ -44,6 +45,12 @@ final class Btn extends JButton {
         setToolTipText(hint);
         setName(hint);
         getAccessibleContext().setAccessibleName(hint);
+        repaint();
+    }
+
+    /** El color del texto, para decir cómo está algo; null, el normal. */
+    void tint(Color c) {
+        tint = c;
         repaint();
     }
 
@@ -88,6 +95,7 @@ final class Btn extends JButton {
             else if (kind == Kind.FLAT && over) back = Theme.line;
             else if (kind != Kind.FLAT) edge = Theme.line;
         }
+        if (tint != null) front = tint;
         if (isFocusOwner() && kind != Kind.DARK && kind != Kind.DARK_PRIMARY) edge = Theme.muted;
         int w = getWidth(), h = getHeight(), arc = round() || kind == Kind.CHIP ? h : 14, in = down ? 1 : 0;
         g.setColor(back);

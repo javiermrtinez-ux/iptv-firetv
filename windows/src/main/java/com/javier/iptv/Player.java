@@ -60,6 +60,8 @@ final class Player {
     boolean paused, failed;
     int volume;
     boolean muted;
+    /** Por dónde se pide cada canal: con la VPN puesta, por ella. */
+    java.util.function.UnaryOperator<String> route = url -> url;
 
     private final SharedPreferences prefs;
     private final Store store;
@@ -116,6 +118,11 @@ final class Player {
         int n = list.size();
         index = ((index + by) % n + n) % n;
         tune();
+    }
+
+    /** Ha cambiado el camino (VPN): se vuelve a conectar con el mismo canal. */
+    void reconnect() {
+        if (index >= 0 && !paused) tune();
     }
 
     /** En directo, seguir después de una pausa es volver a conectar. */
@@ -205,7 +212,7 @@ final class Player {
         reconnect.stop();
         if (index < 0) return;
         int now = ++turn;
-        String url = list.get(index).url;
+        String url = route.apply(list.get(index).url);
         Mode mode = MODES[modes.mode];
         modes.connect(System.currentTimeMillis());
         started = moved = false;
