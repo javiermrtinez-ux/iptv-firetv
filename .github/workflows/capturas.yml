@@ -40,7 +40,8 @@ jobs:
           tipo=debug; tarea=assembleDebug
           if [ "${{ matrix.tipo }}" = arranque ]; then tipo=release; tarea=assembleRelease; fi
           for n in 2 1; do
-            gradle $tarea --no-daemon -Pservidor=http://10.0.2.2:8787 -Pguia=http://10.0.2.2:9000/guia.xml -Pcalendario=http://10.0.2.2:9000/calendario/ -PcalendarioPropio=http://10.0.2.2:9000/calendario/ -Pabis=x86,x86_64 -Pcompilacion=$n
+            rm -rf app/build/outputs app/build/intermediates/incremental # la segunda, entera: retocar la APK anterior falla a veces
+            gradle $tarea --no-daemon --stacktrace -Pservidor=http://10.0.2.2:8787 -Pguia=http://10.0.2.2:9000/guia.xml -Pcalendario=http://10.0.2.2:9000/calendario/ -PcalendarioPropio=http://10.0.2.2:9000/calendario/ -Pabis=x86,x86_64 -Pcompilacion=$n
             cp app/build/outputs/apk/$tipo/app-$tipo.apk "/tmp/iptv-$n.apk"
           done
       - name: Arrancar Android
