@@ -26,16 +26,20 @@ dependencies {
     runtimeOnly 'org.slf4j:slf4j-nop:2.0.20'
 }
 
+def compilacion = project.findProperty('compilacion') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '0'
+version = "0.1.$compilacion"
+
 processResources {
+    def v = project.version.toString()
+    inputs.property 'version', v
+    doLast { new File(destinationDir, 'version.txt').text = v }
     from('../app/src/main/res/font') { include '*.ttf' }
     from('../app/src/main/res/drawable-nodpi') { include 'logo.png', 'icon.png' }
 }
 
-def compilacion = project.findProperty('compilacion') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '0'
-version = "0.1.$compilacion"
 jar {
     archiveFileName = 'lemonade.jar'
-    manifest { attributes 'Main-Class': 'com.javier.iptv.Main', 'Implementation-Version': project.version }
+    manifest { attributes 'Main-Class': 'com.javier.iptv.Main' }
 }
 
 /** Todo lo que lleva el programa, junto en una carpeta, para jpackage. */

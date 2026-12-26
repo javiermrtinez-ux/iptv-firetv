@@ -83,8 +83,12 @@ public final class Main {
     }
 
     static String version() {
-        String v = Main.class.getPackage().getImplementationVersion();
-        return v == null ? "de prueba" : v;
+        try (java.io.InputStream in = Main.class.getResourceAsStream("/version.txt")) {
+            String v = new String(in.readAllBytes()).trim();
+            return v.endsWith(".0") ? "de prueba" : v;
+        } catch (IOException e) {
+            return "de prueba";
+        }
     }
 
     /** El VLC que viene con el programa, al lado del .exe; null fuera del instalado, y entonces vale el del equipo. */

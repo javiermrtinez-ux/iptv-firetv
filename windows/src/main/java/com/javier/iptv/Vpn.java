@@ -56,6 +56,23 @@ final class Vpn {
         this.folder = new File(folder, "vpn");
         this.host = host;
         patience.setRepeats(false);
+        Thread t = new Thread(this::sweep, "vpn-limpieza");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Si el programa se cerró de golpe, OpenVPN pudo quedarse en marcha y las claves en el disco. */
+    private void sweep() {
+        try {
+            Files.deleteIfExists(new File(folder, "conexion.ovpn").toPath());
+            Path pid = new File(folder, "proceso").toPath();
+            if (!Files.exists(pid)) return;
+            ProcessHandle.of(Long.parseLong(Files.readString(pid).trim()))
+                    .filter(p -> p.info().command().orElse("").toLowerCase().endsWith("openvpn.exe")).ifPresent(ProcessHandle::destroyForcibly);
+            Files.delete(pid);
+        } catch (IOException | RuntimeException e) {
+            Main.log("Limpieza de la VPN", e);
+        }
     }
 
     boolean available() { return !store.vpn().isEmpty(); }
@@ -190,6 +207,7 @@ final class Vpn {
             }
         } finally {
             Files.deleteIfExists(file); // lleva las claves
+            if (mine == turn) Files.deleteIfExists(new File(folder, "proceso").toPath());
         }
     }
 
@@ -234,6 +252,7 @@ final class Vpn {
             if (!answer[0].trim().matches("0x0+")) {
                 throw new Store.UserError("OpenVPN no ha arrancado (" + (answer.length > 2 ? answer[2].trim() : answer[0].trim()) + ")");
             }
+            Files.writeString(new File(folder, "proceso").toPath(), String.valueOf(Long.decode(answer[1].trim())));
             return pipe;
         } catch (IOException e) {
             pipe.close();
@@ -292,6 +311,7 @@ final class Vpn {
                             Relay r = relay;
                             relay = null;
                             if (r != null) r.close();
+                            if (state != ON) return; // aún no había conectado: la espera sigue contando
                             patience.restart();
                             set(CONNECTING);
                         });

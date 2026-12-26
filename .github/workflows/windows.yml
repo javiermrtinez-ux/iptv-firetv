@@ -141,7 +141,7 @@ jobs:
           choco install ffmpeg -y --no-progress | Select-Object -Last 2
           python -m pip install --quiet cryptography
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
-      - name: Un servidor OpenVPN en un Linux aparte
+      - name: Recorrer la VPN, con un servidor OpenVPN en un Linux aparte, y la actualización
         run: |
           wsl --set-default-version 2
           wsl --install -d Ubuntu-24.04 --no-launch --web-download
@@ -152,10 +152,8 @@ jobs:
           foreach ($i in 1..150) { if ((Get-Content build\vpn.log -ErrorAction SilentlyContinue) -match 'en marcha') { break }; Start-Sleep 1 }
           Get-Content build\vpn.log, build\vpn-error.log
           $ip = (Select-String -Path build\vpn.ovpn -Pattern '^remote (\S+)').Matches.Groups[1].Value
-          foreach ($i in 1..20) { if ((Test-NetConnection $ip -Port 1194 -WarningAction SilentlyContinue).TcpTestSucceeded) { Write-Output "Llega a $ip"; exit 0 }; Start-Sleep 1 }
-          exit 1
-      - name: Recorrer la VPN y la actualización
-        run: |
+          foreach ($i in 1..20) { if ((Test-NetConnection $ip -Port 1194 -WarningAction SilentlyContinue).TcpTestSucceeded) { Write-Output "Llega a $ip"; break }; Start-Sleep 1 }
+          # En el mismo paso: al acabar uno, se apagaría el Linux
           $ErrorActionPreference = 'Continue'
           $s = Start-Process python -ArgumentList 'pruebas/servidor.py' -PassThru -NoNewWindow -RedirectStandardOutput build\servidor.log -RedirectStandardError build\servidor.err
           foreach ($i in 1..90) { if ((Get-Content build\servidor.log -ErrorAction SilentlyContinue) -match 'listo') { break }; Start-Sleep 1 }
