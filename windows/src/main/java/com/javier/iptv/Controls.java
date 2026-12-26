@@ -74,7 +74,7 @@ final class Controls extends JPanel {
             for (Player.Track t : subtitles) add(menu, "Subtítulos: " + t.name, t.on, () -> player.choose(true, t));
             if (!tech.isEmpty()) {
                 menu.addSeparator();
-                menu.add(new JMenuItem(tech)).setEnabled(false);
+                menu.add(Ui.item(tech, false, () -> {})).setEnabled(false);
             }
             menu.show(tracks, 0, -menu.getPreferredSize().height - 6);
         });

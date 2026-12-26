@@ -542,7 +542,7 @@ final class MainWindow {
 
     private void showSetup(String title, String text, String code) {
         setupTitle.setText(title);
-        setupText.setText("<html><div style='width:300px'>" + text + "</div></html>");
+        setupText.lines(300, text);
         setupCode.setText(code.isEmpty() ? "" : String.join(" ", code.split("")));
         setupCode.setVisible(!code.isEmpty());
         setupName.setVisible(false);

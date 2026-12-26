@@ -16,10 +16,10 @@ jobs:
     timeout-minutes: 30
     defaults: { run: { shell: bash, working-directory: windows } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with: { gradle-version: '8.14' }
       - name: Compilar
         run: gradle --no-daemon juntar recorrido
@@ -64,6 +64,7 @@ jobs:
           MSYS2_ARG_CONV_EXCL='*' "$inno" /Q "/DVersion=0.1.$GITHUB_RUN_NUMBER" instalador.iss
           ls -la build/*.exe; sha256sum build/Lemonade-Windows.exe
       - name: Hacer también la versión siguiente, para probar que se actualiza
+        env: { FIRMA: '${{ secrets.FIRMA }}' }
         run: |
           next=$((GITHUB_RUN_NUMBER + 1))
           mkdir -p build/nueva && cp build/libs/lemonade.jar build/lemonade.antes
@@ -71,7 +72,7 @@ jobs:
           cp build/libs/lemonade.jar build/imagen/Lemonade/app/lemonade.jar
           MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=0.1.$next" "/DRapido=1" "/Obuild\\nueva" instalador.iss
           cp build/lemonade.antes build/libs/lemonade.jar
-          printf '{"code": %s, "name": "0.1.%s", "sha256": "%s"}\n' "$next" "$next" "$(sha256sum build/nueva/Lemonade-Windows.exe | cut -d' ' -f1)" | tee build/nueva/version.json
+          ./firmar.sh "$next" build/nueva/Lemonade-Windows.exe | tee build/nueva/version.json
       - name: Instalarlo como lo haría una persona
         shell: pwsh
         run: |
@@ -119,7 +120,7 @@ jobs:
           foreach ($i in 1..20) { if (-not (Test-Path $dir)) { break }; Start-Sleep 1 }
           if ((Test-Path "$dir\Lemonade.exe") -or (Test-Path $data)) { Write-Output 'Al desinstalar quedan restos'; exit 1 }
           Write-Output 'Actualizar conserva los datos y desinstalar no deja nada'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: capturas-windows
@@ -128,9 +129,9 @@ jobs:
             windows/build/*.log
           retention-days: 14
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: Lemonade-Windows, path: windows/build/Lemonade-Windows.exe, retention-days: 30, compression-level: 0 }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: piezas
           path: |
@@ -146,10 +147,10 @@ jobs:
     timeout-minutes: 30
     defaults: { run: { shell: pwsh, working-directory: windows } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: Lemonade-Windows, path: windows/build }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: piezas, path: windows/build }
       - name: Instalar y poner en marcha los canales
         run: |
@@ -201,7 +202,7 @@ jobs:
           Get-Content "$env:LOCALAPPDATA\Lemonade\registro.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-Object -First 80
           Copy-Item "$env:LOCALAPPDATA\Lemonade\vpn\registro.txt" build\openvpn.log -ErrorAction SilentlyContinue
           if ($bad) { exit 1 }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: capturas-vpn
@@ -217,13 +218,14 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: Lemonade-Windows }
       - name: Publicar en la etiqueta windows, sin tocar la última versión de la APK
-        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', FIRMA: '${{ secrets.FIRMA }}' }
         run: |
           n=$GITHUB_RUN_NUMBER
-          printf '{"code": %s, "name": "0.1.%s", "sha256": "%s"}\n' "$n" "$n" "$(sha256sum Lemonade-Windows.exe | cut -d' ' -f1)" | tee version.json
+          windows/firmar.sh "$n" Lemonade-Windows.exe | tee version.json
           before="$(gh api "repos/$GH_REPO/releases/latest" -q .tag_name)"
           gh release view windows >/dev/null 2>&1 || gh release create windows --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "Lemonade para Windows" --notes "Siempre la última versión para Windows. Compilación automática."

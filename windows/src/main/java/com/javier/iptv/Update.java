@@ -10,8 +10,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.Signature;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.Base64;
 import java.util.HexFormat;
 import javax.swing.BoxLayout;
 import javax.swing.JDialog;
@@ -27,6 +32,14 @@ final class Update {
     private static final String FROM = System.getProperty("actualizaciones", "https://tv.dutifri.com/windows/ "
             + "https://github.com/javiermrtinez-ux/iptv-firetv/releases/download/windows/");
     private static final int MAX = 200 << 20;
+    /** La parte pública de la firma de la APK (secreto FIRMA): solo GitHub puede firmar versiones, ver windows/firmar.sh. */
+    private static final String KEY = ""
+            + "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAr+8wKk7yI2EGSkSaBd97UfIk3AzA4ZpfPXXABMac5O81gVGzpW7fzTf8"
+            + "3ACb41UIcFeWSXegGLZ2BPOHxinoS3fnjp2tu0vc+i50Ych8iXDzmUEO8x8zNJ7Eq1mgM9ubVI9+Q9ur8rVTnkcBObu9jfn0CUtj"
+            + "b93xlWpCzxzTBU9akegymnLpi7nOd0rREx1o1XOhBJgsE8uan4acXgZHsn7bQEVztSrqv+JUc95g3rjjtKecBLpNdoFptmZ3/mz9"
+            + "/DBzmth38U2iEh8MNMqJEZkls6qnQDDxc4Z4SKAUTxKjtm30WaBwQ5TP9dcEdFAYKPrUAcaK4oSUx764rSPqTHp0fYiPaSUoajgM"
+            + "6KzQvBLnLuq2+71MxPG4mntFeOOjuGXR8KqYeYDExGKo7mLUJW1mCd1Bjo4lrDLF24K03ytitc2m09TIRfsaPshsMeE0UUGnCg9w"
+            + "/sblMO0hReIF4tGnEgernzoNfaPlimTFlwcrTeqwDf5+jdBW/nMwZLTXAgMBAAE=";
 
     record Version(int code, String name, String sum, String from) {}
 
@@ -56,6 +69,7 @@ final class Update {
                 try (InputStream in = c.getInputStream()) {
                     JSONObject o = new JSONObject(new String(in.readNBytes(4096), StandardCharsets.UTF_8));
                     Version v = new Version(o.getInt("code"), o.getString("name"), o.getString("sha256"), from);
+                    if (!signed(v, o.optString("firma"), KEY)) throw new IOException("Versión sin firmar");
                     if (v.code > code() && (best == null || v.code > best.code)) best = v;
                 }
             } catch (IOException | RuntimeException e) {
@@ -63,6 +77,18 @@ final class Update {
             }
         }
         return best;
+    }
+
+    /** Que el archivo esté en el servidor no basta: tiene que llevar la firma, que en el servidor no está. */
+    static boolean signed(Version v, String signature, String key) {
+        try {
+            Signature s = Signature.getInstance("SHA256withRSA");
+            s.initVerify(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(key))));
+            s.update(("lemonade-windows\n" + v.code + "\n" + v.name + "\n" + v.sum + "\n").getBytes(StandardCharsets.UTF_8));
+            return s.verify(Base64.getDecoder().decode(signature));
+        } catch (GeneralSecurityException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static HttpURLConnection open(String url) throws IOException {

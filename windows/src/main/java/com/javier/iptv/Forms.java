@@ -34,7 +34,7 @@ final class Forms {
         head.add(t);
         if (!about.isEmpty()) {
             head.add(Box.createVerticalStrut(8));
-            Ui.Text a = new Ui.Text("<html><div style='width:320px'>" + escape(about) + "</div></html>", Theme.text(14), () -> Theme.muted);
+            Ui.Text a = new Ui.Text("", Theme.text(14), () -> Theme.muted).lines(320, about);
             a.setName("Texto de la ventana");
             head.add(a);
         }

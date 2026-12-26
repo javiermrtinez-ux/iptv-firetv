@@ -48,7 +48,7 @@ final class Timeline extends JComponent implements Scrollable {
     Timeline(Listener listener) {
         setName("Parrilla");
         MouseAdapter mouse = new MouseAdapter() {
-            @Override
+    @Override
             public void mousePressed(MouseEvent e) {
                 Programme p = at(e.getPoint());
                 if (p == null || e.getButton() != MouseEvent.BUTTON1) return;
@@ -175,6 +175,8 @@ final class Timeline extends JComponent implements Scrollable {
     @Override public boolean getScrollableTracksViewportWidth() { return false; }
 
     @Override public boolean getScrollableTracksViewportHeight() { return false; }
+
+    @Override public javax.swing.JToolTip createToolTip() { return Ui.plain(super.createToolTip()); }
 
     private final class Names extends JComponent {
         @Override public Dimension getPreferredSize() { return new Dimension(SIDE, lines.size() * ROW); }

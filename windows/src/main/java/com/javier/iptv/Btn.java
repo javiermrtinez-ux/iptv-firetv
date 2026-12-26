@@ -19,7 +19,8 @@ final class Btn extends JButton {
     private Color tint;
 
     Btn(Kind kind, String icon, String text, Runnable action) {
-        super(text);
+        Ui.plain(this);
+        setText(text);
         this.kind = kind;
         this.icon = icon;
         setOpaque(false);
@@ -68,6 +69,8 @@ final class Btn extends JButton {
         int text = (int) Math.ceil(Theme.width(getText(), Theme.strong(kind == Kind.CHIP ? 13 : 14))) + 1;
         return new Dimension(text + (kind == Kind.CHIP ? 28 : 32) + (icon == null ? 0 : 26), h);
     }
+
+    @Override public javax.swing.JToolTip createToolTip() { return Ui.plain(super.createToolTip()); }
 
     @Override public Dimension getMinimumSize() { return getPreferredSize(); }
 

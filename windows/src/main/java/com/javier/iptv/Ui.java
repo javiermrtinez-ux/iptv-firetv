@@ -16,11 +16,21 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JToolTip;
 import javax.swing.SwingUtilities;
 
 /** Piezas sueltas de las pantallas. */
 final class Ui {
     private Ui() {}
+
+    /**
+     * Swing toma por una página web cualquier texto que empiece por una etiqueta. Los nombres de canales, programas y
+     * dispositivos vienen de fuera: se pintan siempre tal cual. Hay que llamarlo antes de poner el texto.
+     */
+    static <T extends JComponent> T plain(T c) {
+        c.putClientProperty("html.disable", true);
+        return c;
+    }
 
     static boolean tv(Context c) { return false; }
 
@@ -45,11 +55,21 @@ final class Ui {
     /** Un texto con su letra y su color, que cambia solo al cambiar el aspecto. Se corta si no cabe. */
     static final class Text extends JLabel {
         private final Supplier<Color> color;
+        private boolean lines;
 
         Text(String text, java.awt.Font font, Supplier<Color> color) {
-            super(text);
+            plain(this);
             this.color = color;
             setFont(font);
+            super.setText(text);
+        }
+
+        /** Un texto largo, en las líneas que haga falta para ese ancho. */
+        Text lines(int width, String text) {
+            lines = true;
+            putClientProperty("html.disable", null);
+            super.setText("<html><div style='width:" + width + "px'>" + Forms.escape(text) + "</div></html>");
+            return this;
         }
 
         @Override public Color getForeground() { return color == null ? super.getForeground() : color.get(); }
@@ -57,8 +77,10 @@ final class Ui {
         @Override
         public void setText(String s) {
             super.setText(s);
-            setToolTipText(s == null || s.isEmpty() || s.startsWith("<html>") ? null : s);
+            setToolTipText(s == null || s.isEmpty() ? null : s);
         }
+
+        @Override public JToolTip createToolTip() { return plain(super.createToolTip()); }
 
         @Override public Dimension getMinimumSize() { return new Dimension(0, super.getMinimumSize().height); }
 
@@ -67,14 +89,14 @@ final class Ui {
         @Override
         public Dimension getPreferredSize() {
             Dimension d = super.getPreferredSize();
-            if (isPreferredSizeSet() || getText().startsWith("<html>")) return d;
+            if (isPreferredSizeSet() || lines) return d;
             Insets in = getInsets();
             return new Dimension((int) Math.ceil(Theme.width(getText(), getFont())) + in.left + in.right + 1, d.height);
         }
 
         @Override
         protected void paintComponent(Graphics old) {
-            if (getText().startsWith("<html>")) {
+            if (lines) {
                 super.paintComponent(old);
                 return;
             }
@@ -143,7 +165,8 @@ final class Ui {
 
     /** Una línea de un menú, con su marca si es la que está puesta. */
     static javax.swing.JMenuItem item(String text, boolean on, Runnable action) {
-        javax.swing.JMenuItem i = new javax.swing.JMenuItem(text, on ? Theme.icon("check", 16, Theme.fg) : null);
+        javax.swing.JMenuItem i = plain(new javax.swing.JMenuItem(on ? Theme.icon("check", 16, Theme.fg) : null));
+        i.setText(text);
         i.addActionListener(e -> action.run());
         return i;
     }

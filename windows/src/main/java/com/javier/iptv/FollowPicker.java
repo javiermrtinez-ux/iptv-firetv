@@ -80,7 +80,9 @@ final class FollowPicker {
     interface Turned { void to(boolean on); }
 
     static JCheckBox check(String text, boolean on, Turned turned) {
-        JCheckBox c = new JCheckBox(text, on);
+        JCheckBox c = Ui.plain(new JCheckBox());
+        c.setText(text);
+        c.setSelected(on);
         c.setName(text);
         c.setOpaque(false);
         c.setIconTextGap(10);

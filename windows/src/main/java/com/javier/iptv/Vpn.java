@@ -229,7 +229,7 @@ final class Vpn {
             }
             String name = s.split("\\s+")[0];
             if (name.startsWith("--")) name = name.substring(2);
-            if (s.isEmpty() || s.startsWith("#") || s.startsWith(";") || DROP.matcher(name).matches()) continue;
+            if (s.isEmpty() || s.startsWith("#") || s.startsWith(";") || !name.matches("[\\w-]+") || DROP.matcher(name).matches()) continue;
             out.append(name.equals("auth-user-pass") ? name : s).append('\n');
         }
         return out.toString();
