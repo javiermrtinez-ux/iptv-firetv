@@ -2,7 +2,7 @@
 
 Reproductor de listas M3U para Fire TV con Fire OS y móviles Android. No incluye canales ni listas.
 
-- **Instalar:** abre en Downloader `github.com/USUARIO/iptv-firetv/releases/latest/download/iptv.apk`.
+- **Instalar:** abre en Downloader `github.com/USUARIO/iptv-firetv/releases/latest/download/lemonade.apk`.
 - **Mando:** OK reproduce; OK mantenido marca favorito. Viendo la tele, OK muestra los botones, otro OK pausa o reproduce, arriba/abajo cambia de canal y el botón de menú (☰) abre los idiomas del sonido y los subtítulos que traiga el canal (en el móvil, el botón de subtítulos de la barra). Lo elegido se recuerda en ese aparato para todos los canales que lo traigan. Al mostrar los botones, bajo el nombre del canal sale lo que echan ahora y después.
 - **Dispositivos:** cada uno queda pendiente hasta que el administrador lo aprueba y le asigna lista desde la app. Al reinstalar la app se reconoce el mismo aparato y conserva su aprobación.
 - **Guía:** los canales españoles se buscan por su nombre en la guía abierta [EPG_dobleM](https://github.com/davidmuma/EPG_dobleM); para otros países se usa la del proveedor.

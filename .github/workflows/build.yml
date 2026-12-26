@@ -31,7 +31,7 @@ jobs:
       - name: Probar el lector de listas
         run: |
           mkdir -p /tmp/t
-          javac -encoding UTF-8 -d /tmp/t app/src/main/java/com/javier/iptv/{Channel,Texts,M3uParser,Follow,Match,Guide,Teams,Programme,Times,Finder,Fixtures,Screen}.java test/ParserTest.java
+          javac -encoding UTF-8 -d /tmp/t app/src/main/java/com/javier/iptv/{Channel,Texts,M3uParser,Follow,Match,Guide,Teams,Programme,Times,Finder,Fixtures,Screen,Folders}.java test/ParserTest.java
           java -cp /tmp/t ParserTest
       - name: Probar el servicio
         run: |
@@ -60,4 +60,6 @@ jobs:
         run: |
           cp app/build/outputs/apk/release/app-release.apk iptv.apk
           printf '{"code": %s, "name": "0.3.%s", "sha256": "%s"}\n' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$(sha256sum iptv.apk | cut -d' ' -f1)" >version.json
-          gh release create "v0.3.${{ github.run_number }}" iptv.apk version.json --target "$GITHUB_SHA" --latest --notes "Compilación automática"
+          # Las apps ya instaladas y el servidor buscan iptv.apk; lemonade.apk es la misma, para descargarla a mano
+          cp iptv.apk lemonade.apk
+          gh release create "v0.3.${{ github.run_number }}" iptv.apk lemonade.apk version.json --target "$GITHUB_SHA" --latest --notes "Compilación automática"

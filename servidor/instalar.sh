@@ -110,6 +110,11 @@ systemctl enable mi-iptv
 systemctl restart mi-iptv
 curl -fs --noproxy '*' --retry 10 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/api/health" >/dev/null
 
+# En los servidores de antes la descarga se guardaba con otro nombre
+if [[ -e $site ]] && grep -q 'filename="iptv.apk"' "$site"; then
+  sed -i 's/filename="iptv.apk"/filename="lemonade.apk"/' "$site"
+  if nginx -t; then systemctl reload nginx; else sed -i 's/filename="lemonade.apk"/filename="iptv.apk"/' "$site"; fi
+fi
 if [[ ! -e $site ]]; then
   cat >"$site" <<NGINX
 server {
@@ -120,7 +125,7 @@ server {
     location = /iptv.apk {
         root /var/www/mi-iptv;
         types { application/vnd.android.package-archive apk; }
-        add_header Content-Disposition 'attachment; filename="iptv.apk"';
+        add_header Content-Disposition 'attachment; filename="lemonade.apk"';
     }
     location /windows/ {
         root /var/www/mi-iptv;

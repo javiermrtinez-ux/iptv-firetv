@@ -91,6 +91,16 @@ final class Rows<T> extends BaseAdapter {
         bar.setVisibility(r.progress >= 0 ? View.VISIBLE : View.GONE);
         bar.setProgress(Math.max(0, r.progress));
         image(v, R.id.logo, r.logo, r.icon);
+        if (r.image == null && r.logo == null) { // el icono de un rótulo va más pequeño y sin recuadro
+            ImageView logo = v.findViewById(R.id.logo);
+            int size = Ui.dp(context, r.label ? 18 : 36), edge = Ui.dp(context, r.label ? 0 : 4);
+            logo.getLayoutParams().width = logo.getLayoutParams().height = size;
+            logo.setPadding(edge, edge, edge, edge);
+            if (r.label) {
+                logo.setBackground(null);
+                logo.setImageTintList(android.content.res.ColorStateList.valueOf(context.getResources().getColor(R.color.muted)));
+            }
+        }
         image(v, R.id.logo2, r.logo2, 0);
         TextView badge = text(v, R.id.badge, r.badge);
         badge.setTextColor(context.getResources().getColor(r.badgeText));
@@ -108,11 +118,12 @@ final class Rows<T> extends BaseAdapter {
         badge.setOnClickListener(r.badgeClick == null ? null : b -> r.badgeClick.run());
         badge.setClickable(r.badgeClick != null);
         badge.setFocusable(false);
-        badge.setTextSize(r.badgeClick != null ? 20 : 12);
+        badge.setTextSize(r.badgeClick != null ? r.label ? 16 : 20 : 12);
         badge.setMinWidth(r.badgeClick != null ? (int) (44 * dp) : 0);
-        badge.setMinHeight(r.badgeClick != null ? (int) (40 * dp) : 0);
+        badge.setMinHeight(r.badgeClick != null ? (int) ((r.label ? 32 : 40) * dp) : 0);
         badge.setGravity(android.view.Gravity.CENTER);
-        v.setPadding((int) ((r.child ? 34 : 12) * dp), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom());
+        v.setPadding((int) ((r.child ? 34 : 12) * dp), (int) ((r.label ? 14 : 9) * dp), v.getPaddingRight(), (int) ((r.label ? 5 : 9) * dp));
+        v.setMinimumHeight((int) ((r.label ? 32 : 56) * dp));
         TextView title = v.findViewById(R.id.title);
         if (title.getTag() == null) title.setTag(title.getTypeface());
         title.setTypeface(r.header ? badge.getTypeface() : (android.graphics.Typeface) title.getTag());

@@ -106,6 +106,36 @@ public class ParserTest {
         for (String[] k : c) if (!Objects.equals(t.find(k[0]), k[1])) throw new AssertionError(k[0] + " -> " + t.find(k[0]));
     }
 
+    /** De qué tipo es cada carpeta, en varios idiomas, y el reparto de las que mezclan de todo. */
+    static void folders() throws Exception {
+        String[][] names = {{"Deportes", "ES| MULTIDEPORTES", "PT| PORTUGAL DESPORTO", "EU| TURKEY SPOR", "ES| DAZN SERIE A", "AR| BEINSPORT HD", "EU| FRANCE LIGUE1", "Спорт", "AR| الرياضة", "スポーツ", "스포츠", "ES| PPV EVENT"},
+            {"Tele", "ES| TDT ESPANA", "EU| GERMANY UNTERHALTUNG", "EU| NL ALGEMEEN", "EU| TURKEY GENEL"},
+            {"Cine y series", "ES| CINE & SERIES", "EU| TURKEY SINEMA", "Фильмы", "AR| أفلام", "电影频道", "ES| SPAIN NETFLIX"},
+            {"Noticias", "EU| SKY IT NOTIZIE", "EU| TURKEY HABER", "Новости"}, {"Infantil", "EU| GERMANY KINDER", "EU| SKY IT BAMBINI", "EU| PORTUGAL CRIANÇAS", "EU| TURKEY COCUK", "NAT GEO KIDS"},
+            {"Documentales y ocio", "EU| GERMANY DOKUMENTARFILM", "EU| TURKEY BELGESEL", "ES| AFICIONES/ESTILO DE VIDA"}, {"Música", "EU| NL MUZIEK", "ES| MUSICALES"},
+            {"Religión", "AR| ISLAMIC"}, {"Otros", "ES| SPAIN 4k", "EU| BULGARIA", "VARIOS"}};
+        for (String[] n : names) for (int i = 1; i < n.length; i++) {
+            if (!Folders.KINDS[Folders.kind(n[i])].equals(n[0])) throw new AssertionError(n[i] + " -> " + Folders.KINDS[Folders.kind(n[i])]);
+        }
+        StringBuilder m = new StringBuilder();
+        String[] shows = {"BG - RING SPORT", "BG - KINO NOVA", "BG - BTV", "BG - NOVA TV", "BG - NICK JR"};
+        for (int i = 0; i < 40; i++) m.append("#EXTINF:-1 group-title=\"EU| BULGARIA\",").append(shows[i % 5]).append(' ').append(i).append("\nhttp://h/").append(i).append('\n');
+        for (int i = 0; i < 4; i++) m.append("#EXTINF:-1 group-title=\"BG| MAX\",BG - MAX SPORT ").append(i).append("\nhttp://h/m").append(i).append('\n');
+        List<Channel> all = M3uParser.parse(new StringReader(m.toString()));
+        for (boolean split : new boolean[] {true, false}) {
+            Folders f = new Folders(all, split);
+            StringBuilder got = new StringBuilder();
+            int total = 0;
+            for (String n : f.names()) {
+                got.append(Folders.KINDS[f.kindOf(n)]).append('>').append(Folders.label(n)).append('=').append(f.size(n)).append(' ');
+                total += f.size(n);
+            }
+            eq(total, all.size());
+            eq(got.toString(), split ? "Deportes>MAX=4 Deportes>BULGARIA · Deportes=8 Tele>BULGARIA=16 Cine y series>BULGARIA · Cine y series=8 Infantil>BULGARIA · Infantil=8 "
+                    : "Deportes>MAX=4 Tele>BULGARIA=40 ");
+        }
+    }
+
     /** Los nombres que ponen los proveedores, y la segunda búsqueda cuando no coinciden letra por letra. */
     static void finder() throws Exception {
         String[][] same = {{"ES: MOVISTAR+ LA LIGA 3 [HEVC]", "M+ LaLiga 3"}, {"ES: M+ LALIGA TV 2 UHD (BACKUP)", "M+ LaLiga 2"},
@@ -202,6 +232,7 @@ public class ParserTest {
 
     public static void main(String[] x) throws Exception {
         teams();
+        folders();
         finder();
         fixtures();
         String s = "\uFEFF#EXTM3U\r\n"
@@ -228,10 +259,10 @@ public class ParserTest {
         String[][] c = {{"ES | Deportes", "España"}, {"|ES| CINE", "España"}, {"[ES] TDT", "España"}, {"ES: La 1", "España"}, {"ES▎DAZN", "España"},
             {"SPAIN SPORTS", "España"}, {"UK | SKY", "Reino Unido"}, {"FR - TF1", "Francia"}, {"US| ESPN", "Estados Unidos"}, {"LAT | Cine", "Latinoamérica"}, {"HBO | Cine", "Otros"}, {"Cine", "Otros"}, {"ES DEPORTES", "España"}, {"DE TODO", "Otros"}, {"NO DISPONIBLE", "Otros"},
             {"EU| SPAIN NOTICIAS", "España"}, {"AL| ALBANIA", "Albania"}, {"EU| HUNGARY", "Hungría"}, {"ASIA| IRAN", "Irán"}, {"LA| BRAZIL", "Brasil"},
-            {"AR| EGYPT", "Árabe"}, {"AF| SENEGAL", "África"}, {"EU| EX-YU FULL CHANNELS", "Balcanes"}};
+            {"AR| EGYPT", "Egipto"}, {"AR| OSN", "Árabe"}, {"AF| SENEGAL", "Senegal"}, {"AF| DSTV AFRIQUE", "África"}, {"EU| SERBIA", "Serbia"}, {"ASIA| TAJIKISTAN", "Tayikistán"}, {"EU| EX-YU FULL CHANNELS", "Balcanes"}};
         for (String[] k : c) {
             String got = M3uParser.parse(new StringReader("#EXTINF:-1 group-title=\"" + k[0] + "\",X\nhttp://h/1")).get(0).country;
-            if (!got.equals(k[1])) System.out.println("PAIS " + k[0] + " -> " + got);
+            if (!got.equals(k[1])) throw new AssertionError("PAIS " + k[0] + " -> " + got);
         }
         guide();
         openGuide();
