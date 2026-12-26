@@ -156,16 +156,16 @@ final class Store {
         else prefs.edit().putInt("player", which).apply();
     }
 
-    /** Con qué se abre la app en este aparato: país, carpeta y canal, los dos últimos vacíos si no se fijan; null si nada. */
+    /** Con qué se abre la app en este aparato: país, carpeta y clave y nombre del canal, vacíos los que no se fijan; null si nada. */
     String[] start() {
         String[] s = prefs.getString("start", "").split("\n", -1);
-        return s.length == 3 ? s : null;
+        return s.length == 4 ? s : null;
     }
 
     void setStart(String[] start) {
         SharedPreferences.Editor e = prefs.edit().remove("folder"); // hasta la 0.3.124, la última carpeta abierta
         if (start == null) e.remove("start").apply();
-        else e.putString("start", start[0] + "\n" + start[1] + "\n" + start[2]).apply();
+        else e.putString("start", start[0] + "\n" + start[1] + "\n" + start[2] + "\n" + start[3]).apply();
     }
 
     /** Si el reproductor lo ha elegido a mano: entonces no se cambia solo. */

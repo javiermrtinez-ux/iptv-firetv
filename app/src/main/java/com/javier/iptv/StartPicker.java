@@ -24,7 +24,7 @@ final class StartPicker {
     /** Lo elegido, para el menú. */
     static String title(Store store) {
         String[] s = store.start();
-        return s == null ? "lo primero" : !s[2].isEmpty() ? s[2].substring(s[2].indexOf('|') + 1)
+        return s == null ? "lo primero" : !s[2].isEmpty() ? s[3]
                 : s[1].isEmpty() ? s[0] : MainActivity.label(s[1]) + " (" + s[0] + ")";
     }
 
@@ -40,7 +40,7 @@ final class StartPicker {
         if (home) {
             if (now != null && now[0].equals(Store.HOME) && now[1].isEmpty()) checked = 1;
             options.add(Store.HOME + " (sugerido)");
-            actions.add(() -> save(new String[] {Store.HOME, "", ""}));
+            actions.add(() -> save(new String[] {Store.HOME, "", "", ""}));
         }
         String[] labels = {"Otro país", "Una carpeta", "Un canal"};
         Runnable[] picks = {this::country, () -> folder(false), () -> folder(true)};
@@ -60,7 +60,7 @@ final class StartPicker {
     private void country() {
         String[] now = store.start();
         CountryPicker.show(activity, "Abrir con el país", now == null ? store.country() : now[0], everything,
-                name -> save(new String[] {name, "", ""}));
+                name -> save(new String[] {name, "", "", ""}));
     }
 
     /** Las carpetas del país que se está viendo; con channel, para elegir luego uno de sus canales. */
@@ -78,7 +78,7 @@ final class StartPicker {
         new AlertDialog.Builder(activity).setTitle("Carpetas de " + store.country())
                 .setAdapter(rows, (d, i) -> {
                     if (channel) channel(names.get(i));
-                    else save(new String[] {store.country(), names.get(i), ""});
+                    else save(new String[] {store.country(), names.get(i), "", ""});
                 }).show();
     }
 
@@ -95,7 +95,7 @@ final class StartPicker {
         String[] names = new String[all.size()];
         for (int i = 0; i < names.length; i++) names[i] = all.get(i).name;
         new AlertDialog.Builder(activity).setTitle(MainActivity.label(folder))
-                .setItems(names, (d, i) -> save(new String[] {store.country(), folder, all.get(i).key()})).show();
+                .setItems(names, (d, i) -> save(new String[] {store.country(), folder, all.get(i).key(), all.get(i).name})).show();
     }
 
     private void save(String[] start) {
