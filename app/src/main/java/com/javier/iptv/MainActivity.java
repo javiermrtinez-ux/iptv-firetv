@@ -244,7 +244,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(Intent.EXTRA_STREAM, NamesProvider.URI)
-                            .putExtra(Intent.EXTRA_SUBJECT, "Canales de Mi IPTV (" + count + ")")
+                            .putExtra(Intent.EXTRA_SUBJECT, "Canales de Lemonade (" + count + ")")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     send.setClipData(android.content.ClipData.newRawUri(NamesProvider.NAME, NamesProvider.URI));
                     startActivity(Intent.createChooser(send, "Enviar los nombres de " + count + " canales"));

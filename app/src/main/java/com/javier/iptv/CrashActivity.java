@@ -25,10 +25,10 @@ public class CrashActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(pad, pad, pad, pad);
-        box.addView(text("Mi IPTV se ha cerrado por un fallo", 20, true));
+        box.addView(text("Lemonade se ha cerrado por un fallo", 20, true));
         box.addView(text("Haz una foto o una captura de esta pantalla y envíala a quien lleva la app. No lleva claves ni direcciones.", 15, false));
         Button again = new Button(this);
-        again.setText("Abrir Mi IPTV de nuevo");
+        again.setText("Abrir Lemonade de nuevo");
         again.setAllCaps(false);
         again.setOnClickListener(v -> {
             Crash.forget(this);

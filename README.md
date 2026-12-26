@@ -1,4 +1,4 @@
-# Mi IPTV para Fire TV y móvil Android
+# Lemonade para Fire TV y móvil Android
 
 Reproductor de listas M3U para Fire TV con Fire OS y móviles Android. No incluye canales ni listas.
 

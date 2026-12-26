@@ -105,10 +105,10 @@ def vpn_server():
         return b.sign(signer, hashes.SHA256()).public_bytes(serialization.Encoding.PEM).decode()
 
     ca, server, client = (ec.generate_private_key(ec.SECP256R1()) for _ in range(3))
-    ca_pem = cert("Prueba Mi IPTV", ca, "Prueba Mi IPTV", ca)
+    ca_pem = cert("Prueba Lemonade", ca, "Prueba Lemonade", ca)
     folder = "/tmp/vpn"
     os.makedirs(folder, exist_ok=True)
-    files = {"ca.crt": ca_pem, "server.crt": cert("servidor", server, "Prueba Mi IPTV", ca, ExtendedKeyUsageOID.SERVER_AUTH),
+    files = {"ca.crt": ca_pem, "server.crt": cert("servidor", server, "Prueba Lemonade", ca, ExtendedKeyUsageOID.SERVER_AUTH),
              "server.key": pem(server),
              "check.sh": '#!/bin/sh\n[ "$(sed -n 1p "$1")" = demo ] && [ "$(sed -n 2p "$1")" = clave-demo ]\n',
              "server.conf": "port 1194\nproto tcp\ndev tun\ntopology subnet\nserver 10.9.0.0 255.255.255.0\nca ca.crt\ncert server.crt\n"
@@ -121,7 +121,7 @@ def vpn_server():
     subprocess.run(["sudo", "openvpn", "--cd", folder, "--config", "server.conf", "--daemon", "--log", folder + "/server.log"], check=True)
     return ("client\ndev tun\nproto tcp\nremote 10.0.2.2 1194\nnobind\nremote-cert-tls server\nauth-user-pass\nverb 3\n"
             "<ca>\n%s</ca>\n<cert>\n%s</cert>\n<key>\n%s</key>\n"
-            % (ca_pem, cert("cliente", client, "Prueba Mi IPTV", ca, ExtendedKeyUsageOID.CLIENT_AUTH), pem(client)))
+            % (ca_pem, cert("cliente", client, "Prueba Lemonade", ca, ExtendedKeyUsageOID.CLIENT_AUTH), pem(client)))
 
 
 def vpn_log():
@@ -528,11 +528,11 @@ def crash(name):
     """Si la app se cierra por un fallo, enseña el motivo en pantalla, sin direcciones ni claves, y deja abrirla otra vez."""
     # Con otra acción: si la orden es igual a la que abrió la app, Android solo la trae al frente
     adb("shell", "am start -n com.javier.iptv/.MainActivity -a com.javier.iptv.PRUEBA --ez fallo true")
-    find("Mi IPTV se ha cerrado por un fallo", 40)
+    find("Lemonade se ha cerrado por un fallo", 40)
     text = " ".join((n.get("text") or "") for n in nodes())
     assert "IllegalStateException" in text and "[dirección oculta]" in text and "usuario:clave" not in text and "password=p" not in text, text[:800]
     shot(name)
-    tap("Abrir Mi IPTV de nuevo")
+    tap("Abrir Lemonade de nuevo")
     if find("Ver TV|Deportes Uno HD", 60).get("text") == "Ver TV":
         tap("Ver TV")
     find("Deportes Uno HD", 60)
@@ -704,7 +704,7 @@ def update(folder):
         back()
     # Mientras baja se ve por dónde va
     find(r"\d+ de \d+ MB", 45)
-    find("Actualizando Mi IPTV")  # la pantalla dice por qué paso va
+    find("Actualizando Lemonade")  # la pantalla dice por qué paso va
     find(r"\d+ %")
     find("1 Descargar")
     find("3 Instalar")
@@ -732,7 +732,7 @@ def update(folder):
         time.sleep(2)
     print("actualizada a la versión 2", flush=True)
     # Android cierra la app al cambiarla y no dice nada: la app se abre sola o, si el sistema no deja, avisa en el móvil
-    told = lambda: "Mi IPTV actualizada" in adb("shell", "dumpsys notification --noredact").decode(errors="replace")
+    told = lambda: "Lemonade actualizada" in adb("shell", "dumpsys notification --noredact").decode(errors="replace")
     front = lambda: "com.javier.iptv/" in adb("shell", "dumpsys activity activities | grep -i resumedactivity || true").decode()
     end = time.time() + 40
     while not told() and not front() and time.time() < end:
@@ -751,7 +751,7 @@ def update(folder):
         adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
     # Al abrirse dice que ha terminado, en una ventana que hay que cerrar: que no quede la duda
     find("Actualizada", 60)
-    find(r"Mi IPTV está en la versión 0\.3\.\d+")
+    find(r"Lemonade está en la versión 0\.3\.\d+")
     shot(names[4] + "-terminada")
     tap("Seguir")
     find("Ver TV|Deportes Uno HD", 60)

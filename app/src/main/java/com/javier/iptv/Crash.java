@@ -52,7 +52,7 @@ final class Crash {
     }
 
     private static String report(Context c, Thread thread, Throwable error) {
-        String text = "Mi IPTV " + Update.installedName(c) + " · Android " + Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + ") · "
+        String text = "Lemonade " + Update.installedName(c) + " · Android " + Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + ") · "
                 + Build.MANUFACTURER + " " + Build.MODEL + " · " + c.getFilesDir().getUsableSpace() / 1048576 + " MB libres\n"
                 + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date()) + " · hilo " + thread.getName() + "\n\n"
                 + "CAUSA: " + clean(cause(error)) + "\n\n"

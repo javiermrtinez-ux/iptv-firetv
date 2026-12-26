@@ -73,7 +73,7 @@ final class Update {
             stage = now;
             if (title == null) return;
             int step = now <= VERIFY ? 0 : now == CONFIRM ? 1 : 2;
-            title.setText(step == 0 ? "Actualizando Mi IPTV" : step == 1 ? "Falta tu confirmación" : "Instalando");
+            title.setText(step == 0 ? "Actualizando Lemonade" : step == 1 ? "Falta tu confirmación" : "Instalando");
             percent.setVisibility(step == 0 ? View.VISIBLE : View.GONE);
             status.setVisibility(step == 0 ? View.VISIBLE : View.GONE);
             if (now == FIND) percent.setText("0 %");
@@ -216,7 +216,7 @@ final class Update {
             }
         } else if (committed >= 0 && stage == CONFIRM) {
             // Vuelve de la ventana de Android: si ha dicho que sí, ya está instalando; si no, Android lo cuenta enseguida
-            stage(INSTALL, "Tarda hasta un minuto y no hay que tocar nada. Mi IPTV se cerrará y se abrirá sola; si no se "
+            stage(INSTALL, "Tarda hasta un minuto y no hay que tocar nada. Lemonade se cerrará y se abrirá sola; si no se "
                     + "abre, ábrela tú y te dirá que ya está actualizada.");
         }
     }
@@ -236,7 +236,7 @@ final class Update {
         } catch (RuntimeException e) {
             pending = ask;
         }
-        stage(CONFIRM, "Android te pregunta si quieres actualizar Mi IPTV: pulsa Actualizar (o Instalar) en su ventana. "
+        stage(CONFIRM, "Android te pregunta si quieres actualizar Lemonade: pulsa Actualizar (o Instalar) en su ventana. "
                 + "Si después sale un aviso de Google Play Protect, toca «Instalar de todas formas».\n\n"
                 + "Si no ves la pregunta, pulsa el botón de abajo.");
     }
@@ -276,7 +276,7 @@ final class Update {
         if (to == 0 || installed(a) < to) return; // nada pendiente, o todavía instalándose
         store.setUpdatingTo(0);
         Alerts.clearUpdated(a);
-        store.setUpdateResult(DONE + "\nMi IPTV está en la versión " + installedName(a));
+        store.setUpdateResult(DONE + "\nLemonade está en la versión " + installedName(a));
     }
 
     /** Ventana al abrir la app. "Ahora no" la aplaza un día; en Más sigue estando el botón. */
@@ -300,7 +300,7 @@ final class Update {
         if (busy) return;
         if (!asked && Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(a).setTitle("Permiso para actualizar")
-                    .setMessage("En la pantalla siguiente, permite a Mi IPTV instalar aplicaciones y vuelve atrás: "
+                    .setMessage("En la pantalla siguiente, permite a Lemonade instalar aplicaciones y vuelve atrás: "
                             + "la descarga empezará sola.")
                     .setPositiveButton("Continuar", (d, i) -> askPermission(a))
                     .setNegativeButton("Cancelar", null).show();
@@ -454,7 +454,7 @@ final class Update {
             session.commit(PendingIntent.getBroadcast(c, id, new Intent(c, UpdateReceiver.class), flags).getIntentSender());
             sent = true;
             committed = id;
-            stage(CONFIRM, "Descargada y comprobada. Android va a preguntarte si quieres actualizar Mi IPTV…");
+            stage(CONFIRM, "Descargada y comprobada. Android va a preguntarte si quieres actualizar Lemonade…");
         } finally {
             http.disconnect();
             if (!sent) {
