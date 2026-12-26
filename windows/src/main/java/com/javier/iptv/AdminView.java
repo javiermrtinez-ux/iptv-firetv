@@ -79,7 +79,7 @@ final class AdminView extends JPanel {
         }
         Forms.Field password = Forms.secret("Contraseña");
         if (!Forms.fill(over, "Administrador", "", "Entrar", () -> password.text().isEmpty() ? "Escribe la contraseña" : "", password)) return;
-        ask(store, "/api/login", Server.json("password", password.text(), "device", store.deviceToken()), "", r -> {
+        ask(() -> Server.json("token", Server.login(store, password.text())), r -> {
             store.setAdminToken(r.optString("token"));
             then.run();
         }, e -> Forms.tell(over, "No has entrado", explain(e)));
@@ -97,9 +97,15 @@ final class AdminView extends JPanel {
     }
 
     private static void ask(Store store, String path, JSONObject body, String token, Consumer<JSONObject> done, Consumer<Exception> failed) {
+        ask(() -> Server.call(path, token, body), done, failed);
+    }
+
+    private interface Call { JSONObject get() throws IOException; }
+
+    private static void ask(Call call, Consumer<JSONObject> done, Consumer<Exception> failed) {
         new Thread(() -> {
             try {
-                JSONObject r = Server.call(path, token, body);
+                JSONObject r = call.get();
                 Ui.later(() -> done.accept(r));
             } catch (IOException | RuntimeException e) {
                 Ui.later(() -> failed.accept(e));
@@ -287,7 +293,7 @@ final class AdminView extends JPanel {
         if (!is(d, "blocked")) all.addAll(List.of(approved ? "Bloquear" : "Rechazar y bloquear",
                 (Runnable) () -> send("/api/admin/device", Server.json("id", id, "status", "blocked"), this::show)));
         all.addAll(List.of("Eliminar", (Runnable) () -> {
-            if (Forms.ask(frame, "¿Eliminar " + name + "?", "Si vuelve a abrir la app, aparecerá otra vez como pendiente.", "Eliminar")) {
+            if (Forms.ask(frame, "¿Eliminar " + name + "?", "Si vuelve a abrir la app, tendrá que decir su nombre y aparecerá otra vez como pendiente.", "Eliminar")) {
                 send("/api/admin/device/delete", Server.json("id", id), this::show);
             }
         }));

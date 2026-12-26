@@ -287,10 +287,20 @@ public final class Recorrido {
     }
 
     private static void start() throws Exception {
+        until("quién lo pide", 60, () -> shown("Tu nombre") != null);
+        need(get("/equipos").equals("[]"), "sin nombre no se registra nada");
+        click(center(button("Solicitar acceso")));
+        until("que falta el nombre", 5, () -> find(c -> c instanceof JLabel l && l.isShowing() && "Escribe tu nombre".equals(l.getText())) != null);
+        click(center(shown("Tu nombre")));
+        type("ana");
+        Thread.sleep(300);
+        shot("00-nombre");
+        key(KeyEvent.VK_ENTER);
         until("el código", 60, () -> named("Código") instanceof JLabel l && l.isShowing() && !l.getText().isEmpty());
         Thread.sleep(500);
         shot("01-pendiente");
-        System.out.println("Equipo: " + get("/aprobar"));
+        String who = get("/aprobar");
+        need(who.startsWith("[\"ana \\u00b7 "), "el nombre llega al servidor, y llega " + who);
         until("los canales", 60, () -> list() != null && list().isShowing() && list().channels.size() == 16);
     }
 

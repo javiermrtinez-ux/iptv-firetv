@@ -64,6 +64,14 @@ final class MainWindow {
     private final Ui.Text status = new Ui.Text(" ", Theme.text(13), () -> Theme.muted);
     private final Ui.Text setupTitle = new Ui.Text("", Theme.strong(24), () -> Theme.fg), setupCode = new Ui.Text("", Theme.strong(44), () -> Theme.fg);
     private final Ui.Text setupText = new Ui.Text("", Theme.text(15), () -> Theme.muted);
+    private final JTextField setupName = new JTextField(new javax.swing.text.PlainDocument() {
+        @Override
+        public void insertString(int at, String s, javax.swing.text.AttributeSet a) throws javax.swing.text.BadLocationException {
+            if (s != null) super.insertString(at, s.substring(0, Math.min(s.length(), Math.max(0, 24 - getLength()))), a);
+        }
+    }, "", 0);
+    private final Ui.Text setupWrong = new Ui.Text(" ", Theme.text(13), () -> Theme.bad);
+    private final Btn setupRetry = new Btn(Btn.Kind.PRIMARY, null, "Reintentar", this::retry);
     private final ExecutorService lists = background("lista"), guides = background("guia");
     private final Timer poll = new Timer(30000, e -> sync()), minute = new Timer(60000, e -> everyMinute());
 
@@ -435,14 +443,46 @@ final class MainWindow {
         card.setBorder(BorderFactory.createEmptyBorder(34, 40, 34, 40));
         setupTitle.setName("Aviso");
         setupCode.setName("Código");
-        JPanel retry = Ui.clear(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0), new Btn(Btn.Kind.PRIMARY, null, "Reintentar", this::sync),
+        setupName.setName("Tu nombre");
+        setupName.putClientProperty("JTextField.placeholderText", "Tu nombre");
+        setupName.setPreferredSize(new Dimension(320, 42));
+        setupName.setMaximumSize(new Dimension(320, 42));
+        setupName.addActionListener(e -> retry());
+        setupName.setVisible(false);
+        setupWrong.setVisible(false);
+        JPanel retry = Ui.clear(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0), setupRetry,
                 Box.createHorizontalStrut(8), new Btn(Btn.Kind.NORMAL, null, "Soy el administrador", this::enterAdmin));
-        for (Component c : new Component[] {setupTitle, Box.createVerticalStrut(10), setupText, Box.createVerticalStrut(18), setupCode,
+        for (Component c : new Component[] {setupTitle, Box.createVerticalStrut(10), setupText, Box.createVerticalStrut(18), setupCode, setupName, setupWrong,
                 Box.createVerticalStrut(18), retry}) {
             if (c instanceof javax.swing.JComponent) ((javax.swing.JComponent) c).setAlignmentX(0);
             card.add(c);
         }
         return Ui.clear(new GridBagLayout(), card);
+    }
+
+    /** Equipo sin registrar: antes de solicitar acceso, quién lo pide. No se consulta más hasta que lo escriba. */
+    private void askName() {
+        if (setupName.isVisible()) return;
+        everything = new ArrayList<>();
+        showSetup("¿Quién eres?", "Escribe tu nombre para que el administrador sepa quién pide acceso.", "");
+        setupRetry.setText("Solicitar acceso");
+        setupWrong.setText(" ");
+        setupName.setVisible(true);
+        setupWrong.setVisible(true);
+        setupName.requestFocusInWindow();
+    }
+
+    private void retry() {
+        if (setupName.isVisible()) {
+            String name = setupName.getText().trim().replaceAll("\\s+", " ");
+            if (name.length() < 2) {
+                setupWrong.setText("Escribe tu nombre");
+                return;
+            }
+            store.setRequester(name);
+            showSetup("Conectando…", "Un momento", "");
+        }
+        sync();
     }
 
     /** @param hidden solo junto al reloj, para avisar. */
@@ -505,6 +545,9 @@ final class MainWindow {
         setupText.setText("<html><div style='width:300px'>" + text + "</div></html>");
         setupCode.setText(code.isEmpty() ? "" : String.join(" ", code.split("")));
         setupCode.setVisible(!code.isEmpty());
+        setupName.setVisible(false);
+        setupWrong.setVisible(false);
+        setupRetry.setText("Reintentar");
         if (player.channel() != null) player.stop();
         setupShown = true;
         guide.closed();
@@ -539,8 +582,11 @@ final class MainWindow {
         new Thread(() -> {
             Server.Device result = null;
             String error = "";
+            boolean nameless = false;
             try {
                 result = Server.sync(store);
+            } catch (Server.NameNeeded e) {
+                nameless = true;
             } catch (Store.UserError e) {
                 error = e.getMessage();
             } catch (java.io.IOException | RuntimeException e) {
@@ -549,8 +595,14 @@ final class MainWindow {
             }
             Server.Device device = result;
             String message = error;
+            boolean ask = nameless;
             Ui.later(() -> {
                 syncing = false;
+                if (ask) {
+                    if (store.requester().isEmpty()) askName();
+                    else sync(); // lo ha escrito mientras se preguntaba
+                    return;
+                }
                 if (device != null && !vpn.available() && vpn.state != Vpn.OFF) vpn.stop(); // la han quitado, o a este equipo
                 vpnButton.setVisible(vpn.available() || vpn.state != Vpn.OFF);
                 if (device != null) apply(device);
