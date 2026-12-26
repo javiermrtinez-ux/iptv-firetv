@@ -67,7 +67,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     /** Si la barra enseña solo el nombre del canal, sin un aviso debajo. */
     private boolean plain;
     private GestureDetector gestures;
-    private int index, retries;
+    private int index, retries, kind;
 
     /** Abre un canal suelto, desde un partido o una notificación. */
     static Intent open(Context c, Channel ch) {
@@ -128,15 +128,23 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     protected void onStart() {
         super.onStart();
         if (view == null) return;
-        // El reproductor se elige en Más; si el de VLC no arranca en este aparato, vale el de siempre
-        try {
-            int which = new Store(this).player();
-            player = which == 0 ? new ExoPlayback(this, view, this) : new VlcPlayback(this, view, this, which == 2);
-        } catch (RuntimeException | LinkageError e) {
-            player = new ExoPlayback(this, view, this);
-        }
         matchScreen = Ui.tv(this); // la tele se pone sola al ritmo del canal
         showing = true;
+        kind = new Store(this).player();
+        // Si viene de verlo en pequeño en la lista, sigue con ese mismo reproductor, sin conectar otra vez
+        player = Playback.Handover.take(Store.playing.get(index).url, kind);
+        if (player != null) {
+            player.move(view, this);
+            tune(0, false);
+            return;
+        }
+        // El reproductor se elige en Más; si el de VLC no arranca en este aparato, vale el de siempre
+        try {
+            player = kind == 0 ? new ExoPlayback(this, view, this) : new VlcPlayback(this, view, this, kind == 2);
+        } catch (RuntimeException | LinkageError e) {
+            player = new ExoPlayback(this, view, this);
+            kind = 0;
+        }
         tune(0);
     }
 
@@ -159,7 +167,12 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         showing = false;
         if (choosing != null) choosing.dismiss();
         if (player != null) {
-            player.release();
+            // Al volver a la lista, donde el canal sigue en pequeño, se le deja el reproductor en marcha
+            if (isFinishing() && !paused && getIntent().getBooleanExtra("mini", false) && player.playing()) {
+                Playback.Handover.leave(player, Store.playing.get(index).url, kind);
+            } else {
+                player.release();
+            }
             player = null;
         }
     }
@@ -213,7 +226,10 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         showInfo(Store.playing.get(index).name + "\nEn pausa", false);
     }
 
-    private void tune(int step) {
+    private void tune(int step) { tune(step, true); }
+
+    /** connect: falso cuando el reproductor ya viene con el canal en marcha. */
+    private void tune(int step, boolean connect) {
         int n = Store.playing.size();
         index = ((index + step) % n + n) % n;
         if (step != 0) guide = "";
@@ -225,7 +241,17 @@ public class PlayerActivity extends Activity implements Playback.Listener {
         last = Store.playing.get(index);
         showInfo(last.name, true);
         loadGuide();
-        play();
+        if (connect) {
+            play();
+            return;
+        }
+        opened = SystemClock.elapsedRealtime();
+        startup = 0;
+        cpu = android.os.Process.getElapsedCpuTime();
+        moved = false;
+        frames = player.frames();
+        handler.removeCallbacks(watch);
+        handler.postDelayed(watch, 4000);
     }
 
     private void play() {
@@ -359,7 +385,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
     }
 
     private void retry(String reason) {
-        if (paused) return; // al seguir se conecta de nuevo
+        if (paused || player == null) return; // al seguir se conecta de nuevo; y al salir ya no es cosa de esta pantalla
         String name = Store.playing.get(index).name;
         reconnections++;
         if (retries++ < MAX_RETRIES) {
@@ -372,7 +398,7 @@ public class PlayerActivity extends Activity implements Playback.Listener {
 
     @Override
     public void onReady() {
-        if (!paused) showInfo(Store.playing.get(index).name, true);
+        if (player != null && !paused) showInfo(Store.playing.get(index).name, true);
     }
 
     @Override

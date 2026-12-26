@@ -26,10 +26,15 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
 
     private final LibVLC vlc;
     private final MediaPlayer player;
-    private final VLCVideoLayout view;
-    private final ProgressBar wait;
-    private final ViewGroup into;
-    private final Listener listener;
+    private VLCVideoLayout view;
+    private ProgressBar wait;
+    private ViewGroup into;
+    private Listener listener;
+    /**
+     * Parar un canal y conectar con otro puede tardar: va en un hilo aparte, de uno en uno y en orden, para que la
+     * pantalla no se quede congelada al cambiar de canal.
+     */
+    private final java.util.concurrent.ExecutorService work = java.util.concurrent.Executors.newSingleThreadExecutor();
     /** Sin el descodificador del aparato: más trabajo para el procesador, pero no depende de un chip que se atasque. */
     private final boolean software;
     private Media media;
@@ -52,14 +57,35 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
         vlc = new LibVLC(context.getApplicationContext(), options);
         vlc.setUserAgent(Store.USER_AGENT, Store.USER_AGENT);
         player = new MediaPlayer(vlc);
+        place(false);
+        player.setEventListener(this);
+    }
+
+    /** La imagen y la rueda de espera, en la pantalla donde toca ahora. */
+    private void place(boolean waiting) {
+        Context context = into.getContext();
         view = new VLCVideoLayout(context);
         view.setFocusable(false);
         into.addView(view, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         wait = new ProgressBar(context);
-        wait.setVisibility(View.GONE);
+        wait.setVisibility(waiting ? View.VISIBLE : View.GONE);
         into.addView(wait, 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         player.attachViews(view, null, false, false);
-        player.setEventListener(this);
+    }
+
+    @Override
+    public void move(ViewGroup to, Listener l) {
+        listener = l;
+        boolean waiting = wait.getVisibility() == View.VISIBLE;
+        // VLC solo pinta en la pantalla nueva si la imagen se apaga y se enciende otra vez; el sonido no se corta
+        int picture = player.getVideoTrack();
+        player.setVideoTrack(-1);
+        player.detachViews();
+        into.removeView(view);
+        into.removeView(wait);
+        into = to;
+        place(waiting);
+        if (picture >= 0) player.setVideoTrack(picture);
     }
 
     @Override
@@ -68,15 +94,17 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
         video = false;
         shown = lost = 0;
         wait.setVisibility(View.VISIBLE);
-        player.stop();
-        Media old = media;
-        media = new Media(vlc, Uri.parse(url));
-        media.setHWDecoderEnabled(!software, false); // el del aparato y, si no puede, el suyo
-        media.addOption(":network-caching=" + CACHE);
-        media.addOption(":http-reconnect");
-        player.setMedia(media);
-        if (old != null) old.release();
-        player.play();
+        Media old = media, next = new Media(vlc, Uri.parse(url));
+        next.setHWDecoderEnabled(!software, false); // el del aparato y, si no puede, el suyo
+        next.addOption(":network-caching=" + CACHE);
+        next.addOption(":http-reconnect");
+        media = next;
+        work.execute(() -> {
+            player.stop();
+            player.setMedia(next);
+            if (old != null) old.release();
+            player.play();
+        });
     }
 
     @Override public void pause() { player.pause(); }
@@ -139,13 +167,19 @@ final class VlcPlayback implements Playback, MediaPlayer.EventListener {
     @Override
     public void release() {
         player.setEventListener(null);
-        player.stop();
         player.detachViews();
-        player.release();
-        if (media != null) media.release();
-        vlc.release();
         into.removeView(view);
         into.removeView(wait);
+        Media last = media;
+        media = null;
+        // Detrás de lo que quede por conectar, y sin parar la pantalla mientras se cierra la conexión
+        work.execute(() -> {
+            player.stop();
+            player.release();
+            if (last != null) last.release();
+            vlc.release();
+        });
+        work.shutdown();
     }
 
     @Override

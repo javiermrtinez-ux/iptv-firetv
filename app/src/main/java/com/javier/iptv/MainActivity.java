@@ -405,9 +405,9 @@ public class MainActivity extends Activity {
         if (mini.channel() == null) return;
         Store.playing = new ArrayList<>(mini.list());
         int i = mini.index();
-        mini.pause();
+        mini.handOver();
         PlayerActivity.last = null;
-        startActivity(new Intent(this, PlayerActivity.class).putExtra("index", i));
+        startActivity(new Intent(this, PlayerActivity.class).putExtra("index", i).putExtra("mini", true));
     }
 
     private void closeMini() {

@@ -30,9 +30,9 @@ import androidx.media3.ui.PlayerView;
 @OptIn(markerClass = UnstableApi.class)
 final class ExoPlayback implements Playback, Player.Listener {
     private final ExoPlayer player;
-    private final PlayerView view;
-    private final ViewGroup into;
-    private final Listener listener;
+    private PlayerView view;
+    private ViewGroup into;
+    private Listener listener;
     private volatile long frames;
     /** En directo casi nunca viene dicho a cuántas imágenes por segundo va el canal: se mide con lo que se pinta. */
     private final long[] gaps = new long[31];
@@ -58,11 +58,13 @@ final class ExoPlayback implements Playback, Player.Listener {
                 .setBufferDurationsMs(30000, 60000, 3000, 10000)
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build();
-        player = new ExoPlayer.Builder(context)
+        // Con el contexto de la aplicación: el reproductor puede pasar de una pantalla a otra y no debe retener ninguna
+        Context app = context.getApplicationContext();
+        player = new ExoPlayer.Builder(app)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(http, extractors))
                 .setLoadControl(load)
                 // Si el descodificador del aparato falla con un canal, prueba con el siguiente
-                .setRenderersFactory(new DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+                .setRenderersFactory(new DefaultRenderersFactory(app).setEnableDecoderFallback(true))
                 .build();
         player.setVideoFrameMetadataListener((shownUs, releaseNs, format, media) -> frame(shownUs));
         player.addListener(this);
@@ -72,12 +74,26 @@ final class ExoPlayback implements Playback, Player.Listener {
                 decoder = name;
             }
         });
-        view = new PlayerView(context);
+        place();
+    }
+
+    /** La imagen, en la pantalla donde toca ahora. */
+    private void place() {
+        view = new PlayerView(into.getContext());
         view.setUseController(false);
         view.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
         view.setFocusable(false);
         into.addView(view, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         view.setPlayer(player);
+    }
+
+    @Override
+    public void move(ViewGroup to, Listener l) {
+        listener = l;
+        view.setPlayer(null);
+        into.removeView(view);
+        into = to;
+        place();
     }
 
     @Override

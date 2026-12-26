@@ -25,6 +25,8 @@ final class MiniPlayer implements Playback.Listener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable connect = this::connect, guide = this::guide;
     private Playback player;
+    /** Con cuál de los reproductores se está viendo, de Store.PLAYERS. */
+    private int kind;
     private List<Channel> list = new ArrayList<>();
     private int index = -1, retries;
 
@@ -87,6 +89,15 @@ final class MiniPlayer implements Playback.Listener {
         show(list, index);
     }
 
+    /** Deja el reproductor en marcha para la pantalla completa, que sigue con él sin conectar otra vez. */
+    void handOver() {
+        handler.removeCallbacksAndMessages(null);
+        if (player != null && "En directo".contentEquals(state.getText())) Playback.Handover.leave(player, channel().url, kind);
+        else if (player != null) player.release();
+        player = null;
+        frame.setKeepScreenOn(false);
+    }
+
     /** Corta la conexión sin olvidar el canal. */
     void pause() {
         handler.removeCallbacksAndMessages(null);
@@ -108,14 +119,22 @@ final class MiniPlayer implements Playback.Listener {
     private void connect() {
         if (index < 0) return;
         release();
+        frame.setKeepScreenOn(true);
+        kind = store.player();
+        // Si se vuelve de verlo a pantalla completa, sigue con ese mismo reproductor, sin conectar otra vez
+        player = Playback.Handover.take(channel().url, kind);
+        if (player != null) {
+            player.move(frame, this);
+            onReady();
+            return;
+        }
         // El mismo reproductor que a pantalla completa; si el de VLC no arranca en este aparato, vale el de siempre
         try {
-            int which = store.player();
-            player = which == 0 ? new ExoPlayback(activity, frame, this) : new VlcPlayback(activity, frame, this, which == 2);
+            player = kind == 0 ? new ExoPlayback(activity, frame, this) : new VlcPlayback(activity, frame, this, kind == 2);
         } catch (RuntimeException | LinkageError e) {
             player = new ExoPlayback(activity, frame, this);
+            kind = 0;
         }
-        frame.setKeepScreenOn(true);
         player.open(channel().url);
     }
 
