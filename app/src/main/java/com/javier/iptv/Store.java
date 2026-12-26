@@ -118,7 +118,7 @@ final class Store {
     /** Al bloquear o quitar el dispositivo no queda nada de la lista en él. */
     void forgetList() {
         prefs.edit().remove("approved").remove("url").remove("cacheUrl").remove("vpn").remove("matches").remove("matchesTime")
-                .remove("listWhen").remove("listFollow").remove("ownWhen").remove("chosen").remove("bells").remove("guideKey").remove("otherKey").commit();
+                .remove("listWhen").remove("listFollow").remove("ownWhen").remove("chosen").remove("bells").remove("guideKey").remove("otherKey").remove("start").remove("folder").commit();
         cache.delete();
         GuideDb.get(context).clear();
         GuideDb.other(context).clear();
@@ -156,10 +156,17 @@ final class Store {
         else prefs.edit().putInt("player", which).apply();
     }
 
-    /** La carpeta de canales que estaba abierta en el móvil, o vacío si se veía el listado de carpetas. */
-    String folder() { return prefs.getString("folder", ""); }
+    /** Con qué se abre la app en este aparato: país, carpeta y canal, los dos últimos vacíos si no se fijan; null si nada. */
+    String[] start() {
+        String[] s = prefs.getString("start", "").split("\n", -1);
+        return s.length == 3 ? s : null;
+    }
 
-    void setFolder(String name) { prefs.edit().putString("folder", name).apply(); }
+    void setStart(String[] start) {
+        SharedPreferences.Editor e = prefs.edit().remove("folder"); // hasta la 0.3.124, la última carpeta abierta
+        if (start == null) e.remove("start").apply();
+        else e.putString("start", start[0] + "\n" + start[1] + "\n" + start[2]).apply();
+    }
 
     /** Si el reproductor lo ha elegido a mano: entonces no se cambia solo. */
     boolean playerChosen() { return prefs.contains("player"); }

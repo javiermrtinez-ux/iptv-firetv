@@ -30,6 +30,8 @@ final class Ui {
 
     static int dp(Context c, float n) { return Math.round(n * c.getResources().getDisplayMetrics().density); }
 
+    static void toast(Context c, String text) { android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_LONG).show(); }
+
     static int color(Context c, int id) { return c.getResources().getColor(id); }
 
     /** Botón redondeado de una fila; el elegido se marca con setActivated. */

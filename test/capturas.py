@@ -550,10 +550,66 @@ def crash(name):
 
 
 def open_folder(name="Todos los canales"):
-    """En el móvil los canales van en carpetas: se abre una, y la app la recuerda para la próxima vez."""
-    find(name, 90)
+    """En el móvil los canales van en carpetas: se vuelve al listado, si hay una abierta, y se abre otra."""
+    if find(re.escape(name) + "|‹  Carpetas.*", 90).get("text") != name:
+        tap("‹  Carpetas.*")
+        find(name)
     shot("0-carpetas")
     tap(name)
+
+
+def country():
+    """Los países van por continentes, que se despliegan; España y todos, arriba."""
+    tap("España")
+    find("Europa")
+    shot("09-pais")
+    tap("Europa")
+    find("Reino Unido")
+    shot("09a-pais-europa")
+    tap("Reino Unido")
+    find("Sports")  # la carpeta de los canales de ese país
+    tap("Reino Unido")
+    tap("España")
+    open_folder()
+    find(r"16 canales.*")
+
+
+def restart():
+    adb("shell", "am force-stop com.javier.iptv")
+    adb("shell", "am", "start", "-W", "-n", "com.javier.iptv/.MainActivity")
+
+
+def start(name):
+    """Con qué se abre la app en este aparato: primero un canal, que se pone solo, y luego la carpeta con todos."""
+    tap("Más")
+    tap("Al abrir: lo primero")
+    find(r"España \(sugerido\)")
+    shot(name)
+    tap("Un canal…")
+    find("Carpetas de España")
+    shot(name + "-carpetas")
+    tap("Cine")
+    tap("Cine Clásico")
+    restart()
+    if find("Ver TV|▶ Viendo ahora", 90).get("text") == "Ver TV":
+        tap("Ver TV")
+    find("▶ Viendo ahora", 60)
+    find("En directo", 60)
+    find("Cine Estreno")  # se ha abierto en la carpeta del canal
+    shot(name + "-canal")
+    back()
+    assert not viewing(), "Atrás no ha quitado el canal en pequeño"
+    tap("Más")
+    tap("Al abrir: Cine Clásico")
+    tap("Una carpeta…")
+    tap("Todos los canales")
+    if KIND == "movil":
+        back()  # de los canales de la carpeta al listado de carpetas
+        find("DEPORTES")
+        open_folder()
+    else:
+        tap("Todos los canales")
+    find("Deportes Uno HD")
 
 
 def smoke(folder_):
@@ -563,7 +619,9 @@ def smoke(folder_):
     token = api("/api/login", {"password": PASSWORD})["token"]
     lists = api("/api/admin/list", {"name": "Lista casa", "url": LIST_URL}, token)
     api("/api/admin/device", {"id": lists["devices"][0]["id"], "status": "approved", "list": lists["lists"][0]["id"]}, token)
-    find("DEPORTES", 90)  # las carpetas van agrupadas por tipo, con su rótulo
+    find("Deportes Uno HD", 90)  # sin elegir nada, la app se abre con la primera carpeta
+    back()
+    find("DEPORTES")  # las carpetas van agrupadas por tipo, con su rótulo
     find(r"5 canales.*")
     open_folder()
     find("Deportes Uno HD", 90)
@@ -877,6 +935,7 @@ def main():
         players("4c-reproductor", "VLC", language)
         mini_off()
         crash("4d-fallo")
+        start("7-al-abrir")
         measure(lists["lists"][0]["id"], token)
         update(folder)
         return
@@ -999,9 +1058,7 @@ def main():
     tap("Buscar canal")
     find(r"16 canales.*")
     vpn("08b-vpn-conectada")
-    tap("España")
-    shot("09-pais")
-    back()
+    country()
     look("09b-oscuro", "Oscuro", r"Automático \(como el móvil\)")
     tap("Más")
     find("Administración") # aquí sí: en este móvil ha entrado el administrador
@@ -1026,6 +1083,7 @@ def main():
     players("15c-reproductor", "normal", language)
     mini_off()
     crash("15d-fallo")
+    start("19-al-abrir")
     measure(lists["Lista casa"], token)
     update(folder)
 
