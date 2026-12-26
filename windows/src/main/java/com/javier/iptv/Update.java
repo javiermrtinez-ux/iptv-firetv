@@ -25,12 +25,11 @@ import javax.swing.JProgressBar;
 import org.json.JSONObject;
 
 /**
- * Versiones nuevas: del servidor propio y, si no la tiene, de GitHub. Se descarga, se comprueba y la pone el instalador;
+ * Versiones nuevas, del servidor propio. Se descarga, se comprueba y la pone el instalador;
  * al acabar, haya ido bien o mal, la app se abre y lo dice.
  */
 final class Update {
-    private static final String FROM = System.getProperty("actualizaciones", "https://tv.dutifri.com/windows/ "
-            + "https://github.com/javiermrtinez-ux/iptv-firetv/releases/download/windows/");
+    private static final String FROM = System.getProperty("actualizaciones", "https://tv.dutifri.com/windows/");
     private static final int MAX = 200 << 20;
     /** La parte pública de la firma de la APK (secreto FIRMA): solo GitHub puede firmar versiones, ver windows/firmar.sh. */
     private static final String KEY = ""
@@ -73,7 +72,7 @@ final class Update {
                     if (v.code > code() && (best == null || v.code > best.code)) best = v;
                 }
             } catch (IOException | RuntimeException e) {
-                // El servidor todavía no la tiene, o no hay conexión: se mira en el siguiente
+                // El servidor no la tiene, o no hay conexión: otra vez será
             }
         }
         return best;

@@ -4,8 +4,6 @@ AppId={{6C1B7A52-3A0E-4B0B-9C57-2F6D0B7E4A11}
 AppName=Lemonade
 AppVersion={#Version}
 AppPublisher=Lemonade
-AppPublisherURL=https://github.com/javiermrtinez-ux/iptv-firetv
-AppSupportURL=https://github.com/javiermrtinez-ux/iptv-firetv
 AppCopyright=Lemonade
 ; Lo que Windows enseña en Propiedades, Detalles
 VersionInfoVersion={#Version}

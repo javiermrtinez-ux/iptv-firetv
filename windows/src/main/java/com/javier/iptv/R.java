@@ -15,7 +15,7 @@ public final class R {
             case string.server: return System.getProperty("servidor", "https://tv.dutifri.com");
             case string.open_guide: return System.getProperty("guia", "https://raw.githubusercontent.com/davidmuma/EPG_dobleM/master/guiatv_sincolor.xml.gz");
             case string.calendar: return System.getProperty("calendario", "https://raw.githubusercontent.com/openfootball/football.json/master/");
-            default: return System.getProperty("calendarioPropio", "https://raw.githubusercontent.com/javiermrtinez-ux/iptv-firetv/main/calendario/");
+            default: return System.getProperty("calendarioPropio", "https://tv.dutifri.com/api/calendario/");
         }
     }
 }
